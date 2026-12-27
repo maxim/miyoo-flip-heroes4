@@ -1,0 +1,59 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Sun, 27 Dec 2026 12:33:52 -0500
+Subject: [PATCH] Linux: forget a fault the game has handled
+
+The runtime counts how deep it is in handling memory faults, to stop
+at a fault inside a fault inside a fault. On Linux, the game's own
+exception handler can leave the signal handler by a C++ exception, and
+then the count was never taken back. Every fault handled that way used
+up one of eight for good, so the next one on that thread would end the
+program. The other hosts already take it back.
+
+This is from reading the code. Nine such faults in one thread weren't
+provoked.
+
+JT has fixed the same thing in newer versions of x86recomp (MIT):
+https://github.com/JTM-rootstorm/x86recomp/commit/4cc967006d08
+This one is for the older version that ReHoMM4 uses, and isn't needed
+after an update.
+
+diff --git a/patches/x86recomp-zzzzzzzzzzzzzzzzz-fault-depth.patch b/patches/x86recomp-zzzzzzzzzzzzzzzzz-fault-depth.patch
+new file mode 100644
+index 0000000000000000000000000000000000000000..dfa1660342bc7a7c11ea3b6be88fd7f44e80caa4
+--- /dev/null
++++ b/patches/x86recomp-zzzzzzzzzzzzzzzzz-fault-depth.patch
+@@ -0,0 +1,19 @@
++--- a/src/runtime/dispatch.cpp
+++++ b/src/runtime/dispatch.cpp
++@@ -256,8 +256,14 @@ void FaultHandler(int sig, siginfo_t* si, void* uc) {
++     ++t_fault_depth;
++     bool cont;
++     if constexpr (platform::kThrowThroughSignalFrames) {
++-      cont = hle::RaiseAccessViolation(CurrentThread()->ctx, fc.write,
++-                                       uint32_t(a - base));
+++      try {
+++        cont = hle::RaiseAccessViolation(CurrentThread()->ctx, fc.write,
+++                                         uint32_t(a - base));
+++      } catch (...) {
+++        // The guest's handler resumes elsewhere: this fault is over.
+++        --t_fault_depth;
+++        throw;
+++      }
++     } else {
++       try {
++         cont = hle::RaiseAccessViolation(CurrentThread()->ctx, fc.write,
+diff --git a/tools/prepare-x86recomp.sh b/tools/prepare-x86recomp.sh
+index 9645780c62dc1488595c5ed58126e09804eb3266..2081d0dcbe653413e407f7871babad109f453e58 100644
+--- a/tools/prepare-x86recomp.sh
++++ b/tools/prepare-x86recomp.sh
+@@ -11,7 +11,8 @@ if [[ -f "$X/src/runtime/dispatch.cpp" ]]; then
+   for patch in "$ROOT"/patches/x86recomp-zzzzzzzzzzzzz-guest-message-pump.patch \
+                "$ROOT"/patches/x86recomp-zzzzzzzzzzzzzz-android-crashes.patch \
+                "$ROOT"/patches/x86recomp-zzzzzzzzzzzzzzz-pad-double-click.patch \
+-               "$ROOT"/patches/x86recomp-zzzzzzzzzzzzzzzz-windows-arm64.patch; do
++               "$ROOT"/patches/x86recomp-zzzzzzzzzzzzzzzz-windows-arm64.patch \
++               "$ROOT"/patches/x86recomp-zzzzzzzzzzzzzzzzz-fault-depth.patch; do
+     if ! git -C "$X" apply --reverse --check "$patch" 2>/dev/null; then
+       git -C "$X" apply "$patch"
+     fi

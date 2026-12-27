@@ -1,0 +1,58 @@
+#!/bin/bash
+# Put the built engine and your own copy of the game into card/, ready for the Flip's card.
+#   ./package          the game is in game/
+#   ./package FOLDER   the game is there
+#
+# The game is only read. Run ./build first. README.md says which edition you need.
+set -euo pipefail
+here=$(cd "$(dirname "$0")" && pwd)
+
+fail() { echo "$*" >&2; exit 1; }
+
+game=${1:-$here/game}
+[ $# -le 1 ] || fail 'Usage: ./package [FOLDER]'
+[ -x "$here/out/ReHoMM4" ] || fail 'Run ./build first'
+[ -d "$game" ] || fail "No such folder: $game"
+
+# Saves live inside the game's folder, so an existing one is never written over.
+ports=$here/card/Roms/ports
+[ ! -e "$ports/heroes4" ] || fail "$ports/heroes4 is there already. Move it away, or delete it if you don't need it."
+
+# --- Check the game ---
+
+# The engine comes with a list of all of GOG's files. The Flip needs the game's
+# program, data and maps, but nothing that only runs on Windows.
+list=$here/engine/h4/src/install/manifest_en.inc
+[ -f "$list" ] || fail 'The engine folder is missing. Run ./prepare first.'
+needed=$(sed -n 's/^{"\(.*\)", [0-9]*ull, "\([0-9a-f]*\)"},$/\2  \1/p' "$list" |
+  grep -E '  (heroes4\.exe|Data/.*|maps/.*)$' | grep -viE '\.(asi|dll)$')
+
+check() { if command -v sha256sum > /dev/null; then sha256sum -c -; else shasum -a 256 -c -; fi; }
+echo "Checking $(wc -l <<< "$needed" | xargs) files in $game"
+wrong=$(cd "$game" && check <<< "$needed" 2>/dev/null | grep -v ': OK$' || :)
+[ -z "$wrong" ] || fail "These files are missing, or aren't from GOG's English Complete 3.0:
+$(sed 's/: FAILED.*//' <<< "$wrong")
+Install the game again into a new folder, without mods, and try that one."
+
+# --- Put it together ---
+
+# Under another name until it's complete, so a failed run can't pass for a good one.
+new=$ports/heroes4.unfinished
+rm -rf "$new"
+mkdir -p "$new/game"
+trap 'rm -rf "$new"' EXIT
+
+cp -R "$here/port/defaults" "$here/out"/{ReHoMM4,lib,licenses,LICENSE,THIRD-PARTY.md} "$new/"
+
+echo 'Copying'
+while read -r _ file; do
+  mkdir -p "$new/game/$(dirname "$file")"
+  cp "$game/$file" "$new/game/$file"
+done <<< "$needed"
+
+cp "$here/port/Heroes of Might and Magic IV.sh" "$ports/"
+mv "$new" "$ports/heroes4"
+
+echo
+echo "The card folder has your game in it, so keep it to yourself."
+echo "Done. Copy what's inside $here/card to the card. README.md says how."

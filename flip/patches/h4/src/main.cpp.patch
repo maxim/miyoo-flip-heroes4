@@ -1,0 +1,40 @@
+From: Max Chernyak <hello@max.engineer>
+Date: 2026-12-27
+Subject: Changes for the Miyoo Flip
+
+diff --git a/h4/src/main.cpp b/h4/src/main.cpp
+index be9221fa40f2e6221e205c3ea6c7151bf1f6142d..60fe7382ae17e7381e1e4358ff42b293bdbb9a15 100644
+--- a/h4/src/main.cpp
++++ b/h4/src/main.cpp
+@@ -450,6 +450,9 @@ std::string MobileSetup() {
+     h4::LoadLayout(data, kind == 1 ? "1024" : "1280");
+   }
+ #else  // the desktop apps
++#ifdef MIYOO_FLIP  // Flip: whatever was once chosen in the options
++  setenv("H4_LAYOUT", "800", 1);
++#endif
+   h4::LoadLayout(data, "desktop");
+ #endif
+   h4::LoadFilter(data + "/filter");  // before the default below
+@@ -561,6 +564,10 @@ void KeepStartArgs(int argc, char** argv);
+ #endif
+ 
+ #include "runtime/hle/user32_window.h"
++#ifdef MIYOO_FLIP  // Flip: optional local diagnostics, off by default
++#include "console.h"
++#include "Flip.h"  // Flip: our input pump
++#endif
+ 
+ namespace recomp::gen {
+ void RefreshRandomMapOverlay(Ctx&);
+@@ -591,6 +598,10 @@ int main(int argc, char** argv) {
+     recomp::hle::PumpDirectPlay(c);
+ #endif
+     recomp::gen::RefreshRandomMapOverlay(c);
++#ifdef MIYOO_FLIP  // Flip: polled only on the guest main thread
++    flip::Pump(c);  // Flip: also reached inside modal loops
++    flip::PollConsole();
++#endif
+   });
+ #if defined(H4_DESKTOP_APP) && !defined(H4_WINDOWS_APP)
+   h4::KeepStartArgs(argc, argv);  // for RestartApp (menu_button.h)

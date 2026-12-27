@@ -1,0 +1,53 @@
+diff --git a/src/runtime/dispatch.cpp b/src/runtime/dispatch.cpp
+--- a/src/runtime/dispatch.cpp
++++ b/src/runtime/dispatch.cpp
+@@ -387,3 +387,9 @@
++// Flip: check a guest method before dispatch (an unlifted entry is fatal).
++bool HasGameFunction(uint32_t target) {
++  const auto offset = target - g_exe.lo;
++  return offset < g_exe.table.size() && g_exe.table[offset];
++}
++
+ void Dispatch(Ctx& c, uint32_t target, uint32_t va) {
+   const CodeRange* r = &g_exe;
+   if (target - r->lo >= r->size) {
+diff --git a/src/runtime/gfx/soft_device.cpp b/src/runtime/gfx/soft_device.cpp
+--- a/src/runtime/gfx/soft_device.cpp
++++ b/src/runtime/gfx/soft_device.cpp
+@@ -15,6 +15,9 @@
+ 
+ #include "runtime/gfx/device.h"
+ 
++// Flip: also notify the owner of cached textures before destroying the renderer.
++namespace flip { void Overlay(SDL_Renderer*); }
++
+ namespace recomp::gfx {
+ 
+ namespace {
+@@ -55,6 +58,7 @@
+     for (SDL_Texture* t : pic_tex_)
+       if (t) SDL_DestroyTexture(t);
+     if (frame_) SDL_DestroyTexture(frame_);
++    if (r_) flip::Overlay(nullptr);
+     if (r_) SDL_DestroyRenderer(r_);
+   }
+ 
+@@ -394,6 +398,7 @@
+       const SDL_FRect pr{zr.l + float(x) * kx, zr.t + float(y) * ky, float(pic_w_[i]) * kx, float(pic_h_[i]) * ky};
+       SDL_RenderTexture(r_, pic_tex_[i], nullptr, &pr);
+     }
++    flip::Overlay(r_);
+     SDL_RenderPresent(r_);
+     NotePresentation({w_, h_, ow, oh, fr});
+     shown_++;
+diff --git a/src/runtime/hle/user32_window.cpp b/src/runtime/hle/user32_window.cpp
+--- a/src/runtime/hle/user32_window.cpp
++++ b/src/runtime/hle/user32_window.cpp
+@@ -1880,6 +1880,6 @@
+   InjectTestFocus();
+   InjectTestInput();
+   touch::Tick();
+-  touch::PadTick();
++  // Flip: the handheld layer reads the pad, including in modal loops.
+   WatchdogHeartbeat();
+ }

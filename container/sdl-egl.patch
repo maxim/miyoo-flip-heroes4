@@ -1,0 +1,20 @@
+The Flip's graphics driver says it has EGL 1.5, but lacks one of its functions.
+SDL already knows an older way to do the same, so let it go on without.
+
+--- a/src/video/SDL_egl.c
++++ b/src/video/SDL_egl.c
+@@ -552,7 +552,13 @@
+         SDL_EGL_GetVersion(_this);
+ 
+         if (_this->egl_data->egl_version_major == 1 && _this->egl_data->egl_version_minor == 5) {
+-            LOAD_FUNC(PFNEGLGETPLATFORMDISPLAYPROC, eglGetPlatformDisplay);
++            // Miyoo Flip: neither Mali blob exports this core symbol. Let the existing
++            // EXT/eglGetDisplay fallback run even if the client reports EGL 1.5.
++            _this->egl_data->eglGetPlatformDisplay = (PFNEGLGETPLATFORMDISPLAYPROC)
++                SDL_LoadFunction(_this->egl_data->egl_dll_handle, "eglGetPlatformDisplay");
++            if (!_this->egl_data->eglGetPlatformDisplay) {
++                SDL_ClearError();
++            }
+         }
+ 
+         if (_this->egl_data->eglGetPlatformDisplay) {

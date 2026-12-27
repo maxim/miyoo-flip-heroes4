@@ -1,0 +1,7 @@
+# The game is yours alone, and so is what's made from it.
+/game
+/engine
+/out*/
+/card
+/backup/
+.DS_Store

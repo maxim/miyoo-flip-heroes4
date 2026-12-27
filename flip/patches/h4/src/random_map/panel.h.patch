@@ -1,0 +1,16 @@
+From: Max Chernyak <hello@max.engineer>
+Date: 2026-12-27
+Subject: Changes for the Miyoo Flip
+
+diff --git a/h4/src/random_map/panel.h b/h4/src/random_map/panel.h
+index d5f97367982d5fe0e2f4cfa2c65132c9d774c4a9..087e74e67acb6a11f38206f0a7d90f94daa3b584 100644
+--- a/h4/src/random_map/panel.h
++++ b/h4/src/random_map/panel.h
+@@ -46,6 +46,7 @@ class Panel {
+   // message: the game's bytes; error: drawn red (what went wrong, not what was done)
+   void SetMode(Mode m, const std::string& message, bool error = false);
+   Mode mode() const { return mode_; }
++  const std::string& message() const { return message_; }  // Flip: our panel shows it
+   const MapSetup& setup() const { return setup_; }
+   void SetSeed(uint32_t seed);  // a rolled one (the player's own: typed, stepped)
+   bool rolled() const { return rolled_; }

@@ -1,0 +1,24 @@
+#!/bin/bash
+# SDL has a few files by other people in it. Print its license, and then theirs.
+set -euo pipefail
+cd "$1"
+
+cat LICENSE.txt
+
+for file in src/video/yuv2rgb/LICENSE src/hidapi/LICENSE-orig.txt; do
+  printf '\n== %s ==\n\n' "$file"
+  cat "$file"
+done
+
+# These have it in their first comment.
+for file in src/video/x11/{edid-parse,xsettings-client}.c src/events/imKStoUCS.c \
+  src/video/khronos/KHR/khrplatform.h src/libm/e_atan2.c; do
+  printf '\n== %s ==\n\n' "$file"
+  sed -n '/\/\*/,/\*\//p; /\*\//q' "$file"
+done
+
+# And these at their end.
+printf '\n== src/video/stb_image.h ==\n\n'
+sed -n '/^This software is available under 2 licenses/,$p' src/video/stb_image.h | grep -v '^\*/'
+printf '\n== src/video/miniz.h, by Rich Geldreich ==\n\n'
+sed -n '/^  This is free and unencumbered software/,$p' src/video/miniz.h | grep -v '^\*/'

@@ -1,0 +1,48 @@
+#!/bin/bash
+# Download the original engine and put our changes on it, in engine/.
+#   ./prepare         everything
+#   ./prepare fixes   only the fixes that any player could use
+# engine/ starts over every time, so don't keep your own edits there.
+set -euo pipefail
+cd "$(dirname "$0")"
+source upstream.env
+
+[ -d engine/.git ] || git init -q engine
+cd engine
+if ! git cat-file -e "$commit^{commit}" 2>/dev/null; then
+  git remote add origin "$url" 2>/dev/null || git remote set-url origin "$url"
+  git fetch -q --depth 1 --filter=blob:none origin "$commit"
+fi
+# What we don't need, such as release archives, isn't even downloaded.
+git sparse-checkout set --no-cone '/*' ${skip[@]+"${skip[@]/#/!/}"}
+git checkout -q --force --detach "$commit"
+git clean -qfdx
+
+echo "This isn't the original engine. These are the files we changed since
+$url at $commit" > CHANGED-FILES.txt
+apply() {
+  git apply --whitespace=nowarn "$1"
+  awk '
+    /^From: / && !who { who = substr($0, 7) }
+    /^Date: / && !day { day = NF > 2 ? $3 " " $4 " " $5 : $2 } # without the time
+    /^diff --git / { sub(/.* b\//, ""); print $0 ": " day ", " who }
+  ' "$1" >> CHANGED-FILES.txt
+}
+
+# "series" lists patches in the order they go on.
+stack() {
+  [ -f "../$1/series" ] || return 0
+  local name
+  while read -r name _; do
+    case $name in '' | '#'*) ;; *) apply "../$1/$name" ;; esac
+  done < "../$1/series"
+}
+
+stack borrowed
+stack fixes
+[ "${1:-}" = fixes ] && exit
+
+if [ -d ../flip/patches ]; then
+  find ../flip/patches -name '*.patch' | LC_ALL=C sort | while read -r patch; do apply "$patch"; done
+fi
+[ ! -d ../flip/files ] || cp -R ../flip/files/. .

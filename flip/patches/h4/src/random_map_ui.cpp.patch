@@ -1,0 +1,40 @@
+From: Max Chernyak <hello@max.engineer>
+Date: 2026-12-27
+Subject: Changes for the Miyoo Flip
+
+diff --git a/h4/src/random_map_ui.cpp b/h4/src/random_map_ui.cpp
+index ffd7ebd65bee6c5fe071a40d58aea414addde6ac..29b7fff0958fb1edc8173bd2d473b7ba7f461d8e 100644
+--- a/h4/src/random_map_ui.cpp
++++ b/h4/src/random_map_ui.cpp
+@@ -595,6 +595,21 @@ bool RandomMapTyping() {
+   return g_shown && g_open && g_panel.typing();
+ }
+ 
++#ifdef MIYOO_FLIP  // Flip: as if its panel had been filled in, and "Create map" clicked
++bool MakeRandomMap(const random_map::MapSetup& setup) {
++  std::lock_guard<std::mutex> lock(g_mu);
++  if (g_load != 3 || g_job || !g_panel_ready) return false;
++  g_panel.EditMap(setup, "");
++  g_action = Panel::kCreate;
++  return true;
++}
++bool MakingRandomMap(std::string* message) {
++  std::lock_guard<std::mutex> lock(g_mu);
++  *message = g_panel.message();
++  return g_job || g_action == Panel::kCreate;
++}
++#endif  // Flip
++
+ bool IsRandomMapsFolder(const std::string& folder) {
+   const std::string tail = std::string("\\") + random_map::kMapFolder + "\\";
+   if (folder.size() < tail.size()) return false;
+@@ -772,6 +787,9 @@ bool RandomMapPass(bool shown, int l, int t, int r, int b, const std::string& fo
+     default: break;
+   }
+ 
++#ifdef MIYOO_FLIP  // Flip: our panel takes the place of this one, which is wider than the screen
++  return written;  // Flip
++#endif  // Flip
+   int w = 0, h = 0;
+   bool changed = false;
+   const int remove = g_selected.empty() ? 0 : g_remove_armed ? 2 : 1;

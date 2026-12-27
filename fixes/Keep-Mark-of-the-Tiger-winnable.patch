@@ -1,0 +1,119 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Sun, 27 Dec 2026 12:33:10 -0500
+Subject: [PATCH] Keep Mark of the Tiger winnable
+
+In the campaign map Mark of the Tiger, Elwin passes the Orc Tower only
+once the orange player is gone. Orange's last trolls can offer gold to
+flee, and accepting it locks the campaign: they reappear in Tantalus,
+an allied town, and the way there leads through that same tower.
+
+The original game does this too. Marcel Pawelczyk describes it, and
+has a tool that repairs a save where it has happened:
+https://github.com/MPSQUARK/HOMM4_SavePatcher
+
+This prevents it instead, in battles that start from now on. Orange's
+trolls get no town to flee to, so they fight on. Only orange's armies
+above ground are affected, only when the town would be Tantalus, and
+only on a map with this one's landmarks.
+
+diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
+index 952c78863d5a6e9b4ee3da96a90980b4ee00d0e2..43f1657f70fc1275a9e67579ad1c0c2141773b6f 100644
+--- a/h4/CMakeLists.txt
++++ b/h4/CMakeLists.txt
+@@ -55,6 +55,7 @@ if(TARGET h4_lifted)
+       src/random_map/storage.cpp src/random_map/template.cpp src/random_map/templates_shipped.cpp src/random_map/tiles.cpp src/random_map/transitions.cpp)
+   set_source_files_properties(${_h4_random_map} PROPERTIES COMPILE_OPTIONS "-ffp-contract=off")
+   list(APPEND _h4_sources src/random_map_ui.cpp src/army_tap.cpp src/filter_notice.cpp src/renderer.cpp src/ui_text.cpp ${_h4_random_map})
++  list(APPEND _h4_sources src/mark_of_the_tiger.cpp)
+   set(_h4_libs recomp_runtime recomp_mss32 recomp_dsound recomp_bink recomp_d3d7)
+   # H4_DESKTOP_APP: the Linux (Steam Deck) and Mac app builds, made like the mobile ones
+   # (platforms/build.sh linux|macos-*): one binary with the in-app installer, the translation and the
+diff --git a/h4/lifter.manifest b/h4/lifter.manifest
+index 789fe78feb30cf5a7dcf979873a0f04e8d8e4682..2e669f6982ef3baa3b21b10843562e75fb6dd51f 100644
+--- a/h4/lifter.manifest
++++ b/h4/lifter.manifest
+@@ -81,3 +81,6 @@ replace 007A3B00 missile_tick
+ replace 007A3A40 missile_dtor
+ replace 007DD8D0 flight_tick
+ replace 007DD690 flight_dtor
++
++# Orange's last trolls in the campaign map Mark of the Tiger (src/mark_of_the_tiger.cpp).
++replace 007E4410 flee_to_town
+diff --git a/h4/src/mark_of_the_tiger.cpp b/h4/src/mark_of_the_tiger.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..0fdbc72fa704267b17db8c862156fa61e9e874fa
+--- /dev/null
++++ b/h4/src/mark_of_the_tiger.cpp
+@@ -0,0 +1,59 @@
++// The campaign map Mark of the Tiger. Elwin passes the Orc Tower only once the orange player is
++// gone. Orange's last trolls can offer gold to flee to Tantalus, an allied town underground, and
++// the way there leads through that same tower: accepting makes the map impossible to win. Here
++// they have nowhere to flee to, and fight on. The map is known by its landmarks, because its name
++// is translated.
++
++#include <cstdint>
++
++#include "runtime/runtime.h"
++
++namespace recomp::gen {
++
++void f_007E4410_lifted(::recomp::Ctx& c);
++
++namespace {
++
++struct Place {
++  uint32_t x, y, layer;
++};
++constexpr Place kOrcTower{130, 94, 0}, kTunnel{138, 83, 0}, kTantalus{105, 102, 1};
++constexpr uint32_t kQuestGuardVtable = 0x98F60C, kTunnelVtable = 0x97789C;
++constexpr uint32_t kObjects = 0x5FC, kObjectsEnd = 0x600, kObjectEntry = 12;  // the map's objects
++constexpr uint32_t kObjectPlace = 0x2C, kPlayerColor = 0x84, kOrange = 3;
++
++bool StandsAt(uint32_t object, const Place& place) {
++  return Rd32(object + kObjectPlace) == place.x && Rd32(object + kObjectPlace + 4) == place.y &&
++         Rd32(object + kObjectPlace + 8) == place.layer;
++}
++
++bool IsMarkOfTheTiger(uint32_t map) {
++  bool tower = false, tunnel = false;
++  const uint32_t end = Rd32(map + kObjectsEnd);
++  for (uint32_t entry = Rd32(map + kObjects); entry < end; entry += kObjectEntry) {
++    const uint32_t object = Rd32(entry);
++    if (!object) continue;
++    const uint32_t vtable = Rd32(object);
++    if (vtable == kQuestGuardVtable && StandsAt(object, kOrcTower)) tower = true;
++    if (vtable == kTunnelVtable && StandsAt(object, kTunnel)) tunnel = true;
++  }
++  return tower && tunnel;
++}
++
++}  // namespace
++
++// The town an army would flee to: (map, player, const place* from), cdecl -> town or 0. A battle
++// asks as it is set up, before either side can offer or accept anything.
++void f_007E4410(::recomp::Ctx& c) {
++  constexpr uint32_t kBattleSetup = 0x7E68D9;
++  const uint32_t caller = Rd32(c.esp), map = Rd32(c.esp + 4), player = Rd32(c.esp + 8);
++  const uint32_t from = Rd32(c.esp + 12);
++  f_007E4410_lifted(c);
++  const uint32_t town = c.eax;
++  if (!town || caller != kBattleSetup || !StandsAt(town, kTantalus)) return;
++  const bool above_ground = Rd32(from + 8) == 0;
++  if (above_ground && player && Rd32(player + kPlayerColor) == kOrange && IsMarkOfTheTiger(map))
++    c.eax = 0;
++}
++
++}  // namespace recomp::gen
+diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
+index 40df0d5dfa62983ee3f7b4cbd2c8b8be102fb4ed..1a0eff080d7ef23e7464d88dbe99616303ecfa0c 100644
+--- a/web/CMakeLists.txt
++++ b/web/CMakeLists.txt
+@@ -85,6 +85,7 @@ add_executable(h4
+   ${H4_SRC}/menu_button_drawn.cpp ${H4_SRC}/app_ui/text.cpp ${H4_SRC}/app_ui/ui.cpp ${H4_SRC}/random_map_ui.cpp ${H4_SRC}/army_tap.cpp ${H4_SRC}/filter_notice.cpp ${H4_SRC}/renderer.cpp ${H4_SRC}/ui_text.cpp ${H4_RANDOM_MAP}
+   ${H4_SRC}/directplay/dpnet.cpp ${H4_SRC}/directplay/net.c
+   src/web_main.cpp src/web_platform.cpp src/dynamic_host.cpp
++  ${H4_SRC}/mark_of_the_tiger.cpp
+   ${H4_GAME_CODE})
+ set_target_properties(h4 PROPERTIES OUTPUT_NAME heroes4 SUFFIX ".js")
+ target_include_directories(h4 PRIVATE ${H4_SRC} src ${H4_INNOEXTRACT_INCLUDE})

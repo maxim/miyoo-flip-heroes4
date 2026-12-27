@@ -1,0 +1,8 @@
+# In the order they go on. "after=" names a fix that has to go on first.
+Name-the-models-of-18-random-artifacts.patch
+Open-the-castle-of-a-town-with-six-dwellings.patch
+Keep-Mark-of-the-Tiger-winnable.patch
+Survive-losing-the-game-in-the-middle-of-a-step.patch
+New-game-list-mark-the-map-that-will-start.patch
+Linux-forget-a-fault-the-game-has-handled.patch
+Translate-the-game-in-seconds-not-minutes.patch

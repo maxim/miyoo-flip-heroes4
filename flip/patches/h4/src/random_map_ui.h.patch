@@ -1,0 +1,28 @@
+From: Max Chernyak <hello@max.engineer>
+Date: 2026-12-27
+Subject: Changes for the Miyoo Flip
+
+diff --git a/h4/src/random_map_ui.h b/h4/src/random_map_ui.h
+index e3833a3031254a48a0978a4383d2f514a851f9c6..020f89807f25d5526fa1882c3898fdcb847a703a 100644
+--- a/h4/src/random_map_ui.h
++++ b/h4/src/random_map_ui.h
+@@ -8,6 +8,7 @@ namespace h4 {
+ namespace random_map {
+ class Font;
+ struct Image;
++struct MapSetup;  // Flip: for MakeRandomMap
+ }
+ 
+ // The random map generator in the scenario list (New Game > Scenario): a "Random map" button
+@@ -25,6 +26,11 @@ struct Image;
+ bool RandomMapPass(bool shown, int l, int t, int r, int b, const std::string& folder,
+                    const std::string& selected, std::string* open = nullptr);
+ 
++#ifdef MIYOO_FLIP  // Flip: our own panel asks for the map (flip/RandomMap.cpp)
++bool MakeRandomMap(const random_map::MapSetup& setup);  // Flip: false: not ready for one
++bool MakingRandomMap(std::string* message);  // Flip: and what there is to say about the last one
++#endif  // Flip
++
+ // Whether the generator needs to update a frame while the guest is idle.
+ bool TakeRandomMapRedraw();
+ 

@@ -1,0 +1,126 @@
+#!/bin/bash
+# What ./build runs in Docker. /engine is the source, and /src/flip our own code or
+# an empty folder. /build keeps the work for next time, and /out gets the result.
+set -euo pipefail
+shopt -s nullglob
+export LC_ALL=C PKG_CONFIG_PATH=/deps/lib/pkgconfig
+cd /build
+
+# Run something with its output in a file, and show the end of it when it fails.
+logged() {
+  local file=$1
+  shift
+  "$@" > "$file" 2>&1 || { tail -40 "$file" | cut -c1-320; exit 1; }
+}
+
+# True if these files are the same as at the last build. Remember them with "done_with".
+same_as_before() { [ "$(cat "$1.stamp" 2>/dev/null)" = "$(checksum "${@:2}")" ]; }
+done_with() { checksum "${@:2}" > "$1.stamp"; }
+checksum() { find "$@" -type f -print0 | sort -z | xargs -0 sha256sum | sha256sum; }
+
+# --- The installer, see the Dockerfile ---
+
+installer=/engine/libs/innoextract
+if ! same_as_before installer "$installer"; then
+  echo "Building the engine's installer"
+  rm -rf installer installer.stamp /tmp/innoextract
+  cp -R /sources/innoextract /tmp/
+  for patch in "$installer"/{patches,lib-patches}/*.patch; do
+    logged installer-patch.log patch -p1 -d /tmp/innoextract -i "$patch"
+  done
+  logged installer-configure.log cmake -S "$installer/lib" -B /tmp/installer -G Ninja \
+    -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/build/installer \
+    -DCMAKE_POSITION_INDEPENDENT_CODE=ON -DCMAKE_PREFIX_PATH=/deps \
+    -DINNOEXTRACT_SRC=/tmp/innoextract -DBOOST_SRC=/sources/boost -DBZIP2_SRC=/sources/bzip2 \
+    -DLZMA_INCLUDE=/sources/xz/src/liblzma/api
+  logged installer.log cmake --build /tmp/installer -j "$JOBS"
+  logged installer-install.log cmake --install /tmp/installer
+  done_with installer "$installer"
+fi
+
+# --- x86recomp, with the engine's patches and ours ---
+
+# The order is the engine's own: h4 first, then the rest by name.
+patches=(/engine/patches/x86recomp-h4.patch)
+for patch in /engine/patches/x86recomp-*.patch; do
+  [ "$patch" = "${patches[0]}" ] || patches+=("$patch")
+done
+patches+=(/src/flip/patches/*.patch)
+
+if ! same_as_before runtime /deps/x86recomp.tar.gz "${patches[@]}"; then
+  rm -f runtime.stamp
+  find /deps/runtime -mindepth 1 -delete
+  # New dates, so that a file which lost its patch is compiled again.
+  tar --touch --no-same-owner -xf /deps/x86recomp.tar.gz -C /deps/runtime --strip-components 1
+  for patch in "${patches[@]}"; do
+    git -C /deps/runtime apply --whitespace=nowarn "$patch"
+  done
+  done_with runtime /deps/x86recomp.tar.gz "${patches[@]}"
+fi
+
+configure() {
+  # There is no Vulkan on the Flip, so take the engine's software graphics.
+  cmake -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="/deps;/build/installer" \
+    -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+    -DCMAKE_C_FLAGS=-mtune=cortex-a55 -DCMAKE_CXX_FLAGS=-mtune=cortex-a55 \
+    -DCMAKE_EXE_LINKER_FLAGS=-fuse-ld=lld-16 \
+    -DFETCHCONTENT_FULLY_DISCONNECTED=ON -DFETCHCONTENT_SOURCE_DIR_SOFTFLOAT=/deps/softfloat \
+    -DFETCHCONTENT_SOURCE_DIR_COREMATH=/deps/coremath -DFETCHCONTENT_SOURCE_DIR_ZYDIS=/deps/zydis \
+    -DRECOMP_STATIC_APP=ON -DRECOMP_GPU=OFF "$@"
+}
+
+# --- The game's program, translated to C++ ---
+
+logged translator-configure.log configure -S /deps/runtime -B translator
+logged translator.log cmake --build translator --target recomp_lift -j "$JOBS"
+translator=/build/translator/tools/lifter/recomp_lift
+
+# CMake wants generated/ and third_party/ inside h4/, and /engine is read-only.
+# Only files with new contents are copied, so only those are compiled again.
+rsync -rc --delete --exclude=/generated --exclude=/third_party /engine/h4/ h4/
+cp /engine/VERSION .
+mkdir -p h4/third_party/stb
+ln -sf /deps/stb_truetype.h h4/third_party/stb/
+
+# The list of the game's functions that the engine replaces with its own.
+if [ -f /src/flip/lifter.manifest ]; then
+  { echo; cat /src/flip/lifter.manifest; } >> h4/lifter.manifest
+fi
+
+translated_from=(/game/heroes4.exe h4/lifter.manifest "$translator" /engine/symbols)
+if ! same_as_before generated "${translated_from[@]}"; then
+  echo 'Translating heroes4.exe'
+  rm -rf h4/generated generated.stamp
+  logged translate.log "$translator" --exe /game/heroes4.exe --symbols /engine/symbols \
+    --out h4/generated --manifest h4/lifter.manifest
+  done_with generated "${translated_from[@]}"
+fi
+
+# --- The engine ---
+
+flip_code=
+[ ! -f /src/flip/lifter.manifest ] || flip_code=/src/flip
+echo 'Compiling'
+logged configure.log configure -S h4 -B engine -DH4_DESKTOP_APP=ON -DX86RECOMP_DIR=/deps/runtime \
+  -DCMAKE_PROJECT_h4_recomp_INCLUDE=/container/h4.cmake -DFLIP_CODE="$flip_code"
+logged build.log cmake --build engine --target h4 -j "$JOBS"
+
+# A new name first, so an interrupted build never leaves half a program.
+mkdir -p /out/lib
+strip -o /out/lib/libSDL3.so.0.new /deps/lib/libSDL3.so.0
+strip -o /out/ReHoMM4.new engine/heroes4
+mv /out/lib/libSDL3.so.0.new /out/lib/libSDL3.so.0
+mv /out/ReHoMM4.new /out/ReHoMM4
+
+# --- Whose work is in it ---
+
+rm -rf /out/licenses
+cp -R /deps/licenses /out/licenses
+cp /engine/LICENSE /out/licenses/ReHoMM4.txt
+cp /engine/licenses/game-recomp-MIT.txt /out/licenses/GameRecomp.txt
+cp /engine/libs/innoextract/LICENSE-HommaRe.txt /out/licenses/HommaRe.txt
+cp /engine/h4/fonts/OFL.txt /out/licenses/Noto-fonts-OFL.txt
+cp /deps/runtime/LICENSE /out/licenses/x86recomp.txt
+if [ "$flip_code" ]; then
+  cp /src/flip/fonts/flipfont-OFL.txt /out/licenses/Alegreya-font-OFL.txt
+fi

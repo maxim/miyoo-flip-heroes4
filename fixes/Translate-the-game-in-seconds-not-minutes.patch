@@ -1,0 +1,58 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Sun, 27 Dec 2026 12:34:05 -0500
+Subject: [PATCH] Translate the game in seconds, not minutes
+
+The translator shortens names in each file it writes, thousands of
+times per file, and moved the rest of the file along for every one.
+That took nearly all of its time.
+
+Build the shortened text in a new string instead. In one run on a Mac,
+translating GOG's English heroes4.exe took 4 seconds instead of 4
+minutes 16, and the 158 files it wrote were the same.
+
+A copy of x86recomp that's already staged gets the patch too.
+
+diff --git a/patches/x86recomp-zz-quick-lifter.patch b/patches/x86recomp-zz-quick-lifter.patch
+new file mode 100644
+index 0000000000000000000000000000000000000000..fa3ea2fa3676bf7e06a8961b06a66dff7237be80
+--- /dev/null
++++ b/patches/x86recomp-zz-quick-lifter.patch
+@@ -0,0 +1,24 @@
++--- a/tools/lifter/main.cpp
+++++ b/tools/lifter/main.cpp
++@@ -44,11 +44,17 @@
++ namespace {
++ 
++ void ReplaceAll(std::string& s, const std::string& from, const std::string& to) {
++-  size_t pos = 0;
++-  while ((pos = s.find(from, pos)) != std::string::npos) {
++-    s.replace(pos, from.size(), to);
++-    pos += to.size();
+++  // Into a new string: replacing in place moves the rest of the file, megabytes of it, each time.
+++  std::string result;
+++  result.reserve(s.size());
+++  size_t start = 0;
+++  for (size_t pos = s.find(from); pos != std::string::npos; pos = s.find(from, start)) {
+++    result.append(s, start, pos - start);
+++    result += to;
+++    start = pos + from.size();
++   }
+++  result.append(s, start);
+++  s.swap(result);
++ }
++ 
++ // Shorten the fully qualified helper names; keeps generated files smaller
+diff --git a/tools/prepare-x86recomp.sh b/tools/prepare-x86recomp.sh
+index 2081d0dcbe653413e407f7871babad109f453e58..8cd66ff3513f142f2077d248a5a16f3a1f0a72c2 100644
+--- a/tools/prepare-x86recomp.sh
++++ b/tools/prepare-x86recomp.sh
+@@ -8,6 +8,8 @@ REVISION=1c90fe3a5dad37d0cca551fc9c8ab66a106ede1e
+ 
+ if [[ -f "$X/src/runtime/dispatch.cpp" ]]; then
+   # Bring existing staging trees up to date without replacing local edits.
++  quick_lifter="$ROOT"/patches/x86recomp-zz-quick-lifter.patch
++  git -C "$X" apply --reverse --check "$quick_lifter" 2>/dev/null || git -C "$X" apply "$quick_lifter"
+   for patch in "$ROOT"/patches/x86recomp-zzzzzzzzzzzzz-guest-message-pump.patch \
+                "$ROOT"/patches/x86recomp-zzzzzzzzzzzzzz-android-crashes.patch \
+                "$ROOT"/patches/x86recomp-zzzzzzzzzzzzzzz-pad-double-click.patch \

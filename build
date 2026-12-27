@@ -1,0 +1,89 @@
+#!/bin/bash
+# Build the engine for the Miyoo Flip, into out/. It's translated from your own
+# copy of the game, so put GOG's heroes4.exe in game/ first. See README.md.
+#   ./build                            download the engine, add our changes, build
+#   SOURCE=folder OUT=folder ./build   build the engine in that folder, as it is
+#
+# Needs Docker. Also yours to set:
+#   GAME=folder        where heroes4.exe is, if not in game/
+#   JOBS=4             how many files to compile at once
+#   CCACHE_DIR=folder  where compiled files are kept, to share between builds
+#
+# Everything it makes has the game's code in it. Keep it to yourself, wherever
+# you put it.
+set -euo pipefail
+here=$(cd "$(dirname "$0")" && pwd)
+
+fail() { echo "$*" >&2; exit 1; }
+
+# --- The game ---
+
+game=${GAME:-$here/game}
+[ -f "$game/heroes4.exe" ] ||
+  fail "There's no heroes4.exe in $game. Copy your installed game there, or say GAME=folder ./build"
+game=$(cd "$game" && pwd)
+
+# The engine replaces parts of exactly this program, by their place in it.
+right_exe=b7c2f6caeeba640b1c5f1d812b172938bb4dd4ec62e34ec93ad827bd1ffaec87
+sha256() { if command -v sha256sum > /dev/null; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -d ' ' -f 1; }
+[ "$(sha256 "$game/heroes4.exe")" = "$right_exe" ] || fail "$game/heroes4.exe is another version of the game.
+It has to be GOG's English Heroes of Might and Magic 4: Complete, version 3.0 (win11 GOG 0.2, build 76223)."
+
+# --- Docker ---
+
+command -v docker > /dev/null || fail 'Install Docker first: https://docs.docker.com/get-started/get-docker/'
+docker info > /dev/null 2>&1 || fail "Docker isn't running, or you may not use it. Start it and try again."
+
+# A changed recipe gets a new name, so an old image is never used by mistake.
+image=miyoo-flip-heroes4:$(cat "$here"/Dockerfile "$here"/container/{unpack,sdl-egl.patch,sdl-licenses} | cksum | cut -d ' ' -f 1)
+if ! docker image inspect "$image" > /dev/null 2>&1; then
+  echo 'Making the build image. This happens once, and takes some minutes.'
+  docker build --platform linux/arm64 -t "$image" -f "$here/Dockerfile" "$here/container"
+fi
+
+# --- The engine ---
+
+if [ -z "${SOURCE:-}" ]; then
+  "$here/prepare"
+  SOURCE=$here/engine
+fi
+[ -f "$SOURCE/h4/CMakeLists.txt" ] || fail "There's no engine in $SOURCE"
+
+OUT=${OUT:-$here/out}
+work=$OUT-work
+ccache=${CCACHE_DIR:-$work/ccache}
+mkdir -p "$OUT" "$ccache" "$work"/{runtime,no-flip}
+
+# Our own code only goes with an engine that calls it.
+flip=$work/no-flip
+if grep -q MIYOO_FLIP "$SOURCE/h4/src/main.cpp"; then flip=$here/flip/code; fi
+
+# Docker only takes full paths.
+SOURCE=$(cd "$SOURCE" && pwd)
+OUT=$(cd "$OUT" && pwd)
+work=$(cd "$work" && pwd)
+ccache=$(cd "$ccache" && pwd)
+flip=$(cd "$flip" && pwd)
+
+# Half a gigabyte for each, or the compiler runs out of memory.
+if [ -z "${JOBS:-}" ]; then
+  JOBS=$(docker info --format '{{.NCPU}}')
+  most=$(($(docker info --format '{{.MemTotal}}') / 600000000))
+  if [ "$JOBS" -gt "$most" ]; then JOBS=$most; fi
+  if [ "$JOBS" -lt 1 ]; then JOBS=1; fi
+fi
+
+# Everything is downloaded by now, so the build itself runs without a network.
+# Our code asks for its fonts in /src/flip.
+docker run --rm --platform linux/arm64 --network none --cap-drop ALL \
+  --security-opt no-new-privileges --user "$(id -u):$(id -g)" \
+  -v "$SOURCE:/engine:ro" -v "$flip:/src/flip:ro" -v "$here/container:/container:ro" \
+  -v "$game/heroes4.exe:/game/heroes4.exe:ro" -v "$ccache:/ccache" \
+  -v "$work:/build" -v "$work/runtime:/deps/runtime" -v "$OUT:/out" \
+  -e CCACHE_DIR=/ccache -e HOME=/tmp -e JOBS="$JOBS" \
+  "$image" /container/compile
+
+cp "$here/LICENSE" "$here/THIRD-PARTY.md" "$OUT/"
+
+echo "This has the game's own code in it, and so do $work and $ccache. Don't share or commit them."
+echo "Built $OUT/ReHoMM4"

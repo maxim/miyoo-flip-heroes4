@@ -1,0 +1,51 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Sun, 27 Dec 2026 12:33:28 -0500
+Subject: [PATCH] Survive losing the game in the middle of a step
+
+Stopping a walk lets the army finish its step. When that step led into
+a battle, and losing the battle ended the whole game, the program
+crashed: the map was closed and the main menu open before the step was
+over, and the game then went on to update the buttons beside the map.
+
+Leave the buttons alone when the map's frame is gone.
+
+diff --git a/h4/lifter.manifest b/h4/lifter.manifest
+index 2e669f6982ef3baa3b21b10843562e75fb6dd51f..63e206f900db3b63f90ee683ea566c1669c17ed5 100644
+--- a/h4/lifter.manifest
++++ b/h4/lifter.manifest
+@@ -39,6 +39,7 @@ replace 008D22D0 on_size
+ replace 008D1360 main_loop_pass
+ replace 00598170 bitmap_layer_paint
+ replace 004ACBB0 adventure_frame_layout
++replace 004B59A0 adventure_frame_buttons
+ replace 004A3450 screen_ctor_a
+ replace 004A37C0 screen_ctor_b
+ replace 0062B6A0 screen_ctor_c
+diff --git a/h4/src/resolution.cpp b/h4/src/resolution.cpp
+index bae0c1652a755241e02b5a852236b2221b54f3da..1b91bb2c5d05ed9611bb43897a9b2144ec030614 100644
+--- a/h4/src/resolution.cpp
++++ b/h4/src/resolution.cpp
+@@ -77,6 +77,7 @@ void f_006ECB80_lifted(::recomp::Ctx& c);
+ void f_008D1360_lifted(::recomp::Ctx& c);
+ void f_00598170_lifted(::recomp::Ctx& c);
+ void f_004ACBB0_lifted(::recomp::Ctx& c);
++void f_004B59A0_lifted(::recomp::Ctx& c);
+ void f_004A3450_lifted(::recomp::Ctx& c);
+ void f_004A37C0_lifted(::recomp::Ctx& c);
+ void f_0062B6A0_lifted(::recomp::Ctx& c);
+@@ -1993,6 +1994,14 @@ void f_004ACBB0(::recomp::Ctx& c) {
+   // The next main loop pass widens it again.
+ }
+ 
++// Shows which of the buttons beside the map can be used (thiscall, the adventure frame). Stopping a
++// walk lets the army finish its step, which can start a battle, and losing that can end the whole
++// game: the main menu is up before the step is over, and the frame, gone by now, comes here as null.
++void f_004B59A0(::recomp::Ctx& c) {
++  if (c.ecx) return f_004B59A0_lifted(c);
++  c.esp += 4;
++}
++
+ void f_004A3450(::recomp::Ctx& c) { Narrowed(c, f_004A3450_lifted); }
+ void f_004A37C0(::recomp::Ctx& c) { Narrowed(c, f_004A37C0_lifted); }
+ void f_0062B6A0(::recomp::Ctx& c) { Narrowed(c, f_0062B6A0_lifted); }

@@ -1,0 +1,25 @@
+# Appended to rehomm4/h4/lifter.manifest. Put Flip-only replacements here.
+replace 0047B720 place_ai
+replace 006B1280 place_folder
+replace 00720C80 place_picker
+replace 00770540 place_load
+replace 006EF190 place_filename
+replace 004B45C0 manual_save
+replace 004A74B0 new_map
+replace 00522560 armies_meet
+replace 007209E0 show_help_balloon
+replace 007C8ED0 enemy_speed
+replace 007C91B0 show_enemy_movement
+replace 00631D80 combat_message
+replace 005661F0 combat_losses
+replace 00601260 combat_label
+replace 007C8EA0 combat_speed
+replace 005B7370 combat_spell_area
+replace 00626EF0 combat_pick_action
+replace 005714A0 combat_turns
+replace 0056FC20 combat_damage_range
+replace 0085FDC0 displacement_cursor
+replace 00497810 path_neighbours
+replace 00497420 reset_path_cache
+replace 006320F0 battle_new_map
+replace 006321F0 battle_load
