@@ -4,6 +4,8 @@ Play Heroes of Might and Magic IV on the Miyoo Flip, a small handheld, with its 
 
 This is my personal project, not a part of ReHoMM4. If something breaks, please open an issue here and don't bother ReHoMM4's authors with it.
 
+The story behind it is in my blog post, [Old cRPGs on a Cheap Plastic Handheld](https://max.engineer/miyoo-flip-crpgs).
+
 | ReHoMM4 by itself | With this repo |
 |---|---|
 | ![The start of a map in the original layout. A side panel with small pictures covers over a third of the screen.](screenshots/original.png) | ![The same start on the whole screen. The cursor marks a chest, dots show the way, and a strip says that A opens it for 3 movement.](screenshots/map.png) |
