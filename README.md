@@ -34,7 +34,7 @@ The story behind it is in my blog post, [Old cRPGs on a Cheap Plastic Handheld](
 
 ## What you need
 
-I've played an earlier version on a real Flip, and its battles lagged badly. This one should be much better, but so far that's only measured on a Mac, slowed down to about the Flip's speed. The rest is tested there too, with spruceOS 4.7.0's own files and a pretend controller.
+I play this version on my Flip, with spruceOS 4.7.0. Battles lagged badly in an earlier one, and don't anymore. Most of the testing is done on a Mac, though, with spruceOS's own files and a pretend controller.
 
 - A Miyoo Flip (not the Mini Flip) with [spruceOS](https://github.com/spruceUI/spruceOS/releases) 4.7.
 - [Heroes of Might and Magic 4: Complete](https://www.gog.com/game/heroes_of_might_and_magic_4_complete) from GOG, in English. The version has to be exactly 3.0, with the installer `setup_heroes_of_might_and_magic_4_complete_3.0_win11_gog_0.2_(76223).exe`. `./build` checks the program, and `./package` the other files. No mods.
