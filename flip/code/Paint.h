@@ -41,7 +41,8 @@ using Icon = std::shared_ptr<const Image>;
 void Picture(Rect, const Icon&); // fit preserving aspect, bilinear
 
 // Paint in local coordinates, Show on every present. No CPU drawing or
-// upload until invalidated. MoveTo doesn't invalidate text.
+// upload until invalidated. MoveTo is for the next Show, and asks for no
+// other present: that would never end when it's called on each one.
 class Canvas {
  public:
   Canvas();

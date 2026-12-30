@@ -6,3 +6,11 @@ Survive-losing-the-game-in-the-middle-of-a-step.patch
 New-game-list-mark-the-map-that-will-start.patch
 Linux-forget-a-fault-the-game-has-handled.patch
 Translate-the-game-in-seconds-not-minutes.patch
+Sample-stalled-threads-without-unwinding-them.patch after=Linux-forget-a-fault-the-game-has-handled.patch
+Read-keys-in-the-order-Windows-does.patch after=Linux-forget-a-fault-the-game-has-handled.patch after=Translate-the-game-in-seconds-not-minutes.patch after=Sample-stalled-threads-without-unwinding-them.patch
+Don-t-take-a-still-screen-for-a-hang.patch
+Paint-a-battle-once-for-each-picture-shown.patch after=Read-keys-in-the-order-Windows-does.patch
+Think-faster-before-a-creature-s-turn.patch after=Open-the-castle-of-a-town-with-six-dwellings.patch
+Draw-the-game-s-sprites-natively.patch after=Think-faster-before-a-creature-s-turn.patch
+Skip-the-pause-of-a-loop-that-is-behind.patch after=Paint-a-battle-once-for-each-picture-shown.patch
+Convert-16-bit-pictures-without-a-table.patch after=Skip-the-pause-of-a-loop-that-is-behind.patch

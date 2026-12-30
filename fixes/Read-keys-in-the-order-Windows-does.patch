@@ -1,0 +1,134 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Wed, 30 Dec 2026 07:14:42 -0500
+Subject: [PATCH] Read keys in the order Windows does
+
+A quick Alt+S could do nothing, and a quickly typed name could lose
+its last letter. It takes a moment when the game is busy, so it's
+rare, but on a slow or loaded machine it isn't:
+
+- GetKeyState answered for the present. By the time the game read the
+  S, Alt was up again. On Windows it answers for the message that was
+  read last. Each waiting key message says whether the key was down
+  before it, so now the first of them gives the answer.
+- A letter was put behind the keys that already waited. With Return
+  among them, the name ended without it, and "player" was saved as
+  "playe". Windows hands out letters first.
+
+On an overloaded computer, a test that saves with Alt+S failed 5 of
+80 times. Now it passed 60 of 60.
+
+It has a limit: key messages that a program posts itself, or takes out
+of order, would confuse GetKeyState. Heroes IV does neither.
+
+diff --git a/patches/x86recomp-zzzzzzzzzzzzzzzzzzzzz-key-order.patch b/patches/x86recomp-zzzzzzzzzzzzzzzzzzzzz-key-order.patch
+new file mode 100644
+index 0000000000000000000000000000000000000000..5d5693a403d9409f271d3722234c9a1bd776298a
+--- /dev/null
++++ b/patches/x86recomp-zzzzzzzzzzzzzzzzzzzzz-key-order.patch
+@@ -0,0 +1,84 @@
++diff --git a/src/runtime/hle/input_state.h b/src/runtime/hle/input_state.h
++index 628896e..ac2ba41 100644
++--- a/src/runtime/hle/input_state.h
+++++ b/src/runtime/hle/input_state.h
++@@ -11,6 +11,11 @@ extern std::atomic<uint8_t> g_key_down[256];
++ extern std::atomic<uint8_t> g_key_toggled[256];
++ extern std::atomic<uint8_t> g_key_pressed_since[256];
++ 
+++// Whether a key was down when the player did what the calling thread's last message is about,
+++// as GetKeyState answers. What's still in the queue came later: after a quick Alt+S, Alt is
+++// up by the time a busy game reads the S.
+++bool KeyDownForMessage(uint8_t vk);
+++
++ // Screen size reported to the game (GetSystemMetrics, EnumDisplaySettings):
++ // the desktop, or the display mode the game switched to, in pixels. Set
++ // from the primary display once SDL is up; the default is a safe
++diff --git a/src/runtime/hle/user32_input.cpp b/src/runtime/hle/user32_input.cpp
++index 9fcae4d..52a5d93 100644
++--- a/src/runtime/hle/user32_input.cpp
+++++ b/src/runtime/hle/user32_input.cpp
++@@ -215,7 +215,7 @@ HLE("user32.dll", GetKeyboardLayout, 1) { return 0x04090409; }
++ // bit 0 = "pressed since last call" (still honoured by Windows XP).
++ HLE("user32.dll", GetKeyState, 1) {
++   uint8_t vk = uint8_t(Arg(c, 0));
++-  uint32_t r = (g_key_down[vk] ? 0xFF80u : 0) | (g_key_toggled[vk] ? 1u : 0);
+++  uint32_t r = (KeyDownForMessage(vk) ? 0xFF80u : 0) | (g_key_toggled[vk] ? 1u : 0);
++   return r;
++ }
++ 
++diff --git a/src/runtime/hle/user32_window.cpp b/src/runtime/hle/user32_window.cpp
++index c362a4c..68f4784 100644
++--- a/src/runtime/hle/user32_window.cpp
+++++ b/src/runtime/hle/user32_window.cpp
++@@ -207,6 +207,10 @@ void PostTo(uint32_t tid, const Msg& m) {
++   g_queue_cv.notify_all();
++ }
++ 
+++bool IsKey(uint32_t msg) {
+++  return msg == WM_KEYDOWN || msg == WM_KEYUP || msg == WM_SYSKEYDOWN || msg == WM_SYSKEYUP;
+++}
+++
++ void Post(uint32_t hwnd, uint32_t msg, uint32_t wp, uint32_t lp) {
++   uint32_t tid;
++   {
++@@ -1884,6 +1888,13 @@ void PumpHostEvents() {
++   WatchdogHeartbeat();
++ }
++ 
+++bool KeyDownForMessage(uint8_t vk) {
+++  std::lock_guard<std::recursive_mutex> l(g_mu);
+++  for (const Msg& m : g_queues[CurrentThread()->tid].msgs)
+++    if (IsKey(m.msg) && m.wparam == vk) return m.lparam & 0x40000000u;  // whether it was down before
+++  return g_key_down[vk];
+++}
+++
++ uint32_t DcForWindow(uint32_t hwnd) { return hwnd ? 0x40000000u | hwnd : 0x00D00001u; }
++ 
++ uint32_t WindowForDc(uint32_t hdc) { return hdc & 0x40000000u ? hdc & ~0x40000000u : 0; }
++@@ -2669,8 +2680,8 @@ HLE("user32.dll", TranslateMessage, 1) {
++   uint32_t m = Arg(c, 0);
++   uint32_t msg = Rd32(m + 4), vk = Rd32(m + 8);
++   if (msg != WM_KEYDOWN && msg != WM_SYSKEYDOWN) return 0;
++-  bool shift = g_key_down[0x10], caps = g_key_toggled[0x14];
++-  bool ctrl = g_key_down[0x11];
+++  bool shift = KeyDownForMessage(0x10), caps = g_key_toggled[0x14];
+++  bool ctrl = KeyDownForMessage(0x11);
++   uint32_t ch = 0;
++   if (vk >= 'A' && vk <= 'Z') {
++     ch = (shift != caps) ? vk : vk + 32;
++@@ -2692,7 +2703,13 @@ HLE("user32.dll", TranslateMessage, 1) {
++       if (e.vk == vk) ch = uint8_t(shift ? e.s : e.n);
++   }
++   if (!ch) return 0;
++-  Post(Rd32(m), msg == WM_SYSKEYDOWN ? WM_SYSCHAR : WM_CHAR, ch, Rd32(m + 12));
+++  // It's read before the keys that wait already. After them, a quick Return would end the
+++  // text without its last letter.
+++  std::lock_guard<std::recursive_mutex> l(g_mu);
+++  auto& msgs = g_queues[CurrentThread()->tid].msgs;
+++  const auto next = std::find_if(msgs.begin(), msgs.end(), [](const Msg& w) { return IsKey(w.msg); });
+++  msgs.insert(next, Msg{Rd32(m), msg == WM_SYSKEYDOWN ? WM_SYSCHAR : WM_CHAR, ch, Rd32(m + 12), TickCount(),
+++                        g_mouse_x, g_mouse_y});
++   return 1;
++ }
++ 
+diff --git a/tools/prepare-x86recomp.sh b/tools/prepare-x86recomp.sh
+index 3332492a078aae3fe41ba18d92cc025858ef4c0a..cea6eabd9b9b6d57ed7bc6d17e809fdff93323e1 100755
+--- a/tools/prepare-x86recomp.sh
++++ b/tools/prepare-x86recomp.sh
+@@ -10,12 +10,15 @@ if [[ -f "$X/src/runtime/dispatch.cpp" ]]; then
+   # Bring existing staging trees up to date without replacing local edits.
+   quick_lifter="$ROOT"/patches/x86recomp-zz-quick-lifter.patch
+   git -C "$X" apply --reverse --check "$quick_lifter" 2>/dev/null || git -C "$X" apply "$quick_lifter"
++  # Each patch is looked for by taking it off the finished tree, so none may change the lines
++  # right around another's.
+   for patch in "$ROOT"/patches/x86recomp-zzzzzzzzzzzzz-guest-message-pump.patch \
+                "$ROOT"/patches/x86recomp-zzzzzzzzzzzzzz-android-crashes.patch \
+                "$ROOT"/patches/x86recomp-zzzzzzzzzzzzzzz-pad-double-click.patch \
+                "$ROOT"/patches/x86recomp-zzzzzzzzzzzzzzzz-windows-arm64.patch \
+                "$ROOT"/patches/x86recomp-zzzzzzzzzzzzzzzzz-fault-depth.patch \
+-               "$ROOT"/patches/x86recomp-zzzzzzzzzzzzzzzzzz-watchdog-samples.patch; do
++               "$ROOT"/patches/x86recomp-zzzzzzzzzzzzzzzzzz-watchdog-samples.patch \
++               "$ROOT"/patches/x86recomp-zzzzzzzzzzzzzzzzzzzzz-key-order.patch; do
+     # watchdog-samples rewrites what android-crashes did to watchdog.cpp, so look at the other files.
+     if ! git -C "$X" apply --reverse --check --exclude=src/runtime/watchdog.cpp "$patch" 2>/dev/null; then
+       git -C "$X" apply "$patch"

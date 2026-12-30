@@ -1,0 +1,277 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Wed, 30 Dec 2026 05:42:14 -0500
+Subject: [PATCH] Paint a battle once for each picture shown
+
+Battles lagged badly on a slow processor. The game's loop runs one
+timer and paints what it changed. In a battle each creature has a
+timer, so the game painted 186 to 255 times a second, for at most 60
+pictures shown. The painting alone took longer than the timers'
+intervals, and a timer that is later than that forgets the time it
+lost. So everything moved in slow motion.
+
+Now a pass runs all the timers that are due, and the loop's paint
+waits until its picture can be shown. The runtime says when that is
+(next-show). A new screen is painted at once, and the timers stop for
+a message or when another window comes up, as they did before.
+
+With the game slowed down 8 times, 7 turns of a siege took 15.4 s
+instead of 10.6. With this, the faster thinking and the faster sprites
+it's 12.1.
+
+diff --git a/h4/src/resolution.cpp b/h4/src/resolution.cpp
+index 4942716cc200efa5b5efb78a1711ef72a4875c14..c3d22e06f01cf4861a4fbde5e5e16214fcd14c8d 100644
+--- a/h4/src/resolution.cpp
++++ b/h4/src/resolution.cpp
+@@ -1902,12 +1902,21 @@ static void ReportFrameRate() {
+   first = now;
+ }
+ 
++bool PaintCanWait(::recomp::Ctx& c);  // smooth.cpp
++void NotePaint(uint64_t ns);
++
+ // The game's present (dirty region to the screen).
+ void f_008D0C70(::recomp::Ctx& c) {
++  if (PaintCanWait(c)) {
++    c.esp += 4;  // its `ret`
++    return;
++  }
+   g_presents++;
+   ReportFrameRate();
+   KeepWide(c);
+   KeepScreenKeyboard();
++  const bool dirty = Rd32(0xABACE0) != 0;
++  const uint64_t begin = SDL_GetTicksNS();
+ #if defined(__ANDROID__) || (defined(__APPLE__) && TARGET_OS_IOS)
+   const auto t0 = std::chrono::steady_clock::now();
+   f_008D0C70_lifted(c);
+@@ -1915,6 +1924,10 @@ void f_008D0C70(::recomp::Ctx& c) {
+ #else
+   f_008D0C70_lifted(c);
+ #endif
++  if (dirty) {
++    const uint64_t took = SDL_GetTicksNS() - begin;
++    NotePaint(took);
++  }
+   WingsWhileBuilding(c);
+   if (GpuCursorOn()) GpuCursorPlace();  // its own loops (a drag) present here
+ }
+diff --git a/h4/src/smooth.cpp b/h4/src/smooth.cpp
+index 35500c8bef3cdbd6358baa7044ed35f1563d3125..093d6cf19829d9a2209b67912bd3ef1986e3b964 100644
+--- a/h4/src/smooth.cpp
++++ b/h4/src/smooth.cpp
+@@ -48,6 +48,9 @@
+ #include <cstdint>
+ #include <map>
+ #include <set>
++#include <vector>
++
++#include <SDL3/SDL.h>
+ 
+ #include "runtime/ctx.h"
+ #include "runtime/guest_alloc.h"
+@@ -288,6 +291,115 @@ void DrawAhead(::recomp::Ctx& c, int32_t now) {
+ }
+ }  // namespace
+ 
++// ---- one paint for everything that moved
++//
++// The app's loop runs one timer, then paints what that changed. In a battle every
++// creature has a timer, so each step of each one was a paint of its own, though the
++// display shows few of them. On a slow CPU the paints alone took longer than the
++// timers' intervals, and a timer that is later than that drops the time it lost: the
++// battle played in slow motion. Here a pass runs every timer that is due, and the
++// loop's paint (0x8D0C70, resolution.cpp) waits until its frame can be shown. What
++// changes meanwhile adds to the dirty region. Another screen neither waits for its paint
++// nor for the rest of the timers.
++namespace {
++constexpr uint32_t kLoopPresented = 0x8D140B;  // the loop's paint returns here
++constexpr uint32_t kDirtyWindows = 0xABACE0;   // how many windows have something to paint
++
++constexpr uint32_t kTopWindow = 0xABACF4;      // the parent of all others
++constexpr uint32_t kModalWindow = 0xABACE4;    // the one that gets the input
++constexpr uint32_t kPeekMessage = 0x970294;    // the import
++
++// Which window is in front, which gets the input, and whether that one is still open: its
++// loop ends when it's not, and with it a battle.
++struct Screen {
++  uint32_t front = 0, modal = 0;
++  bool open = false;
++  bool operator==(const Screen&) const = default;
++};
++
++Screen CurrentScreen() {
++  constexpr uint32_t kCursor = 0x98D174, kDragged = 0x9880FC, kHint = 0x988EF4;  // over the others
++  Screen s;
++  const uint32_t top = Rd32(kTopWindow), head = top ? Rd32(top + 0x34) : 0;
++  if (head) {
++    for (uint32_t node = Rd32(head + 4); node != head && !s.front; node = Rd32(node + 4)) {
++      const uint32_t window = Rd32(node + 8), type = Rd32(window);
++      if (Rd8(window + 0xA0) && type != kCursor && type != kDragged && type != kHint) s.front = window;
++    }
++  }
++  s.modal = Rd32(kModalWindow);
++  s.open = s.modal && Rd8(s.modal + 0x5D);
++  return s;
++}
++
++Screen g_painted;          // the screen of the last paint
++uint64_t g_paint_ns = 0;   // how long that took
++uint64_t g_paint_due = 0;  // when the loop's paint can't wait any longer, or 0 if none waits
++
++// Whether there is a message for the loop, such as input.
++bool MessageWaiting(::recomp::Ctx& c) {
++  constexpr uint32_t kMessage = 16;  // in the scratch page, after its point
++  return Call(c, 0, Rd32(kPeekMessage), {Scratch() + kMessage, 0, 0, 0, 0 /* leave it there */});
++}
++
++// The timer that is due first, or 0.
++uint32_t NextTimer() {
++  const uint32_t mgr = Rd32(kTimers), head = mgr ? Rd32(mgr + 0xC) : 0;
++  const uint32_t node = head ? Rd32(head) : 0;
++  return node && node != head ? Rd32(node + 8) : 0;
++}
++
++// By how many ms a timer is late: less than 0 if it's early, or if there is none.
++int32_t Late(uint32_t timer, int32_t now) {
++  return timer ? int32_t(uint32_t(now) - Rd32(timer + 0x14)) : -1;
++}
++
++// The lifted pass runs one timer. Here each that is due gets its turn, once, unless the
++// loop has something else to do first.
++void RunDueTimers(::recomp::Ctx& c, int32_t now) {
++  const uint32_t esp = c.esp, back = Rd32(esp);
++  const Screen screen = CurrentScreen();
++  std::vector<uint32_t> ran;
++  auto more = [&] {
++    // Looking for a message can run code of the game's, so look at its timers again after that.
++    if (Late(NextTimer(), now) < 0 || MessageWaiting(c) || CurrentScreen() != screen) return false;
++    const uint32_t timer = NextTimer();
++    return Late(timer, now) >= 0 && std::find(ran.begin(), ran.end(), timer) == ran.end();
++  };
++  do {
++    const uint32_t timer = NextTimer();
++    ran.push_back(timer);
++    c.esp = esp;
++    Wr32(esp, back);
++    f_00748970_lifted(c);
++  } while (more());
++}
++
++// How long the loop's paint can wait and still be done when its frame can be shown.
++uint64_t PaintWaitNs() {
++  if (!Rd32(kDirtyWindows) || CurrentScreen() != g_painted) return g_paint_due = 0;
++  const uint64_t now = SDL_GetTicksNS();
++  if (!g_paint_due) {
++    // Asked only once. What is drawn over the game's picture is shown without a paint, which
++    // moves the next time on. With enough of that, the paint would wait forever.
++    const uint64_t show = hle::NextShowNs();
++    g_paint_due = std::max(now, show > g_paint_ns ? show - g_paint_ns : 0);
++  }
++  return g_paint_due - std::min(now, g_paint_due);
++}
++}  // namespace
++
++// Whether the present called with `c` is the loop's and can wait.
++bool PaintCanWait(::recomp::Ctx& c) {
++  return Rd32(c.esp) == kLoopPresented && PaintWaitNs();
++}
++
++void NotePaint(uint64_t ns) {
++  g_painted = CurrentScreen();
++  g_paint_ns = ns;
++  g_paint_due = 0;
++}
++
+ // The timer list's pass (from the app's idle): the sprites go back to the
+ // game's positions for the timers and ahead again after them: once per frame
+ // the display shows (so in step with it: updates on a clock of their own beat
+@@ -314,17 +426,18 @@ void f_00748970(::recomp::Ctx& c) {
+       const uint32_t t = (it++)->first;
+       if (!g_ahead[t].field) PutBack(c, t);
+     }
+-    f_00748970_lifted(c);
++    RunDueTimers(c, now);
+     const uint32_t eax = c.eax;
+     DrawAhead(c, now);
+     c.eax = eax;
+     last = now;
+     shown = frames;
+   } else {
+-    f_00748970_lifted(c);
++    RunDueTimers(c, now);
+   }
+   if (!g_ahead.empty())
+     c.eax = std::min(c.eax, 1u);
++  if (Rd32(kDirtyWindows)) c.eax = std::min(c.eax, uint32_t((PaintWaitNs() + 999999) / 1000000));
+ }
+ 
+ // t_army_mover's destructor: its sprite back first.
+diff --git a/patches/x86recomp-zzzzzzzzzzzzzzzzzz-next-show.patch b/patches/x86recomp-zzzzzzzzzzzzzzzzzz-next-show.patch
+new file mode 100644
+index 0000000000000000000000000000000000000000..bd49e9cda04076179ed05a7519d92adbefaa7c95
+--- /dev/null
++++ b/patches/x86recomp-zzzzzzzzzzzzzzzzzz-next-show.patch
+@@ -0,0 +1,50 @@
++diff --git a/src/runtime/gfx/device.h b/src/runtime/gfx/device.h
++index c7f4b92..5faa490 100644
++--- a/src/runtime/gfx/device.h
+++++ b/src/runtime/gfx/device.h
++@@ -262,6 +262,9 @@ class Device {
++   virtual void ShowPending() {}
++   // How many frames have been shown so far (0 where not counted).
++   virtual uint64_t ShownFrames() const { return 0; }
+++  // When the next frame may be shown (SDL_GetTicksNS), or 0 where that is
+++  // not known. Painting one much earlier is wasted if more changes come.
+++  virtual uint64_t NextShowNs() const { return 0; }
++   // How a frame is scaled to the window when their sizes differ (the
++   // <ID>_FILTER switch; F10 cycles through them while the game runs):
++   // "nearest", "bilinear", "sharp" (sharp bilinear: crisp pixels, a
++diff --git a/src/runtime/gfx/soft_device.cpp b/src/runtime/gfx/soft_device.cpp
++index 2d60d89..d75c014 100644
++--- a/src/runtime/gfx/soft_device.cpp
+++++ b/src/runtime/gfx/soft_device.cpp
++@@ -211,6 +211,7 @@ class SoftDevice final : public Device {
++     if (pending_) ShowIfDue();
++   }
++   uint64_t ShownFrames() const override { return shown_; }
+++  uint64_t NextShowNs() const override { return next_show_ns_; }
++ 
++   // ---- Direct3D: not drawn
++   void SetRenderState(uint32_t, uint32_t) override {}
++diff --git a/src/runtime/hle/present.cpp b/src/runtime/hle/present.cpp
++index 3d61908..5c29638 100644
++--- a/src/runtime/hle/present.cpp
+++++ b/src/runtime/hle/present.cpp
++@@ -183,4 +183,6 @@ void PresentAgain() {
++ 
++ uint64_t ShownFrames() { return g_pending_show ? g_pending_show->ShownFrames() : 0; }
++ 
+++uint64_t NextShowNs() { return g_pending_show ? g_pending_show->NextShowNs() : 0; }
+++
++ }  // namespace recomp::hle
++diff --git a/src/runtime/hle/present.h b/src/runtime/hle/present.h
++index c3dff3c..f6a9d4c 100644
++--- a/src/runtime/hle/present.h
+++++ b/src/runtime/hle/present.h
++@@ -26,6 +26,8 @@ void ShowPending();
++ void PresentAgain();
++ // Frames shown so far on that device (0 if none or not counted).
++ uint64_t ShownFrames();
+++// When that device may show its next frame (SDL_GetTicksNS; 0: not known).
+++uint64_t NextShowNs();
++ 
++ // The gfx::Device backend every graphics API uses: <ID>_GFX=d3d9 or gpu;
++ // by default d3d9 where the build has it, else SDL_GPU.
+diff --git a/tools/prepare-x86recomp.sh b/tools/prepare-x86recomp.sh
+index cea6eabd9b9b6d57ed7bc6d17e809fdff93323e1..bfa412a51b042ce352a04443a07154ba571e6d29 100755
+--- a/tools/prepare-x86recomp.sh
++++ b/tools/prepare-x86recomp.sh
+@@ -17,6 +17,7 @@ if [[ -f "$X/src/runtime/dispatch.cpp" ]]; then
+                "$ROOT"/patches/x86recomp-zzzzzzzzzzzzzzz-pad-double-click.patch \
+                "$ROOT"/patches/x86recomp-zzzzzzzzzzzzzzzz-windows-arm64.patch \
+                "$ROOT"/patches/x86recomp-zzzzzzzzzzzzzzzzz-fault-depth.patch \
++               "$ROOT"/patches/x86recomp-zzzzzzzzzzzzzzzzzz-next-show.patch \
+                "$ROOT"/patches/x86recomp-zzzzzzzzzzzzzzzzzz-watchdog-samples.patch \
+                "$ROOT"/patches/x86recomp-zzzzzzzzzzzzzzzzzzzzz-key-order.patch; do
+     # watchdog-samples rewrites what android-crashes did to watchdog.cpp, so look at the other files.

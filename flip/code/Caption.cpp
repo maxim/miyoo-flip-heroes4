@@ -49,7 +49,6 @@ void Caption::Draw(Rect highlight) {
       x += Text(Type::Label,{x,8},label);
     }
   });
-  canvas.MoveTo({0,covers ? 0 : bottom});
   canvas.Show();
 }
 
@@ -67,7 +66,6 @@ void Load::Draw(Rect highlight) {
     Plate({0,0,size,size},9,{18,14,10,235},Colors::Gold);
     Picture({4,4,size-8,size-8},icon);
   });
-  canvas.MoveTo({x,y});
   canvas.Show();
 }
 }

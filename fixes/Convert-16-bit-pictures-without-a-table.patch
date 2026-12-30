@@ -1,0 +1,63 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Wed, 30 Dec 2026 05:42:15 -0500
+Subject: [PATCH] Convert 16-bit pictures without a table
+
+Each picture of the game goes from 16-bit to 32-bit color before it's
+shown. The table for that takes 256 KB, half the cache of a small ARM
+processor, and pushed the game's own data out of it. Arithmetic gives
+the same color for all 65,536 values, and the compiler can do several
+at once.
+
+diff --git a/patches/x86recomp-zzzzzzzzzzzzzzzzzzzz-565.patch b/patches/x86recomp-zzzzzzzzzzzzzzzzzzzz-565.patch
+new file mode 100644
+index 0000000000000000000000000000000000000000..9443e0b12b69e432132e984c6cc1c3aef979e5c3
+--- /dev/null
++++ b/patches/x86recomp-zzzzzzzzzzzzzzzzzzzz-565.patch
+@@ -0,0 +1,34 @@
++diff --git a/src/runtime/gfx/soft_device.cpp b/src/runtime/gfx/soft_device.cpp
++index d75c014..81bd251 100644
++--- a/src/runtime/gfx/soft_device.cpp
+++++ b/src/runtime/gfx/soft_device.cpp
++@@ -43,6 +43,16 @@ uint32_t Raw(const uint8_t* p, uint32_t bytes) {
++   }
++ }
++ 
+++// A row of R5G6B5 as A8R8G8B8, each channel widened as DecodePixel does.
+++// Decode16Table takes 256 KB, most of a small CPU's cache, for the same.
+++void Expand565(const uint16_t* in, uint32_t* out, int n) {
+++  for (int i = 0; i < n; i++) {
+++    const uint32_t v = in[i];
+++    out[i] = 0xFF000000u | (v & 0xF800) << 8 | (v & 0xE000) << 3 | (v & 0x07E0) << 5 | (v & 0x0600) >> 1 |
+++             (v & 0x001F) << 3 | (v & 0x001C) >> 2;
+++  }
+++}
+++
++ // Clips dst (and src with it, 1:1 or scaled) to w x h.
++ bool ClipTo(int w, int h, const Rect& dr) {
++   return dr.right > dr.left && dr.bottom > dr.top && dr.right > 0 && dr.bottom > 0 && dr.left < w &&
++@@ -280,7 +290,11 @@ class SoftDevice final : public Device {
++         std::memcpy(out + x0, row + size_t(sr.left + x0 - dr.left) * 4, size_t(x1 - x0) * 4);
++         continue;
++       }
++-      if (table && same && !colorkey) {  // the common case: 16-bit, 1:1
+++      if (fmt == Format::R5G6B5 && same && !colorkey) {  // the common case: 16-bit, 1:1
+++        Expand565(reinterpret_cast<const uint16_t*>(row) + (sr.left + x0 - dr.left), out + x0, x1 - x0);
+++        continue;
+++      }
+++      if (table && same && !colorkey) {
++         const auto* in = reinterpret_cast<const uint16_t*>(row) + (sr.left + x0 - dr.left);
++         for (int x = x0; x < x1; x++) out[x] = table[in[x - x0]];
++         continue;
+diff --git a/tools/prepare-x86recomp.sh b/tools/prepare-x86recomp.sh
+index 8bc570a9129080b7e4f060886595239b01b63d21..6f2def389a771a18bcb48e10b840ee2280fb58a5 100755
+--- a/tools/prepare-x86recomp.sh
++++ b/tools/prepare-x86recomp.sh
+@@ -20,6 +20,7 @@ if [[ -f "$X/src/runtime/dispatch.cpp" ]]; then
+                "$ROOT"/patches/x86recomp-zzzzzzzzzzzzzzzzzz-next-show.patch \
+                "$ROOT"/patches/x86recomp-zzzzzzzzzzzzzzzzzz-watchdog-samples.patch \
+                "$ROOT"/patches/x86recomp-zzzzzzzzzzzzzzzzzzz-busy-poll.patch \
++               "$ROOT"/patches/x86recomp-zzzzzzzzzzzzzzzzzzzz-565.patch \
+                "$ROOT"/patches/x86recomp-zzzzzzzzzzzzzzzzzzzzz-key-order.patch; do
+     # watchdog-samples rewrites what android-crashes did to watchdog.cpp, so look at the other files.
+     if ! git -C "$X" apply --reverse --check --exclude=src/runtime/watchdog.cpp "$patch" 2>/dev/null; then

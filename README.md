@@ -29,11 +29,12 @@ The story behind it is in my blog post, [Old cRPGs on a Cheap Plastic Handheld](
 - The game's own windows work with buttons too: towns, armies, heroes, new games.
 - It reopens where you were. Turn the Flip off, even in the middle of a battle, and the next start goes on from there. That can fail, so keep saving too. Your own saves are separate.
 - The computer players need less time to think. On two maps on my Mac it was 12% and 26% less work for the processor, with the same moves.
+- Battles run closer to the speed they should have on a slow processor. In big ones, you'll still see pauses while the computer thinks.
 - There are fixes for the game and for ReHoMM4. You can use those without the rest: see [Only the fixes](#only-the-fixes).
 
 ## What you need
 
-This version hasn't been on a real Flip yet. It's only been tested on a Mac, with spruceOS 4.7.0's own files and a pretend controller.
+I've played an earlier version on a real Flip, and its battles lagged badly. This one should be much better, but so far that's only measured on a Mac, slowed down to about the Flip's speed. The rest is tested there too, with spruceOS 4.7.0's own files and a pretend controller.
 
 - A Miyoo Flip (not the Mini Flip) with [spruceOS](https://github.com/spruceUI/spruceOS/releases) 4.7.
 - [Heroes of Might and Magic 4: Complete](https://www.gog.com/game/heroes_of_might_and_magic_4_complete) from GOG, in English. The version has to be exactly 3.0, with the installer `setup_heroes_of_might_and_magic_4_complete_3.0_win11_gog_0.2_(76223).exe`. `./build` checks the program, and `./package` the other files. No mods.

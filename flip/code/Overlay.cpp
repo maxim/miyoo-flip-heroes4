@@ -34,7 +34,6 @@ void Paint::Canvas::MoveTo(Point pos) {
   if (!buffer) return;
   buffer->frame.x = pos.x;
   buffer->frame.y = pos.y;
-  Changed();
 }
 void Paint::Canvas::Paint(Rect r, const std::function<void()>& draw) {
   if (r.w <= 0 || r.h <= 0 || r.w > Display.w || r.h > Display.h) return;

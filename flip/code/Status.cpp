@@ -5,6 +5,7 @@
 #include "game/Screen.h"
 #include "Layer.h"
 #include "Hud.h"
+#include "Pace.h"
 #include "Panel.h"
 #include "View.h"
 #include <ostream>
@@ -30,6 +31,8 @@ bool Status(const std::string& command, std::ostream& out) {
     auto& pad = Buttons();
     for (size_t i = 0; i < ButtonCount; ++i) if (pad.down[i]) out << Label(Button(i)) << " ";
     out << "left=" << pad.left.x << "," << pad.left.y << " right=" << pad.right.x << "," << pad.right.y;
+  } else if (command == "pace") {
+    out << pace::Report();
   } else return false;
   out << '\n';
   return true;

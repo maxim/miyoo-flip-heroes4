@@ -55,10 +55,6 @@ void Key(SDL_Scancode key, bool down) {
   e.key.down = down;
   SDL_PushEvent(&e);
 }
-// 7D2A20 tests modifier state when the queued message is dispatched,
-// not when it was posted. Do not release Alt in the same SDL batch.
-static SDL_Scancode held;
-static Uint64 releaseAt;
 static std::deque<std::function<void()>> steps; // of a drag under way
 static Uint64 nextStep;
 static game::Window owner; // where it began
@@ -80,7 +76,7 @@ void Drag(Point from, Point to, SDL_Scancode modifier) {
 }
 bool Dragging() { return !steps.empty(); }
 
-static void Continue() {
+void Update() {
   constexpr Uint64 pause = 50;
   if (steps.empty() || SDL_GetTicks() < nextStep) return;
   // Something else opened first, and has other things in that place.
@@ -95,19 +91,10 @@ static void Continue() {
   step();
 }
 
-void Update() {
-  Continue();
-  if (held && SDL_GetTicks() >= releaseAt) {
-    Key(held,false);
-    held = SDL_SCANCODE_UNKNOWN;
-  }
-}
-
 void Tap(SDL_Scancode key, SDL_Scancode modifier) {
-  if (held && modifier) Key(held,false);
   if (modifier) Key(modifier, true);
   Key(key, true);
   Key(key, false);
-  if (modifier) { held = modifier; releaseAt = SDL_GetTicks()+60; }
+  if (modifier) Key(modifier, false);
 }
 }

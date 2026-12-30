@@ -79,15 +79,22 @@ void Hurry(Ctx& c) {
   }
 }
 
-bool HumanTurn(uint32_t frame) {
-  auto world = Rd32(frame + 0xE4);
-  if (!world || Rd32(frame + 0x188)) return false;
+// Whose turn it is: a t_player, or 0.
+uint32_t CurrentPlayer(uint32_t frame) {
+  auto world = frame ? Rd32(frame + 0xE4) : 0;
+  if (!world) return 0;
   world -= 8;
   auto index = Rd32(world + 0xE4);
   auto players = Rd32(world + 0x640);
-  if (!players || index >= 8) return false;
+  if (!players || index >= 8) return 0;
   auto current = Rd32(players + index * 4);
-  return current && !Rd8(current - 4 + 0x88);
+  return current ? current - 4 : 0;
+}
+bool IsComputer(uint32_t player) { return Rd8(player + 0x88); }
+
+bool HumanTurn(uint32_t frame) {
+  auto player = CurrentPlayer(frame);
+  return player && !Rd32(frame + 0x188) && !IsComputer(player);
 }
 
 bool Bound(Window button, unsigned code) {
@@ -246,7 +253,10 @@ void RequestPlace(uint64_t now) {
     Flush(Folder());
   }
   auto scene = game::Inspect();
-  fprintf(stderr, "Flip: saving from %s (%s)\n", game::Name(scene.screen), scene.front.Class().c_str());
+  auto player = CurrentPlayer(scene.adventure.id);
+  // The window alone can't tell: the map is in front at first in the computer's turn, too.
+  fprintf(stderr, "Flip: saving from %s (%s)%s\n", game::Name(scene.screen), scene.front.Class().c_str(),
+          player && IsComputer(player) ? ", the computer's turn" : "");
 }
 
 // Unlike an ordinary queued order, this must distinguish the guest call

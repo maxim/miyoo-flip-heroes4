@@ -1,0 +1,28 @@
+From: Max Chernyak <hello@max.engineer>
+Date: 2026-12-30
+Subject: Changes for the Miyoo Flip
+
+diff --git a/h4/src/smooth.cpp b/h4/src/smooth.cpp
+index 093d6cf19829d9a2209b67912bd3ef1986e3b964..2ed932c2e6befc01f7e875f7301c9ed2f960d45f 100644
+--- a/h4/src/smooth.cpp
++++ b/h4/src/smooth.cpp
+@@ -52,6 +52,9 @@
+ 
+ #include <SDL3/SDL.h>
+ 
++#ifdef MIYOO_FLIP  // Flip: how smoothly battles play
++#include "Pace.h"
++#endif
+ #include "runtime/ctx.h"
+ #include "runtime/guest_alloc.h"
+ #include "runtime/hle/present.h"
+@@ -368,6 +371,9 @@ void RunDueTimers(::recomp::Ctx& c, int32_t now) {
+   };
+   do {
+     const uint32_t timer = NextTimer();
++#ifdef MIYOO_FLIP  // Flip: for the line about each battle in h4.log
++    if (const int32_t late = Late(timer, Now(c)); late >= 0) flip::pace::Ran(late, int32_t(Rd32(timer + 4)));
++#endif
+     ran.push_back(timer);
+     c.esp = esp;
+     Wr32(esp, back);

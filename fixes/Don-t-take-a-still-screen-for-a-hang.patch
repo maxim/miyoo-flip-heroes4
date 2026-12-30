@@ -1,0 +1,44 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Wed, 30 Dec 2026 06:44:08 -0500
+Subject: [PATCH] Don't take a still screen for a hang
+
+The watchdog reports a hang when no picture was shown for 5 seconds,
+even if the game answers. But a window without animations has nothing
+new to show until the player does something. The army window left such
+a report in half of the tries, with the stacks of all threads.
+
+When the main loop or a window's comes around and there's nothing to
+paint, the game is waiting for the player. Now that counts as a
+picture. A walk that gets stuck is still reported.
+
+diff --git a/h4/src/resolution.cpp b/h4/src/resolution.cpp
+index 628c0576750abde1347e9b060c1a04e8a5bff991..4942716cc200efa5b5efb78a1711ef72a4875c14 100644
+--- a/h4/src/resolution.cpp
++++ b/h4/src/resolution.cpp
+@@ -61,6 +61,7 @@
+ #include "runtime/hle/present.h"
+ #include "runtime/log.h"
+ #include "runtime/runtime.h"
++#include "runtime/watchdog.h"
+ 
+ // The game's Options dialog chooses the layout (800x600, 1024x768 or 1280x1024; renderer.h's
+ // LoadLayout keeps it) in the apps (not the plain recompiled build, which has no player folder).
+@@ -1949,6 +1950,7 @@ void FollowDock(::recomp::Ctx& c) {
+ #endif
+ 
+ void f_008D1360(::recomp::Ctx& c) {
++  const uint32_t caller = Rd32(c.esp);
+ #if defined(H4_SWITCH_APP)
+   FollowDock(c);
+ #endif
+@@ -1956,6 +1958,9 @@ void f_008D1360(::recomp::Ctx& c) {
+   KeepScreenKeyboard();
+   if (GpuCursorOn()) GpuCursorPlace();
+   f_008D1360_lifted(c);
++  // The main loop and a window's wait for the player. Without anything to paint, that's no hang.
++  constexpr uint32_t kMainLoop = 0x71DC59, kWindowLoop = 0x720F2D;  // where they call this
++  if ((caller == kMainLoop || caller == kWindowLoop) && !Rd32(0xABACE0)) WatchdogFrame();
+ }
+ 
+ // Clip the original horizontal artwork at the start of the plain band.

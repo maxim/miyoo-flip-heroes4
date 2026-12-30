@@ -1,0 +1,48 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Wed, 30 Dec 2026 05:42:15 -0500
+Subject: [PATCH] Skip the pause of a loop that is behind
+
+The runtime sleeps a millisecond when a game asks for messages without
+waiting, because Heroes IV does that hundreds of thousands of times a
+second when it's early for a timer. But a slow processor also slept
+when it was late. Now a loop that worked for a millisecond since it
+last asked goes on at once.
+
+diff --git a/patches/x86recomp-zzzzzzzzzzzzzzzzzzz-busy-poll.patch b/patches/x86recomp-zzzzzzzzzzzzzzzzzzz-busy-poll.patch
+new file mode 100644
+index 0000000000000000000000000000000000000000..e37d4dc95345cf3c97c0dfbd610690000b688fc8
+--- /dev/null
++++ b/patches/x86recomp-zzzzzzzzzzzzzzzzzzz-busy-poll.patch
+@@ -0,0 +1,19 @@
++diff --git a/src/runtime/hle/user32_window.cpp b/src/runtime/hle/user32_window.cpp
++index c82a6e3..6211bc8 100644
++--- a/src/runtime/hle/user32_window.cpp
+++++ b/src/runtime/hle/user32_window.cpp
++@@ -2932,8 +2932,12 @@ HLE("user32.dll", MsgWaitForMultipleObjects, 5) {
++     if (timeout == 0) {
++       // A poll: games that wake a few ms early for their next timer then
++       // poll in a tight loop (HoMM4: hundreds of thousands a second). A
++-      // millisecond's sleep keeps their timing and frees the core.
++-      SDL_DelayNS(1000000);
+++      // millisecond's sleep keeps their timing and frees the core. Whoever
+++      // did a millisecond's work since the last poll isn't in such a loop,
+++      // and on a slow CPU has none to give away.
+++      static thread_local uint64_t last_poll_ns = 0;
+++      if (SDL_GetTicksNS() - last_poll_ns < 1000000) SDL_DelayNS(1000000);
+++      last_poll_ns = SDL_GetTicksNS();
++       return 0x102;
++     }
++     const auto now = std::chrono::steady_clock::now();
+diff --git a/tools/prepare-x86recomp.sh b/tools/prepare-x86recomp.sh
+index bfa412a51b042ce352a04443a07154ba571e6d29..8bc570a9129080b7e4f060886595239b01b63d21 100755
+--- a/tools/prepare-x86recomp.sh
++++ b/tools/prepare-x86recomp.sh
+@@ -19,6 +19,7 @@ if [[ -f "$X/src/runtime/dispatch.cpp" ]]; then
+                "$ROOT"/patches/x86recomp-zzzzzzzzzzzzzzzzz-fault-depth.patch \
+                "$ROOT"/patches/x86recomp-zzzzzzzzzzzzzzzzzz-next-show.patch \
+                "$ROOT"/patches/x86recomp-zzzzzzzzzzzzzzzzzz-watchdog-samples.patch \
++               "$ROOT"/patches/x86recomp-zzzzzzzzzzzzzzzzzzz-busy-poll.patch \
+                "$ROOT"/patches/x86recomp-zzzzzzzzzzzzzzzzzzzzz-key-order.patch; do
+     # watchdog-samples rewrites what android-crashes did to watchdog.cpp, so look at the other files.
+     if ! git -C "$X" apply --reverse --check --exclude=src/runtime/watchdog.cpp "$patch" 2>/dev/null; then

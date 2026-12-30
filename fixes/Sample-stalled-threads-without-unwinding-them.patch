@@ -1,0 +1,744 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Wed, 30 Dec 2026 05:06:52 -0500
+Subject: [PATCH] Sample stalled threads without unwinding them
+
+The game could crash at startup, or freeze for good while walking.
+Both came from x86recomp's own watchdog. After a 40 ms stall it
+interrupts the main thread, and called backtrace() in the signal
+handler:
+
+- Inside _dl_runtime_resolve, where a library function is bound on
+  its first call, glibc on arm64 describes the stack wrongly.
+  backtrace() then followed a bad address and crashed.
+- While a JIT compiler registers unwind tables, as Mesa's does, the
+  interrupted thread holds libgcc's lock. backtrace() waited for it
+  forever, and so did the next thread that was asked.
+
+Now the handler only copies addresses, following frame pointers
+within the thread's own stack. It takes no locks and calls nothing
+that could. The watchdog's threads look up the names afterwards, and
+remember them, since each lookup reads the whole symbol table just
+when the game is short of time.
+
+One time limit covers a whole request, and a late answer can't end up
+under another thread's name. On x86-64 Linux the translated code now
+keeps frame pointers, or the reports would lose its functions.
+
+diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
+index 43f1657f70fc1275a9e67579ad1c0c2141773b6f..e0287f6653858997d3348f6aa35505fe326436e5 100644
+--- a/h4/CMakeLists.txt
++++ b/h4/CMakeLists.txt
+@@ -239,4 +239,5 @@ if(TARGET h4_lifted)
+   # The app's version (../VERSION), for the update check where no bundle says it (Linux).
+   target_compile_definitions(h4 PRIVATE H4_VERSION_STRING="${H4_VERSION}")
+   set_target_properties(h4 PROPERTIES ENABLE_EXPORTS ON)  # symbol names in fault backtraces
++  target_compile_options(h4 PRIVATE ${RECOMP_FAULT_FRAME_FLAGS})  # and in the watchdog's
+ endif()
+diff --git a/patches/x86recomp-zzzzzzzzzzzzzzzzzz-watchdog-samples.patch b/patches/x86recomp-zzzzzzzzzzzzzzzzzz-watchdog-samples.patch
+new file mode 100644
+index 0000000000000000000000000000000000000000..742ddb4688b2023471e0473af0266bd8e6b414c8
+--- /dev/null
++++ b/patches/x86recomp-zzzzzzzzzzzzzzzzzz-watchdog-samples.patch
+@@ -0,0 +1,682 @@
++diff --git a/CMakeLists.txt b/CMakeLists.txt
++index 53e0c40..58f0941 100644
++--- a/CMakeLists.txt
+++++ b/CMakeLists.txt
++@@ -31,11 +31,19 @@ set(DXVK_NATIVE_DIR "" CACHE PATH "dxvk-native install prefix")
++ # raised by a fault is rethrown as if the faulting instruction had made a
++ # call (runtime/platform.h); that needs a frame record in every function
++ # that can fault on guest memory, leaf functions included.
++-if(APPLE OR ANDROID)  # Android: the same redirect (platform.h)
+++# Linux on x86-64 needs them for the watchdog, whose samples follow frame
+++# pointers (platform::WalkFrames): there the compiler drops them unless told
+++# otherwise. On arm64 it keeps them in all functions that make calls.
+++set(RECOMP_FAULT_FRAME_FLAGS "" CACHE INTERNAL "")
+++if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64)$")
+++  set(_linux_x86_64 ON)
+++endif()
+++if(APPLE OR ANDROID OR _linux_x86_64)  # Android: the same redirect (platform.h)
++   set(RECOMP_FAULT_FRAME_FLAGS -fno-omit-frame-pointer -mno-omit-leaf-frame-pointer
++       CACHE INTERNAL "")
++-else()
++-  set(RECOMP_FAULT_FRAME_FLAGS "" CACHE INTERNAL "")
+++endif()
+++if(_linux_x86_64)
+++  add_compile_options(${RECOMP_FAULT_FRAME_FLAGS})  # the runtime calls lifted code, and is called by it
++ endif()
++ 
++ # For the helper functions below, which run in the game project's scope.
++diff --git a/src/runtime/platform.cpp b/src/runtime/platform.cpp
++index 2d27f5c..7f7118d 100644
++--- a/src/runtime/platform.cpp
+++++ b/src/runtime/platform.cpp
++@@ -29,6 +29,7 @@
++ #include <mach/thread_policy.h>
++ #include <pthread.h>
++ #elif !defined(__SWITCH__) && !defined(_WIN32)
+++#include <pthread.h>
++ #include <sys/prctl.h>
++ #endif
++ #if defined(__ANDROID__) && defined(__aarch64__)
++@@ -57,6 +58,9 @@
++ 
++ namespace recomp::platform {
++ 
+++// The stack RunOnStack switched to: where its frames end.
+++uintptr_t g_run_stack_lo = 0, g_run_stack_hi = 0;
+++
++ #if defined(RECOMP_ASM_STACK_SWITCH)
++ namespace {
++ // Calls fn() with sp = top (16-byte aligned) and returns on the caller's
++@@ -91,6 +95,8 @@ void RunOnStack(void* stack, size_t size, void (*fn)()) {
++   (void)size;
++   fn();
++ #else
+++  g_run_stack_lo = uintptr_t(stack);
+++  g_run_stack_hi = uintptr_t(stack) + size;
++   RecompCallOnStack(static_cast<uint8_t*>(stack) + size, fn);
++ #endif
++ }
++@@ -106,8 +112,6 @@ void RunOnStack(void* stack, size_t size, void (*fn)()) {
++ namespace {
++ ucontext_t g_caller_ctx, g_stack_ctx;
++ }
++-// The stack RunOnStack switched to, for Backtrace (Apple): where its frames end.
++-uintptr_t g_run_stack_lo = 0, g_run_stack_hi = 0;
++ 
++ #pragma clang diagnostic push
++ #pragma clang diagnostic ignored "-Wdeprecated-declarations"
++@@ -130,6 +134,63 @@ void RunOnStack(void* stack, size_t size, void (*fn)()) {
++ #pragma clang diagnostic pop
++ #endif
++ 
+++#if !defined(__SWITCH__) && !defined(_WIN32) && !defined(__EMSCRIPTEN__)
+++Stack CurrentStack() {
+++  const uintptr_t here = uintptr_t(__builtin_frame_address(0));
+++  if (here >= g_run_stack_lo && here < g_run_stack_hi) return {g_run_stack_lo, g_run_stack_hi};
+++  void* lo = nullptr;
+++  size_t size = 0;
+++#if defined(__APPLE__)
+++  size = pthread_get_stacksize_np(pthread_self());
+++  lo = static_cast<uint8_t*>(pthread_get_stackaddr_np(pthread_self())) - size;
+++#else
+++  pthread_attr_t attr;
+++  if (pthread_getattr_np(pthread_self(), &attr) != 0) return {};
+++  pthread_attr_getstack(&attr, &lo, &size);
+++  pthread_attr_destroy(&attr);
+++#endif
+++  return {uintptr_t(lo), uintptr_t(lo) + size};
+++}
+++
+++Stack SignalStack() {
+++  stack_t ss{};
+++  if (sigaltstack(nullptr, &ss) != 0 || (ss.ss_flags & SS_DISABLE)) return {};
+++  return {uintptr_t(ss.ss_sp), uintptr_t(ss.ss_sp) + ss.ss_size};
+++}
+++
+++Registers ReadRegisters(const void* uc) {
+++  const auto& m = static_cast<const ucontext_t*>(uc)->uc_mcontext;
+++#if defined(__linux__) && defined(__x86_64__)
+++  return {uintptr_t(m.gregs[REG_RIP]), uintptr_t(m.gregs[REG_RSP]), uintptr_t(m.gregs[REG_RBP])};
+++#elif defined(__linux__) && defined(__aarch64__)
+++  return {uintptr_t(m.pc), uintptr_t(m.sp), uintptr_t(m.regs[29]), CodeAddress(m.regs[30])};
+++#elif defined(__APPLE__) && defined(__aarch64__)
+++  return {m->__ss.__pc, m->__ss.__sp, m->__ss.__fp, CodeAddress(m->__ss.__lr)};
+++#elif defined(__APPLE__) && defined(__x86_64__)
+++  return {m->__ss.__rip, m->__ss.__rsp, m->__ss.__rbp};
+++#else
+++  (void)m;
+++  return {};
+++#endif
+++}
+++
+++int WalkFrames(uintptr_t fp, uintptr_t sp, Stack stack, void** frames, int max) {
+++  constexpr size_t kFrame = 2 * sizeof(uintptr_t);  // the caller's frame, the return address
+++  if (!stack.Holds(sp, 0)) return 0;
+++  stack.lo = sp;
+++  int n = 0;
+++  while (n < max && fp % sizeof(uintptr_t) == 0 && stack.Holds(fp, kFrame)) {
+++    const uintptr_t* frame = reinterpret_cast<const uintptr_t*>(fp);
+++    const uintptr_t pc = CodeAddress(frame[1]);
+++    if (!pc) break;
+++    frames[n++] = reinterpret_cast<void*>(pc);
+++    stack.lo = fp + kFrame;  // callers are further up, so this ends
+++    fp = frame[0];
+++  }
+++  return n;
+++}
+++#endif
+++
++ FaultContext ReadFaultContext(const void* uc) {
++   FaultContext f;
++ #if defined(_WIN32)
++diff --git a/src/runtime/platform.h b/src/runtime/platform.h
++index 387c6d6..5898acf 100644
++--- a/src/runtime/platform.h
+++++ b/src/runtime/platform.h
++@@ -129,6 +129,48 @@ void SleepUntilNs(uint64_t t);
++ // guest needs a bigger stack than the OS gives it).
++ void RunOnStack(void* stack, size_t size, void (*fn)());
++ 
+++struct Stack {
+++  uintptr_t lo = 0, hi = 0;
+++  bool Holds(uintptr_t at, size_t size) const { return at >= lo && at < hi && hi - at >= size; }
+++};
+++// The stack the calling thread runs on (its own or RunOnStack's), and the
+++// one it has for signals. Not for signal handlers.
+++Stack CurrentStack();
+++Stack SignalStack();
+++
+++#if !defined(__SWITCH__) && !defined(_WIN32)
+++// These two are for signal handlers, which can interrupt anything: they take
+++// no locks and call nothing. Hidden, so that calls to them do not go through
+++// the dynamic loader when the runtime is a shared library.
+++
+++// Where a signal interrupted its thread.
+++struct Registers {
+++  uintptr_t pc = 0, sp = 0, fp = 0;
+++  // arm64 only: where the last call returns to. That is the caller, in a
+++  // function that has made no calls of its own.
+++  uintptr_t link = 0;
+++};
+++[[gnu::visibility("hidden")]] Registers ReadRegisters(const void* uc);
+++
+++// Follows frame pointers from `fp`, on a thread interrupted at `sp`, and
+++// stores the return addresses, innermost first. Reads only the part of
+++// `stack` that is in use, whatever `fp` holds. Code that keeps no frame
+++// pointers is missing from the result, or ends it.
+++[[gnu::visibility("hidden")]]
+++int WalkFrames(uintptr_t fp, uintptr_t sp, Stack stack, void** frames, int max);
+++#endif
+++
+++// A return address without its arm64 pointer signature.
+++inline uintptr_t CodeAddress(uintptr_t signed_address) {
+++#if defined(__aarch64__) && defined(__APPLE__)
+++  return signed_address & 0x00007FFFFFFFFFFFull;
+++#elif defined(__aarch64__)
+++  return signed_address & 0x0000FFFFFFFFFFFFull;
+++#else
+++  return signed_address;
+++#endif
+++}
+++
++ // ---- faults (SIGSEGV/SIGBUS handlers; `uc` is the handler's ucontext)
++ struct FaultContext {
++   bool write_known = false;  // whether `write` comes from the CPU
++diff --git a/src/runtime/watchdog.cpp b/src/runtime/watchdog.cpp
++index d84bc37..a2a947b 100644
++--- a/src/runtime/watchdog.cpp
+++++ b/src/runtime/watchdog.cpp
++@@ -30,6 +30,7 @@ void WatchdogAppActive(bool) {}
++ #include <mutex>
++ #include <string>
++ #include <thread>
+++#include <unordered_map>
++ #include <vector>
++ 
++ #include "runtime/runtime.h"
++@@ -55,18 +56,39 @@ struct HostThread {
++   pthread_t th;
++   std::string name;
++   unsigned tid;
+++  // For the handler, which could not find these out safely.
+++  platform::Stack stack, signal_stack;
+++  const char* const* import;  // its t_wd_hle_name and t_wd_hle_ret
+++  const uint64_t* import_ret;
++ };
++ 
+++HostThread ThisThread(const char* name, unsigned tid) {
+++  return {pthread_self(), name, tid, platform::CurrentStack(), platform::SignalStack(),
+++          &t_wd_hle_name, &t_wd_hle_ret};
+++}
+++
++ std::mutex g_mu;
++ std::vector<HostThread> g_threads;
++ std::atomic<int64_t> g_beat{0};  // steady-clock ms of the last heartbeat
++ std::atomic<int64_t> g_frame{0};  // ... and of the last presented frame
++ std::atomic<bool> g_active{true};  // the game presents only while active
++-std::atomic<int> g_dump_fd{-1};
++-std::atomic<bool> g_dump_done{false};
++-// Hitch samples: the interrupted thread's raw return addresses.
++-void* g_sample[64];
++-std::atomic<int> g_sample_n{-1};
+++
+++// Where a thread was when a signal interrupted it: addresses only.
+++struct Sample {
+++  uintptr_t pc, link;  // as in platform::Registers
+++  void* frames[512];
+++  int n;
+++  const char* import;
+++  uint64_t import_ret;
+++};
+++std::mutex g_sampling;  // for TakeSample: one at a time. Not held while looking up names
+++HostThread g_asked_thread;
+++Sample g_sample;
+++// The thread whose sample is wanted (a pthread_t), or one of these. A signal
+++// that arrives after its sample was given up finds another value here. While
+++// it is not kNobody, the two above belong to the handler.
+++constexpr uintptr_t kNobody = 0, kAnswering = 1;
+++std::atomic<uintptr_t> g_asked{kNobody};
++ 
++ int64_t NowMs() {
++   return std::chrono::duration_cast<std::chrono::milliseconds>(
++@@ -84,25 +106,81 @@ void WriteAll(int fd, const char* s) {
++   }
++ }
++ 
++-// Runs on the interrupted thread.
++-void OnDumpSignal(int) {
++-  if (g_sample_n.load() == -2) {  // a hitch sample, not a dump
++-    g_sample_n.store(platform::Backtrace(g_sample, 64));
++-    return;
++-  }
++-  int fd = g_dump_fd.load();
++-  if (fd >= 0) {
++-    if (const char* n = t_wd_hle_name) {
++-      char buf[160];
++-      std::snprintf(buf, sizeof buf, "in import (last entered): %s, called from guest %08llX\n",
++-                    n, (unsigned long long)t_wd_hle_ret);
++-      WriteAll(fd, buf);
+++// Runs on the interrupted thread, which may be anywhere: inside malloc, the
+++// dynamic loader or libgcc's unwinder, holding their locks. So this only
+++// copies addresses, and the watchdog's threads look up the names. backtrace()
+++// deadlocked here with code that registers unwind tables (a JIT compiler),
+++// and crashed in calls being bound lazily (glibc's _dl_runtime_resolve has
+++// the wrong CFA on arm64). pthread_self() is the only call into another
+++// library, and registering the thread has bound it.
+++void OnSampleSignal(int, siginfo_t*, void* uc) {
+++  uintptr_t self = uintptr_t(pthread_self());
+++  if (!g_asked.compare_exchange_strong(self, kAnswering)) return;
+++  const platform::Registers at = platform::ReadRegisters(uc);
+++  const HostThread& t = g_asked_thread;
+++  const platform::Stack stack = t.stack.Holds(at.sp, 0) ? t.stack : t.signal_stack;
+++  g_sample.pc = at.pc;
+++  g_sample.link = at.link;
+++  g_sample.n = platform::WalkFrames(at.fp, at.sp, stack, g_sample.frames, 512);
+++  g_sample.import = *t.import;
+++  g_sample.import_ret = *t.import_ret;
+++  g_asked.store(kNobody);
+++}
+++
+++// Copies thread `tid`'s sample to *out, or returns why it cannot.
+++const char* TakeSample(unsigned tid, int timeout_ms, Sample* out) {
+++  if (g_asked.load() != kNobody) return "an earlier sample has not ended";
+++  uintptr_t asked;
+++  {
+++    // Under the lock, so that the thread cannot exit before it is signalled.
+++    std::lock_guard<std::mutex> l(g_mu);
+++    const auto live = std::find_if(g_threads.begin(), g_threads.end(),
+++                                   [&](const HostThread& t) { return t.tid == tid; });
+++    if (live == g_threads.end()) return "thread gone";
+++    g_asked_thread = *live;
+++    asked = uintptr_t(live->th);
+++    g_asked.store(asked);
+++    if (pthread_kill(live->th, SIGUSR2) != 0) {
+++      g_asked.store(kNobody);
+++      return "thread gone";
++     }
++-    void* frames[512];
++-    int n = platform::Backtrace(frames, 512);
++-    platform::BacktraceSymbolsFd(frames, n, fd);
++   }
++-  g_dump_done.store(true);
+++  for (int i = 0; i < timeout_ms && g_asked.load() != kNobody; i++)
+++    std::this_thread::sleep_for(std::chrono::milliseconds(1));
+++  // Too late: take the request back, unless the handler has begun.
+++  if (g_asked.compare_exchange_strong(asked, kNobody) || asked == kAnswering) return "no response";
+++  *out = g_sample;
+++  return nullptr;
+++}
+++
+++// The function an address is in, if it has a name.
+++struct Function {
+++  std::string name;
+++  const void* start = nullptr;
+++};
+++// dladdr reads through all the program's symbols, and hitches come when the
+++// CPU is busy, so this keeps its answers.
+++using Functions = std::unordered_map<void*, Function>;
+++
+++const Function& FunctionAt(void* address, Functions& known) {
+++  const auto [it, added] = known.try_emplace(address);
+++  Dl_info info;
+++  if (added && dladdr(address, &info) && info.dli_sname) it->second = {info.dli_sname, info.dli_saddr};
+++  return it->second;
+++}
+++
+++// The addresses in a sample, innermost first. The link register is the caller
+++// only until the function makes a call. Then it leads back into the function
+++// itself, or is already in the frames.
+++std::vector<void*> Addresses(const Sample& s, Functions& known) {
+++  std::vector<void*> all{reinterpret_cast<void*>(s.pc)};
+++  void* link = reinterpret_cast<void*>(s.link);
+++  if (link && (!s.n || link != s.frames[0])) {
+++    const Function& by = FunctionAt(link, known);
+++    if (!by.name.empty() && by.start != FunctionAt(all[0], known).start) all.push_back(link);
+++  }
+++  all.insert(all.end(), s.frames, s.frames + s.n);
+++  return all;
++ }
++ 
++ void Dump(const char* what, double stalled) {
++@@ -118,29 +196,41 @@ void Dump(const char* what, double stalled) {
++     std::lock_guard<std::mutex> l(g_mu);
++     threads = g_threads;
++   }
++-  for (const HostThread& t : threads) {
++-    std::snprintf(buf, sizeof buf, "\n=== thread %s (guest tid %04X) ===\n",
++-                  t.name.c_str(), t.tid);
++-    WriteAll(fd, buf);
++-    g_dump_fd.store(fd);
++-    g_dump_done.store(false);
++-    bool sent = false;
++-    {
++-      // A detached thread can exit between taking the snapshot and sending.
++-      std::lock_guard<std::mutex> l(g_mu);
++-      const auto live = std::find_if(g_threads.begin(), g_threads.end(),
++-                                     [&](const HostThread& thread) { return thread.tid == t.tid; });
++-      sent = live != g_threads.end() && pthread_kill(live->th, SIGUSR2) == 0;
++-    }
++-    if (!sent) {
++-      WriteAll(fd, "(thread gone)\n");
+++  struct Result {
+++    const char* error;
+++    Sample sample;
+++  };
+++  std::vector<Result> results(threads.size());
+++  {
+++    std::lock_guard<std::mutex> l(g_sampling);
+++    for (size_t i = 0; i < threads.size(); i++)
+++      results[i].error = TakeSample(threads[i].tid, 1000, &results[i].sample);
+++  }
+++  // The bare addresses go first: names take the dynamic loader's lock, and a
+++  // stuck thread may hold it.
+++  dprintf(fd, "\naddresses (OnSampleSignal is at %p):\n", reinterpret_cast<void*>(&OnSampleSignal));
+++  for (size_t i = 0; i < threads.size(); i++) {
+++    const auto& [error, s] = results[i];
+++    if (error) continue;
+++    dprintf(fd, "%04X: %llx, link %llx,", threads[i].tid, (unsigned long long)s.pc,
+++            (unsigned long long)s.link);
+++    for (int f = 0; f < s.n; f++) dprintf(fd, " %llx", (unsigned long long)uintptr_t(s.frames[f]));
+++    dprintf(fd, "\n");
+++  }
+++  Functions known;
+++  for (size_t i = 0; i < threads.size(); i++) {
+++    const auto& [error, s] = results[i];
+++    dprintf(fd, "\n=== thread %s (guest tid %04X) ===\n", threads[i].name.c_str(), threads[i].tid);
+++    if (error) {
+++      dprintf(fd, "(%s)\n", error);
++       continue;
++     }
++-    for (int i = 0; i < 200 && !g_dump_done.load(); i++)
++-      std::this_thread::sleep_for(std::chrono::milliseconds(5));
++-    if (!g_dump_done.load()) WriteAll(fd, "(no response)\n");
+++    if (s.import)
+++      dprintf(fd, "in import (last entered): %s, called from guest %08llX\n", s.import,
+++              (unsigned long long)s.import_ret);
+++    const std::vector<void*> all = Addresses(s, known);
+++    platform::BacktraceSymbolsFd(all.data(), int(all.size()), fd);
++   }
++-  g_dump_fd.store(-1);
++   close(fd);
++   std::fprintf(stderr,
++                "warning: watchdog: %s for %.1f s; stacks of all guest threads "
++@@ -148,6 +238,12 @@ void Dump(const char* what, double stalled) {
++                what, stalled, path.c_str());
++ }
++ 
+++// The first thread to register, or 0 while there is none.
+++unsigned MainThread() {
+++  std::lock_guard<std::mutex> l(g_mu);
+++  return g_threads.empty() || !g_beat.load() ? 0 : g_threads.front().tid;
+++}
+++
++ // Hitches: while the main thread spends over 40 ms away from the window
++ // system (one long pass of the game), its lifted functions at that moment
++ // go to the log (seconds since start, innermost first), a few a second:
++@@ -156,6 +252,7 @@ void HitchMain() {
++   const int64_t start = NowMs();
++   int64_t last_beat = 0, window = 0;
++   int in_window = 0;
+++  Functions known;
++   for (;;) {
++     std::this_thread::sleep_for(std::chrono::milliseconds(5));
++     const int64_t beat = g_beat.load(), now = NowMs();
++@@ -163,26 +260,19 @@ void HitchMain() {
++     last_beat = beat;  // one sample per stall
++     if (now - window >= 1000) window = now, in_window = 0;
++     if (++in_window > 5) continue;
+++    Sample sample;
++     {
++-      std::lock_guard<std::mutex> l(g_mu);
++-      if (g_threads.empty() || !g_beat.load()) continue;
++-      g_sample_n.store(-2);
++-      if (pthread_kill(g_threads.front().th, SIGUSR2) != 0) {
++-        g_sample_n.store(-1);
++-        continue;
++-      }
+++      std::unique_lock<std::mutex> l(g_sampling, std::try_to_lock);
+++      if (!l || TakeSample(MainThread(), 40, &sample)) continue;  // no lock: a dump is being made
++     }
++-    for (int i = 0; i < 40 && g_sample_n.load() < 0; i++)
++-      std::this_thread::sleep_for(std::chrono::milliseconds(1));
++-    const int n = g_sample_n.exchange(-1);
++-    if (n <= 0) continue;
+++    if (known.size() > 5000) known.clear();  // about a megabyte
+++    const std::vector<void*> stack = Addresses(sample, known);
++     std::string line;
++     int kept = 0;
++-    for (int i = 0; i < n && kept < 10; i++) {
++-      Dl_info info;
++-      if (!dladdr(g_sample[i], &info) || !info.dli_sname) continue;
++-      const char* f = std::strstr(info.dli_sname, "f_00");
++-      const char* h = std::strstr(info.dli_sname, "hle_");
+++    for (size_t i = 0; i < stack.size() && i < 64 && kept < 10; i++) {
+++      const char* name = FunctionAt(stack[i], known).name.c_str();
+++      const char* f = std::strstr(name, "f_00");
+++      const char* h = std::strstr(name, "hle_");
++       if (f) line += " " + std::string(f, 10), kept++;
++       else if (h && !kept) line += " " + std::string(h, strcspn(h, "E(")), kept++;
++     }
++@@ -224,12 +314,12 @@ void WatchdogMain() {
++ 
++ void StartWatchdog() {
++   // backtrace() loads libgcc on first use, which must not happen inside
++-  // the signal handler.
+++  // the handler for faults.
++   void* f[2];
++   platform::Backtrace(f, 2);
++   struct sigaction sa{};
++-  sa.sa_handler = OnDumpSignal;
++-  sa.sa_flags = SA_RESTART;
+++  sa.sa_sigaction = OnSampleSignal;
+++  sa.sa_flags = SA_SIGINFO | SA_RESTART;
++   sigemptyset(&sa.sa_mask);
++   sigaction(SIGUSR2, &sa, nullptr);
++   std::thread(WatchdogMain).detach();
++@@ -238,8 +328,9 @@ void StartWatchdog() {
++ 
++ WatchdogThreadRegistration::WatchdogThreadRegistration(const char* name, unsigned tid)
++     : tid_(tid) {
+++  const HostThread self = ThisThread(name, tid);
++   std::lock_guard<std::mutex> l(g_mu);
++-  g_threads.push_back({pthread_self(), name, tid});
+++  g_threads.push_back(self);
++ }
++ 
++ WatchdogThreadRegistration::~WatchdogThreadRegistration() {
++diff --git a/src/runtime/watchdog.h b/src/runtime/watchdog.h
++index 1724460..5d04939 100644
++--- a/src/runtime/watchdog.h
+++++ b/src/runtime/watchdog.h
++@@ -2,8 +2,8 @@
++ // Hang watchdog. The guest main thread reports a heartbeat each time it
++ // pumps host events, and one per presented frame; if either stops for 5 s
++ // (<ID>_WATCHDOG_SECS), every registered
++-// guest thread is asked (SIGUSR2) to write its host backtrace (lifted
++-// functions are named recomp::gen::f_<guest VA>) to a dump file in the
+++// guest thread is interrupted (SIGUSR2) for its host backtrace, which goes
+++// (lifted functions are named recomp::gen::f_<guest VA>) to a dump file in the
++ // per-user data directory and to stderr. The process keeps running.
++ 
++ #include <cstdint>
++diff --git a/tests/CMakeLists.txt b/tests/CMakeLists.txt
++index a2d107d..1411d5f 100644
++--- a/tests/CMakeLists.txt
+++++ b/tests/CMakeLists.txt
++@@ -136,3 +136,13 @@ add_executable(hlsl_bytecode_test hlsl_bytecode_test.cpp)
++ target_link_libraries(hlsl_bytecode_test PRIVATE recomp_hlsl)
++ add_test(NAME hlsl_bytecode COMMAND hlsl_bytecode_test ${RECOMP_GLSLANG}
++          ${CMAKE_CURRENT_SOURCE_DIR}/hlsl/prelude.glsl ${CMAKE_CURRENT_BINARY_DIR})
+++
+++# stack_walk_test: the watchdog's stack samples; portable, but for hosts with
+++# signals.
+++if(UNIX)
+++  add_executable(stack_walk_test stack_walk_test.cpp ${PROJECT_SOURCE_DIR}/src/runtime/platform.cpp)
+++  target_include_directories(stack_walk_test PRIVATE ${PROJECT_SOURCE_DIR}/src)
+++  target_compile_features(stack_walk_test PRIVATE cxx_std_20)
+++  target_compile_options(stack_walk_test PRIVATE -O2 -fno-omit-frame-pointer)
+++  add_test(NAME stack_walk COMMAND stack_walk_test)
+++endif()
++diff --git a/tests/stack_walk_test.cpp b/tests/stack_walk_test.cpp
++new file mode 100644
++index 0000000..08f9141
++--- /dev/null
+++++ b/tests/stack_walk_test.cpp
++@@ -0,0 +1,157 @@
+++// stack_walk_test: the watchdog's stack samples (platform::WalkFrames), which
+++// a signal handler takes of whatever it interrupted. Checks that:
+++//   - it follows frames to the top of a stack;
+++//   - it never reads outside the stack or below the interrupted frame, and
+++//     always ends, whatever the frame pointer and the stack hold;
+++//   - from a real signal it finds the interrupted function's callers, on a
+++//     thread's own stack, RunOnStack's and the signal stack.
+++
+++#include <pthread.h>
+++#include <signal.h>
+++#include <sys/mman.h>
+++#include <unistd.h>
+++
+++#include <algorithm>
+++#include <cstdio>
+++#include <random>
+++#include <vector>
+++
+++#include "runtime/platform.h"
+++
+++using namespace recomp::platform;
+++
+++namespace {
+++
+++int g_failures = 0;
+++#define CHECK(cond) \
+++  do { if (!(cond)) std::printf("line %d: %s\n", __LINE__, #cond), g_failures++; } while (0)
+++
+++// A stack between two pages that cannot be read.
+++struct TestStack {
+++  size_t page = size_t(sysconf(_SC_PAGESIZE));
+++  uint8_t* map = static_cast<uint8_t*>(
+++      mmap(nullptr, 3 * page, PROT_NONE, MAP_PRIVATE | MAP_ANON, -1, 0));
+++  uintptr_t lo = uintptr_t(map) + page, hi = lo + page;
+++  TestStack() { mprotect(map + page, page, PROT_READ | PROT_WRITE); }
+++  Stack bounds() const { return {lo, hi}; }
+++  uintptr_t* word(uintptr_t at) const { return reinterpret_cast<uintptr_t*>(at); }
+++  void Frame(uintptr_t at, uintptr_t caller, uintptr_t ret) { word(at)[0] = caller, word(at)[1] = ret; }
+++};
+++
+++std::vector<uintptr_t> Walk(uintptr_t fp, uintptr_t sp, Stack stack, int max = 64) {
+++  std::vector<void*> frames(size_t(max) + 1, nullptr);
+++  const int n = WalkFrames(fp, sp, stack, frames.data(), max);
+++  CHECK(n >= 0 && n <= max && !frames[size_t(max)]);
+++  std::vector<uintptr_t> out;
+++  for (int i = 0; i < n; i++) out.push_back(uintptr_t(frames[size_t(i)]));
+++  return out;
+++}
+++
+++void MadeUpStacks() {
+++  using Found = std::vector<uintptr_t>;
+++  TestStack stack;
+++  const uintptr_t sp = stack.lo + 256, top = stack.hi - 16;
+++  stack.Frame(sp + 32, sp + 96, 0x1000);
+++  stack.Frame(sp + 96, top, 0x2000);
+++  stack.Frame(top, stack.hi + 64, 0x3000);  // leads past the end
+++  CHECK((Walk(sp + 32, sp, stack.bounds()) == Found{0x1000, 0x2000, 0x3000}));
+++  CHECK((Walk(sp + 32, sp, stack.bounds(), 2) == Found{0x1000, 0x2000}));
+++
+++  stack.Frame(sp + 96, sp + 96, 0x2000);  // leads to itself, then down
+++  CHECK(Walk(sp + 32, sp, stack.bounds()).size() == 2);
+++  stack.Frame(sp + 96, sp + 32, 0x2000);
+++  CHECK(Walk(sp + 32, sp, stack.bounds()).size() == 2);
+++
+++  for (uintptr_t fp : {uintptr_t(0), uintptr_t(1), sp - 16, sp + 1, stack.lo - 16, stack.hi - 8,
+++                       stack.hi, ~uintptr_t(0), ~uintptr_t(0) - 15, uintptr_t(0x7d019600dc0159)})
+++    CHECK(Walk(fp, sp, stack.bounds()).empty());
+++  CHECK(Walk(sp + 32, 0x5000, stack.bounds()).empty());  // not on this stack
+++
+++  // Junk, most of which points into the stack or right beside it.
+++  std::mt19937 random(1);
+++  auto junk = [&] {
+++    return stack.lo - 64 + random() % (stack.page + 128) / 8 * 8 + (random() % 16 ? 0 : random() % 8);
+++  };
+++  for (int round = 0; round < 2000; round++) {
+++    for (uintptr_t at = stack.lo; at < stack.hi; at += 8) *stack.word(at) = junk();
+++    for (int i = 0; i < 50; i++)
+++      Walk(junk(), stack.lo + random() % stack.page, stack.bounds(), 512);
+++  }
+++}
+++
+++Stack g_stack;
+++uintptr_t g_into_middle, g_into_outer;  // where Spin and Middle return to
+++volatile bool g_ready;
+++volatile sig_atomic_t g_samples, g_complete;
+++
+++void OnSignal(int, siginfo_t*, void* uc) {
+++  if (!g_ready) return;
+++  const Registers at = ReadRegisters(uc);
+++  void* frames[64];
+++  const int n = WalkFrames(at.fp, at.sp, g_stack, frames, 64);
+++  auto found = [&](uintptr_t pc) {
+++    return at.link == pc || std::find(frames, frames + n, reinterpret_cast<void*>(pc)) != frames + n;
+++  };
+++  g_samples = g_samples + 1;
+++  if (found(g_into_middle) && found(g_into_outer)) g_complete = g_complete + 1;
+++}
+++
+++__attribute__((noinline)) void Spin() {
+++  g_into_middle = CodeAddress(uintptr_t(__builtin_return_address(0)));
+++  g_ready = true;
+++  for (int i = 0; i < 200; i++) {
+++    pthread_kill(pthread_self(), SIGUSR2);
+++    for (volatile int j = 0; j < 100; j = j + 1) {}
+++  }
+++  g_ready = false;
+++}
+++__attribute__((noinline)) void Middle() {
+++  g_into_outer = CodeAddress(uintptr_t(__builtin_return_address(0)));
+++  Spin();
+++  asm volatile("");  // no tail call
+++}
+++
+++void Sampled(const char* where, Stack stack) {
+++  g_stack = stack;
+++  g_samples = 0;
+++  g_complete = 0;
+++  Middle();
+++  asm volatile("");
+++  std::printf("%s: %d samples, %d with both callers\n", where, int(g_samples), int(g_complete));
+++  CHECK(g_samples == 200 && g_complete == 200);
+++}
+++
+++void RealSignals() {
+++  static uint8_t signal_stack[1 << 17], big_stack[1 << 18];
+++  stack_t ss{};
+++  ss.ss_sp = signal_stack;
+++  ss.ss_size = sizeof signal_stack;
+++  sigaltstack(&ss, nullptr);
+++  struct sigaction sa{};
+++  sa.sa_sigaction = OnSignal;
+++  sa.sa_flags = SA_SIGINFO | SA_RESTART;
+++  sigaction(SIGUSR2, &sa, nullptr);
+++
+++  pthread_t th;
+++  pthread_create(&th, nullptr, [](void*) -> void* {
+++    Sampled("a thread's stack", CurrentStack());
+++    return nullptr;
+++  }, nullptr);
+++  pthread_join(th, nullptr);
+++  RunOnStack(big_stack, sizeof big_stack, [] { Sampled("RunOnStack's stack", CurrentStack()); });
+++
+++  // As in a fault's handler, which runs guest code.
+++  sa.sa_handler = [](int) { Sampled("the signal stack", SignalStack()); };
+++  sa.sa_flags = SA_ONSTACK;
+++  sigaction(SIGUSR1, &sa, nullptr);
+++  raise(SIGUSR1);
+++}
+++
+++}  // namespace
+++
+++int main() {
+++  MadeUpStacks();
+++  RealSignals();
+++  std::printf("%s\n", g_failures ? "FAILED" : "ok");
+++  return g_failures != 0;
+++}
+diff --git a/tools/prepare-x86recomp.sh b/tools/prepare-x86recomp.sh
+old mode 100644
+new mode 100755
+index 8cd66ff3513f142f2077d248a5a16f3a1f0a72c2..3332492a078aae3fe41ba18d92cc025858ef4c0a
+--- a/tools/prepare-x86recomp.sh
++++ b/tools/prepare-x86recomp.sh
+@@ -14,8 +14,10 @@ if [[ -f "$X/src/runtime/dispatch.cpp" ]]; then
+                "$ROOT"/patches/x86recomp-zzzzzzzzzzzzzz-android-crashes.patch \
+                "$ROOT"/patches/x86recomp-zzzzzzzzzzzzzzz-pad-double-click.patch \
+                "$ROOT"/patches/x86recomp-zzzzzzzzzzzzzzzz-windows-arm64.patch \
+-               "$ROOT"/patches/x86recomp-zzzzzzzzzzzzzzzzz-fault-depth.patch; do
+-    if ! git -C "$X" apply --reverse --check "$patch" 2>/dev/null; then
++               "$ROOT"/patches/x86recomp-zzzzzzzzzzzzzzzzz-fault-depth.patch \
++               "$ROOT"/patches/x86recomp-zzzzzzzzzzzzzzzzzz-watchdog-samples.patch; do
++    # watchdog-samples rewrites what android-crashes did to watchdog.cpp, so look at the other files.
++    if ! git -C "$X" apply --reverse --check --exclude=src/runtime/watchdog.cpp "$patch" 2>/dev/null; then
+       git -C "$X" apply "$patch"
+     fi
+   done

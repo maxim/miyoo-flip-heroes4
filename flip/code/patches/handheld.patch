@@ -1,7 +1,11 @@
 diff --git a/src/runtime/dispatch.cpp b/src/runtime/dispatch.cpp
+index c4ba5ed..1ebef9e 100644
 --- a/src/runtime/dispatch.cpp
 +++ b/src/runtime/dispatch.cpp
-@@ -387,3 +387,9 @@
+@@ -390,6 +390,12 @@ void Dispatch(Ctx& c, uint64_t target, uint64_t va) {
+          (unsigned long long)target, (unsigned long long)va);
+ }
+ 
 +// Flip: check a guest method before dispatch (an unlifted entry is fatal).
 +bool HasGameFunction(uint32_t target) {
 +  const auto offset = target - g_exe.lo;
@@ -12,19 +16,21 @@ diff --git a/src/runtime/dispatch.cpp b/src/runtime/dispatch.cpp
    const CodeRange* r = &g_exe;
    if (target - r->lo >= r->size) {
 diff --git a/src/runtime/gfx/soft_device.cpp b/src/runtime/gfx/soft_device.cpp
+index fca60d7..33368de 100644
 --- a/src/runtime/gfx/soft_device.cpp
 +++ b/src/runtime/gfx/soft_device.cpp
-@@ -15,6 +15,9 @@
+@@ -15,6 +15,10 @@
  
  #include "runtime/gfx/device.h"
  
 +// Flip: also notify the owner of cached textures before destroying the renderer.
 +namespace flip { void Overlay(SDL_Renderer*); }
++namespace flip::pace { void Shown(uint64_t ns); }
 +
  namespace recomp::gfx {
  
  namespace {
-@@ -55,6 +58,7 @@
+@@ -65,6 +69,7 @@ class SoftDevice final : public Device {
      for (SDL_Texture* t : pic_tex_)
        if (t) SDL_DestroyTexture(t);
      if (frame_) SDL_DestroyTexture(frame_);
@@ -32,7 +38,15 @@ diff --git a/src/runtime/gfx/soft_device.cpp b/src/runtime/gfx/soft_device.cpp
      if (r_) SDL_DestroyRenderer(r_);
    }
  
-@@ -394,6 +398,7 @@
+@@ -372,6 +377,7 @@ class SoftDevice final : public Device {
+                                                                            : now + show_period_ns_;
+     pending_ = false;
+     Show();
++    flip::pace::Shown(SDL_GetTicksNS() - now);  // Flip: the driver and the screen can hold us up here
+   }
+ 
+   void Show() {
+@@ -409,6 +415,7 @@ class SoftDevice final : public Device {
        const SDL_FRect pr{zr.l + float(x) * kx, zr.t + float(y) * ky, float(pic_w_[i]) * kx, float(pic_h_[i]) * ky};
        SDL_RenderTexture(r_, pic_tex_[i], nullptr, &pr);
      }
@@ -41,9 +55,10 @@ diff --git a/src/runtime/gfx/soft_device.cpp b/src/runtime/gfx/soft_device.cpp
      NotePresentation({w_, h_, ow, oh, fr});
      shown_++;
 diff --git a/src/runtime/hle/user32_window.cpp b/src/runtime/hle/user32_window.cpp
+index 4226737..6f1bfb5 100644
 --- a/src/runtime/hle/user32_window.cpp
 +++ b/src/runtime/hle/user32_window.cpp
-@@ -1880,6 +1880,6 @@
+@@ -1891,7 +1891,7 @@ void PumpHostEvents() {
    InjectTestFocus();
    InjectTestInput();
    touch::Tick();
@@ -51,3 +66,4 @@ diff --git a/src/runtime/hle/user32_window.cpp b/src/runtime/hle/user32_window.c
 +  // Flip: the handheld layer reads the pad, including in modal loops.
    WatchdogHeartbeat();
  }
+ 

@@ -1,0 +1,134 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Wed, 30 Dec 2026 05:42:15 -0500
+Subject: [PATCH] Draw the game's sprites natively
+
+Drawing sprites with soft edges is most of what a battle's paint does,
+and the translated code is slow at it. The native one gives the same
+pixels: 575,000 sprites drawn both ways didn't differ.
+
+diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
+index 41a7e3d78c3a018d3bf2abcfccc2bbd6e4fcc074..117b22011b30eeb4c2cbe072ec517f6e4db75a13 100644
+--- a/h4/CMakeLists.txt
++++ b/h4/CMakeLists.txt
+@@ -39,7 +39,7 @@ if(TARGET h4_lifted)
+   option(H4_DEBUG_HOOKS "Dev instrumentation of lifted functions (needs the replace lines in lifter.manifest)" OFF)
+   set(_h4_sources src/main.cpp src/hle_extra.cpp src/resolution.cpp src/smooth.cpp)
+   list(APPEND _h4_sources src/castle_cells.cpp)
+-  list(APPEND _h4_sources src/combat_ai.cpp)
++  list(APPEND _h4_sources src/combat_ai.cpp src/sprites.cpp)
+   list(APPEND _h4_sources src/directplay/dpnet.cpp src/directplay/net.c)
+   set_source_files_properties(src/main.cpp PROPERTIES COMPILE_DEFINITIONS H4_DIRECTPLAY)
+   if(H4_DEBUG_HOOKS)
+diff --git a/h4/lifter.manifest b/h4/lifter.manifest
+index 18ce98010de51d134ce15cfdb0e5304bcd132562..63eec32df3addb878c00d863b80604412b8528b7 100644
+--- a/h4/lifter.manifest
++++ b/h4/lifter.manifest
+@@ -78,6 +78,9 @@ replace 0051EE00 direction
+ replace 00572370 zones_of_control
+ replace 006253E0 ground
+ 
++# Drawing sprites, faster (src/sprites.cpp).
++replace 00591BA0 draw_sprite
++
+ # Smoother motion at 60 updates a second (src/smooth.cpp).
+ replace 004BE240 scroll_tick
+ replace 00748970 run_timers
+diff --git a/h4/src/sprites.cpp b/h4/src/sprites.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..5f7db687090772e93a4f6744ac6460d7300f6272
+--- /dev/null
++++ b/h4/src/sprites.cpp
+@@ -0,0 +1,79 @@
++// The game's own drawing of sprites with soft edges, natively: most of what a battle's paint
++// draws. The pixels are the same.
++
++#include <algorithm>
++#include <cstdint>
++#include <cstring>
++
++#include "runtime/runtime.h"
++
++namespace recomp::gen {
++namespace {
++// A sprite's row: its pixels from left to right (exclusive) start at `first` in all the sprite's.
++struct Row {
++  uint16_t left, right;
++  uint32_t first;
++};
++
++// The two halves of a 16-bit pixel, which leave each other room for a multiplication by 16.
++struct Masks {
++  uint32_t green = Rd32(0xAAF104), red_blue = Rd32(0xAAF0DC);
++  uint32_t green_result = Rd32(0xAAF0F4), red_blue_result = Rd32(0xAAF0D8);  // times 16
++};
++
++// alpha is 0 to 15.
++uint16_t Blend(const Masks& m, uint32_t from, uint32_t to, uint32_t alpha) {
++  alpha += alpha >> 3;
++  const uint32_t red_blue = ((to & m.red_blue) - (from & m.red_blue)) * alpha + (from & m.red_blue) * 16;
++  const uint32_t green = ((to & m.green) - (from & m.green)) * alpha + (from & m.green) * 16;
++  return uint16_t(((red_blue & m.red_blue_result) + (green & m.green_result)) >> 4);
++}
++}  // namespace
++
++// draw_sprite(left, top, right, bottom, surface, x, y, RECT* bounds, rows, pixels, alphas, kinds),
++// cdecl. The part of the sprite within the first four goes to x, y. Each 32 pixels have a kind:
++// nothing to draw, all solid, or with an alpha of four bits each.
++void f_00591BA0(::recomp::Ctx& c) {
++  auto arg = [&](int n) { return Rd32(c.esp + 4 + 4 * n); };
++  auto number = [&](int n) { return int32_t(arg(n)); };
++  const uint32_t surface = arg(4), bounds = arg(7);
++  auto bound = [&](int n) { return int32_t(Rd32(bounds + 4 * n)); };
++  const int32_t dx = number(5) - number(0), dy = number(6) - number(1);
++  const int32_t left = std::max(std::max(number(0), bound(0)) + dx, 0);
++  const int32_t top = std::max(std::max(number(1), bound(1)) + dy, 0);
++  const int32_t right = std::min(std::min(number(2), bound(2)) + dx, int32_t(Rd32(surface + 4)));
++  const int32_t bottom = std::min(std::min(number(3), bound(3)) + dy, int32_t(Rd32(surface + 8)));
++  const uint32_t rows = arg(8), pixels = arg(9), alphas = arg(10), kinds = arg(11);
++  const uint32_t pitch = Rd32(surface + 12), screen = Rd32(surface + 16);
++  const int32_t x0 = dx + bound(0), y0 = dy + bound(1);  // the sprite's corner on the surface
++  const Masks masks;
++  c.esp += 4;
++  if (left >= right) return;
++
++  for (int32_t y = top; y < bottom; y++) {
++    Row row;
++    std::memcpy(&row, GPtr(rows + uint32_t(y - y0) * sizeof row), sizeof row);
++    const int32_t from = std::max(left - x0, int32_t(row.left)), to = std::min(right - x0, int32_t(row.right));
++    if (from >= to) continue;
++    auto* out = reinterpret_cast<uint16_t*>(GPtr(screen + pitch * uint32_t(y) + uint32_t(x0 + from) * 2));
++    uint32_t at = row.first + uint32_t(from - row.left);
++    for (uint32_t left_over = uint32_t(to - from); left_over;) {
++      const uint32_t count = std::min(32 - at % 32, left_over);
++      const auto* in = reinterpret_cast<const uint16_t*>(GPtr(pixels + at * 2));
++      const uint32_t kind = Rd8(kinds + at / 128) >> at / 32 % 4 * 2 & 3;
++      if (kind == 1) {
++        std::memcpy(out, in, count * 2);
++      } else if (kind) {
++        const uint8_t* alpha = GPtr(alphas);
++        for (uint32_t i = 0; i < count; i++) {
++          const uint32_t both = alpha[(at + i) / 2];
++          out[i] = Blend(masks, out[i], in[i], (at + i) % 2 ? both >> 4 : both & 15);
++        }
++      }
++      at += count;
++      out += count;
++      left_over -= count;
++    }
++  }
++}
++}  // namespace recomp::gen
+diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
+index 027b95a6a4b0f36631f91100219f9d06770043f3..86350938df717ba19fc91eefe20fdf017df1a3f3 100644
+--- a/web/CMakeLists.txt
++++ b/web/CMakeLists.txt
+@@ -77,7 +77,7 @@ file(GLOB H4_RANDOM_MAP ${H4_SRC}/random_map/*.cpp)
+ set_source_files_properties(${H4_RANDOM_MAP} PROPERTIES COMPILE_OPTIONS "-ffp-contract=off")
+ add_executable(h4
+   ${H4_SRC}/main.cpp ${H4_SRC}/hle_extra.cpp ${H4_SRC}/resolution.cpp ${H4_SRC}/smooth.cpp
+-  ${H4_SRC}/castle_cells.cpp ${H4_SRC}/combat_ai.cpp
++  ${H4_SRC}/castle_cells.cpp ${H4_SRC}/combat_ai.cpp ${H4_SRC}/sprites.cpp
+   ${H4_SRC}/install/installer.cpp ${H4_SRC}/install/gog.cpp ${H4_SRC}/install/inno.cpp
+   ${H4_SRC}/install/manifest.cpp ${H4_SRC}/install/json.cpp ${H4_SRC}/install/hash.cpp
+   ${H4_SRC}/language.cpp ${H4_SRC}/intro.cpp ${H4_SRC}/window_mode.cpp ${H4_SRC}/pad_config.cpp

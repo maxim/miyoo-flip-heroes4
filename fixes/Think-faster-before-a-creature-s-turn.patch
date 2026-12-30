@@ -1,0 +1,220 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Wed, 30 Dec 2026 05:42:15 -0500
+Subject: [PATCH] Think faster before a creature's turn
+
+Before each creature's turn the computer weighs every place it can
+reach, and the picture stands still meanwhile. Two thirds of that time
+went to asking whose zone of control a place is in and what's on the
+ground there. Three functions now answer that natively.
+
+The answers are the original's: both were run side by side on 850,000
+zones, 155,000 places and 161,000 directions, without a difference.
+
+diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
+index e0287f6653858997d3348f6aa35505fe326436e5..41a7e3d78c3a018d3bf2abcfccc2bbd6e4fcc074 100644
+--- a/h4/CMakeLists.txt
++++ b/h4/CMakeLists.txt
+@@ -39,6 +39,7 @@ if(TARGET h4_lifted)
+   option(H4_DEBUG_HOOKS "Dev instrumentation of lifted functions (needs the replace lines in lifter.manifest)" OFF)
+   set(_h4_sources src/main.cpp src/hle_extra.cpp src/resolution.cpp src/smooth.cpp)
+   list(APPEND _h4_sources src/castle_cells.cpp)
++  list(APPEND _h4_sources src/combat_ai.cpp)
+   list(APPEND _h4_sources src/directplay/dpnet.cpp src/directplay/net.c)
+   set_source_files_properties(src/main.cpp PROPERTIES COMPILE_DEFINITIONS H4_DIRECTPLAY)
+   if(H4_DEBUG_HOOKS)
+diff --git a/h4/lifter.manifest b/h4/lifter.manifest
+index 1bf8ca88579fc80b05431a5fa3fd4e68cba06d2f..18ce98010de51d134ce15cfdb0e5304bcd132562 100644
+--- a/h4/lifter.manifest
++++ b/h4/lifter.manifest
+@@ -73,6 +73,11 @@ replace 007B58A0 read_map_folder
+ # A town with six ordinary dwellings (src/castle_cells.cpp).
+ replace 0071D410 format_string
+ 
++# The computer's thinking in combat, faster (src/combat_ai.cpp).
++replace 0051EE00 direction
++replace 00572370 zones_of_control
++replace 006253E0 ground
++
+ # Smoother motion at 60 updates a second (src/smooth.cpp).
+ replace 004BE240 scroll_tick
+ replace 00748970 run_timers
+diff --git a/h4/src/combat_ai.cpp b/h4/src/combat_ai.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..745b99fe8d4786620850ddec46638432e7ac4877
+--- /dev/null
++++ b/h4/src/combat_ai.cpp
+@@ -0,0 +1,160 @@
++// The slowest parts of the computer's thinking in combat, natively. Before each creature's turn
++// it weighs every place the creature can reach (0x60D610), and nothing moves meanwhile. Two thirds
++// of that went to asking whose zone of control the place is in, and what's on the ground there.
++// The answers are the original's.
++
++#include <algorithm>
++#include <cmath>
++#include <cstdint>
++#include <cstring>
++#include <initializer_list>
++#include <vector>
++
++#include "runtime/runtime.h"
++
++namespace recomp::gen {
++
++void f_006253E0_lifted(::recomp::Ctx& c);
++
++namespace {
++constexpr uint32_t kFootprint = 0x5FC9C0;  // (size) -> {squares a side, ?, a byte for each}
++constexpr uint32_t kOwner = 0x583B90;      // square::owner()
++
++// A creature is several objects in one: its place, its traits, and the spells on it, whose own
++// place in it is in a table.
++constexpr uint32_t kPlace = 8, kTraits = 0x98, kSpells = 0x9C;
++
++uint32_t Ask(::recomp::Ctx& c, uint32_t object, uint32_t method, std::initializer_list<uint64_t> args = {}) {
++  c.ecx = object;
++  return uint32_t(CallGuest(c, Rd32(Rd32(object) + method), args));
++}
++int32_t Size(::recomp::Ctx& c, uint32_t creature) { return int32_t(Ask(c, creature + kPlace, 8)); }
++uint8_t Side(::recomp::Ctx& c, uint32_t creature) { return uint8_t(Ask(c, creature + kTraits, 0x74)); }
++bool Blocks(::recomp::Ctx& c, uint32_t creature) { return Ask(c, creature + kTraits, 0x40); }
++bool HasAbility(::recomp::Ctx& c, uint32_t creature, uint32_t ability) {
++  return uint8_t(Ask(c, creature + kTraits, 0x68, {ability}));
++}
++bool HasSpell(::recomp::Ctx& c, uint32_t creature, uint32_t spell) {
++  const uint32_t table = Rd32(creature + kSpells);
++  return uint8_t(Ask(c, creature + kSpells + Rd32(table + 8), 8, {spell}));
++}
++bool Flies(::recomp::Ctx& c, uint32_t creature) {
++  constexpr uint32_t kFlying = 0x19, kGrounded = 7, kFlight = 0x2E;
++  return !HasSpell(c, creature, kGrounded) && (HasAbility(c, creature, kFlying) || HasSpell(c, creature, kFlight));
++}
++
++struct Point {
++  int32_t x, y;
++};
++Point PointAt(uint32_t at) { return {int32_t(Rd32(at)), int32_t(Rd32(at + 4))}; }
++
++// The way from a to b, one of eight.
++uint32_t Direction(Point a, Point b) {
++  const int degrees = int(std::atan2(double(b.y - a.y), double(a.x - b.x)) * -180 / 3.141592653589793);
++  return uint32_t(((360 - degrees) % 360 * 2 + 45) / 90) & 7;
++}
++
++// A battlefield's squares are in columns, each with its own range of y.
++struct Column {
++  int32_t base, first, end;
++};
++Column ColumnAt(uint32_t field, int32_t x) {
++  const uint32_t at = Rd32(Rd32(field + 0x7C) + 8) + uint32_t(x) * 12;
++  return {int32_t(Rd32(at)), int32_t(Rd32(at + 4)), int32_t(Rd32(at + 8))};
++}
++uint32_t SquareAt(uint32_t field, const Column& column, int32_t y) {
++  return Rd32(field + 0x88) + uint32_t(column.base + y) * 0x1C;
++}
++
++uint32_t Owner(::recomp::Ctx& c, uint32_t square) {
++  const uint32_t list = Rd32(square + 8);
++  if (Rd32(list) == list) return 0;
++  c.ecx = square;
++  return uint32_t(CallGuest(c, kOwner, {}));
++}
++
++// Calls f(x, y) for each square of a footprint whose corner is there.
++template <class F>
++void ForSquares(uint32_t footprint, Point corner, F f) {
++  const int32_t side = int32_t(Rd32(footprint));
++  uint32_t used = Rd32(footprint + 8);
++  for (int32_t x = 0; x < side; x++)
++    for (int32_t y = 0; y < side; y++)
++      if (Rd8(used++)) f(corner.x + x, corner.y + y);
++}
++}  // namespace
++
++// direction(POINT* a, POINT* b), cdecl.
++void f_0051EE00(::recomp::Ctx& c) {
++  c.eax = Direction(PointAt(Rd32(c.esp + 4)), PointAt(Rd32(c.esp + 8)));
++  c.esp += 4;
++}
++
++// battlefield::zones_of_control(creature, POINT* corner, uint8_t hindered[8]), thiscall: if
++// `creature` stood there, which ways could it go only slowly, because an enemy is near? The path
++// finder adds a quarter of its movement to the cost of those (0x60DC8F). Straight to and from each
++// enemy is not hindered, and nothing is if there is none. Only flyers hinder flyers.
++void f_00572370(::recomp::Ctx& c) {
++  constexpr uint32_t kIgnoresZones = 0x20;
++  const uint32_t field = c.ecx, creature = Rd32(c.esp + 4), out = Rd32(c.esp + 12);
++  const Point corner = PointAt(Rd32(c.esp + 8));
++  const int32_t size = Size(c, creature);
++  const uint32_t footprint = uint32_t(CallGuest(c, kFootprint, {uint32_t(size)}));
++  const Point middle{corner.x * 16 + size * 8, corner.y * 16 + size * 8};
++
++  // Somebody near is in the list of many squares, but once is enough. Most places have nobody,
++  // so `creature` is asked about itself only when somebody is found.
++  std::vector<uint32_t> met;
++  bool ignores = false, flies = false, enemy_near = false;
++  uint8_t side = 0, hindered[8] = {};
++  auto meet = [&](uint32_t other) {
++    if (std::find(met.begin(), met.end(), other) != met.end()) return;
++    if (met.empty()) {
++      ignores = HasAbility(c, creature, kIgnoresZones);
++      flies = Flies(c, creature);
++      side = Side(c, creature);
++    }
++    met.push_back(other);
++    if (ignores || Side(c, other) == side || !Blocks(c, other) || (flies && !Flies(c, other))) return;
++    if (!enemy_near) std::memset(hindered, 1, sizeof hindered);
++    enemy_near = true;
++    const Point place = PointAt(other + 12);
++    const int32_t half = Size(c, other) * 8;
++    const uint32_t way = Direction({place.x + half, place.y + half}, middle) & 3;
++    hindered[way] = hindered[way + 4] = 0;
++  };
++  ForSquares(footprint, corner, [&](int32_t x, int32_t y) {
++    const uint32_t list = Rd32(SquareAt(field, ColumnAt(field, x), y) + 0x14);
++    for (uint32_t node = Rd32(list); node != list; node = Rd32(node)) meet(Rd32(node + 8));
++  });
++  std::memcpy(GPtr(out), hindered, sizeof hindered);
++  c.esp += 16;
++}
++
++// ground(battlefield, POINT* corner, footprint, ignored), cdecl: what a creature would stand on
++// there, as flags. Squares that belong to `ignored` count as empty.
++void f_006253E0(::recomp::Ctx& c) {
++  constexpr uint32_t kFlags = 0xAAEBD4, kFlagsReady = 0xAAEC50;            // by terrain
++  constexpr uint32_t kOtherFlags = 0xAAEB88, kOtherFlagsReady = 0xAAEC51;  // where bit 0 is set
++  if (!Rd8(kFlagsReady) || !Rd8(kOtherFlagsReady)) return f_006253E0_lifted(c);
++  const uint32_t field = Rd32(c.esp + 4), ignored = Rd32(c.esp + 16);
++  uint32_t flags = 0;
++  ForSquares(Rd32(c.esp + 12), PointAt(Rd32(c.esp + 8)), [&](int32_t x, int32_t y) {
++    if (x < 0 || x >= int32_t(Rd32(field + 0x68))) return;
++    const Column column = ColumnAt(field, x);
++    if (y < column.first || y >= column.end) return;
++    const uint32_t square = SquareAt(field, column, y);
++    const uint8_t bits = Rd8(square + 1);
++    uint32_t terrain = Rd8(square) & 0x1F;
++    if (bits & 0x40) {
++      terrain = 1;
++    } else if (!ignored || Owner(c, square) != ignored) {
++      if (terrain == 9) flags |= 1;
++      if (bits & 2) flags |= 0x400;
++    }
++    flags |= Rd32((bits & 1 ? kOtherFlags : kFlags) + terrain * 4);
++  });
++  c.eax = flags;
++  c.esp += 4;
++}
++}  // namespace recomp::gen
+diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
+index 1a0eff080d7ef23e7464d88dbe99616303ecfa0c..027b95a6a4b0f36631f91100219f9d06770043f3 100644
+--- a/web/CMakeLists.txt
++++ b/web/CMakeLists.txt
+@@ -77,7 +77,7 @@ file(GLOB H4_RANDOM_MAP ${H4_SRC}/random_map/*.cpp)
+ set_source_files_properties(${H4_RANDOM_MAP} PROPERTIES COMPILE_OPTIONS "-ffp-contract=off")
+ add_executable(h4
+   ${H4_SRC}/main.cpp ${H4_SRC}/hle_extra.cpp ${H4_SRC}/resolution.cpp ${H4_SRC}/smooth.cpp
+-  ${H4_SRC}/castle_cells.cpp
++  ${H4_SRC}/castle_cells.cpp ${H4_SRC}/combat_ai.cpp
+   ${H4_SRC}/install/installer.cpp ${H4_SRC}/install/gog.cpp ${H4_SRC}/install/inno.cpp
+   ${H4_SRC}/install/manifest.cpp ${H4_SRC}/install/json.cpp ${H4_SRC}/install/hash.cpp
+   ${H4_SRC}/language.cpp ${H4_SRC}/intro.cpp ${H4_SRC}/window_mode.cpp ${H4_SRC}/pad_config.cpp

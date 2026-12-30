@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 #include "Layer.h"
+#include "Pace.h"
 #include "Pad.h"
 #include "Panel.h"
 #include "Hud.h"
@@ -99,6 +100,7 @@ static void Tick(uint64_t now, float seconds) {
   scene = next;
   if (switched) failed = false;
   unsaved::Watch(scene,switched);
+  pace::Watch(bool(scene.battle));
   PollPower(now);
   if (!failed) Panels::Update();
   Switch(switched);
