@@ -26,7 +26,7 @@ under another thread's name. On x86-64 Linux the translated code now
 keeps frame pointers, or the reports would lose its functions.
 
 diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
-index 43f1657f70fc1275a9e67579ad1c0c2141773b6f..e0287f6653858997d3348f6aa35505fe326436e5 100644
+index 82614803618c77c28049df7b6f098beaf56614a7..4a5147c62b95de9600c01097d74423d17b84d44e 100644
 --- a/h4/CMakeLists.txt
 +++ b/h4/CMakeLists.txt
 @@ -239,4 +239,5 @@ if(TARGET h4_lifted)
@@ -726,17 +726,19 @@ index 0000000000000000000000000000000000000000..742ddb4688b2023471e0473af0266bd8
 diff --git a/tools/prepare-x86recomp.sh b/tools/prepare-x86recomp.sh
 old mode 100644
 new mode 100755
-index 8cd66ff3513f142f2077d248a5a16f3a1f0a72c2..3332492a078aae3fe41ba18d92cc025858ef4c0a
+index 2a99ca13c99f4c67f9cc57aa9082709183bf9770..80f23fdd39f7b4b22c6fa0a87d6cabf38552ff8a
 --- a/tools/prepare-x86recomp.sh
 +++ b/tools/prepare-x86recomp.sh
-@@ -14,8 +14,10 @@ if [[ -f "$X/src/runtime/dispatch.cpp" ]]; then
-                "$ROOT"/patches/x86recomp-zzzzzzzzzzzzzz-android-crashes.patch \
-                "$ROOT"/patches/x86recomp-zzzzzzzzzzzzzzz-pad-double-click.patch \
-                "$ROOT"/patches/x86recomp-zzzzzzzzzzzzzzzz-windows-arm64.patch \
--               "$ROOT"/patches/x86recomp-zzzzzzzzzzzzzzzzz-fault-depth.patch; do
+@@ -26,11 +26,13 @@ if [[ -f "$X/src/runtime/dispatch.cpp" ]]; then
+                "$ROOT"/patches/x86recomp-zzzzzzzzzzzzzzzzz-touch-controls.patch \
+                "$ROOT"/patches/x86recomp-zzzzzzzzzzzzzzzzzz-safe-mode.patch \
+                "$ROOT"/patches/x86recomp-zzzzzzzzzzzzzzzzzz-touch-drag.patch \
++               "$ROOT"/patches/x86recomp-zzzzzzzzzzzzzzzzzz-watchdog-samples.patch \
+                "$cancel_patch" \
+                "$ROOT/patches/x86recomp-zzzzzzzzzzzzzzzzzzzz-russian-autosave-path.patch"; do
+     if [[ $drag_applied == true && $patch == *-touch-controls.patch ]]; then continue; fi
+     if [[ $cancel_applied == true && $patch == *-touch-drag.patch ]]; then continue; fi
 -    if ! git -C "$X" apply --reverse --check "$patch" 2>/dev/null; then
-+               "$ROOT"/patches/x86recomp-zzzzzzzzzzzzzzzzz-fault-depth.patch \
-+               "$ROOT"/patches/x86recomp-zzzzzzzzzzzzzzzzzz-watchdog-samples.patch; do
 +    # watchdog-samples rewrites what android-crashes did to watchdog.cpp, so look at the other files.
 +    if ! git -C "$X" apply --reverse --check --exclude=src/runtime/watchdog.cpp "$patch" 2>/dev/null; then
        git -C "$X" apply "$patch"

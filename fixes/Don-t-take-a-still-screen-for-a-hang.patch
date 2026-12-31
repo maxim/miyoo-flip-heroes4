@@ -13,18 +13,18 @@ paint, the game is waiting for the player. Now that counts as a
 picture. A walk that gets stuck is still reported.
 
 diff --git a/h4/src/resolution.cpp b/h4/src/resolution.cpp
-index 628c0576750abde1347e9b060c1a04e8a5bff991..4942716cc200efa5b5efb78a1711ef72a4875c14 100644
+index f80efc10d215130a061159c3500c9f48b1744a97..729dbf19be0f58b06d7bd78bd8361a36e55d7355 100644
 --- a/h4/src/resolution.cpp
 +++ b/h4/src/resolution.cpp
-@@ -61,6 +61,7 @@
- #include "runtime/hle/present.h"
+@@ -69,6 +69,7 @@
+ #endif
  #include "runtime/log.h"
  #include "runtime/runtime.h"
 +#include "runtime/watchdog.h"
  
  // The game's Options dialog chooses the layout (800x600, 1024x768 or 1280x1024; renderer.h's
  // LoadLayout keeps it) in the apps (not the plain recompiled build, which has no player folder).
-@@ -1949,6 +1950,7 @@ void FollowDock(::recomp::Ctx& c) {
+@@ -2171,6 +2172,7 @@ void FollowDock(::recomp::Ctx& c) {
  #endif
  
  void f_008D1360(::recomp::Ctx& c) {
@@ -32,7 +32,7 @@ index 628c0576750abde1347e9b060c1a04e8a5bff991..4942716cc200efa5b5efb78a1711ef72
  #if defined(H4_SWITCH_APP)
    FollowDock(c);
  #endif
-@@ -1956,6 +1958,9 @@ void f_008D1360(::recomp::Ctx& c) {
+@@ -2184,6 +2186,9 @@ void f_008D1360(::recomp::Ctx& c) {
    KeepScreenKeyboard();
    if (GpuCursorOn()) GpuCursorPlace();
    f_008D1360_lifted(c);

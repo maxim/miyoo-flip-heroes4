@@ -50,14 +50,14 @@ index 0000000000000000000000000000000000000000..9443e0b12b69e432132e984c6cc1c3ae
 +         for (int x = x0; x < x1; x++) out[x] = table[in[x - x0]];
 +         continue;
 diff --git a/tools/prepare-x86recomp.sh b/tools/prepare-x86recomp.sh
-index 8bc570a9129080b7e4f060886595239b01b63d21..6f2def389a771a18bcb48e10b840ee2280fb58a5 100755
+index 542319e2dc64f77ddc7bd3f203020659e4a23685..15af90240ccc071b7dbf93efb6b15a0146ad1285 100755
 --- a/tools/prepare-x86recomp.sh
 +++ b/tools/prepare-x86recomp.sh
-@@ -20,6 +20,7 @@ if [[ -f "$X/src/runtime/dispatch.cpp" ]]; then
-                "$ROOT"/patches/x86recomp-zzzzzzzzzzzzzzzzzz-next-show.patch \
+@@ -32,6 +32,7 @@ if [[ -f "$X/src/runtime/dispatch.cpp" ]]; then
                 "$ROOT"/patches/x86recomp-zzzzzzzzzzzzzzzzzz-watchdog-samples.patch \
                 "$ROOT"/patches/x86recomp-zzzzzzzzzzzzzzzzzzz-busy-poll.patch \
+                "$cancel_patch" \
 +               "$ROOT"/patches/x86recomp-zzzzzzzzzzzzzzzzzzzz-565.patch \
+                "$ROOT/patches/x86recomp-zzzzzzzzzzzzzzzzzzzz-russian-autosave-path.patch" \
                 "$ROOT"/patches/x86recomp-zzzzzzzzzzzzzzzzzzzzz-key-order.patch; do
-     # watchdog-samples rewrites what android-crashes did to watchdog.cpp, so look at the other files.
-     if ! git -C "$X" apply --reverse --check --exclude=src/runtime/watchdog.cpp "$patch" 2>/dev/null; then
+     if [[ $drag_applied == true && $patch == *-touch-controls.patch ]]; then continue; fi

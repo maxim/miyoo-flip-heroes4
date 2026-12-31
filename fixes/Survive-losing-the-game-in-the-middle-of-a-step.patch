@@ -11,7 +11,7 @@ over, and the game then went on to update the buttons beside the map.
 Leave the buttons alone when the map's frame is gone.
 
 diff --git a/h4/lifter.manifest b/h4/lifter.manifest
-index 2e669f6982ef3baa3b21b10843562e75fb6dd51f..63e206f900db3b63f90ee683ea566c1669c17ed5 100644
+index 5938e2192c2f77c83bfed3a5e1797b80323467c7..3bb294508f65f3648c098f3ed07845dffdf529cd 100644
 --- a/h4/lifter.manifest
 +++ b/h4/lifter.manifest
 @@ -39,6 +39,7 @@ replace 008D22D0 on_size
@@ -23,10 +23,10 @@ index 2e669f6982ef3baa3b21b10843562e75fb6dd51f..63e206f900db3b63f90ee683ea566c16
  replace 004A37C0 screen_ctor_b
  replace 0062B6A0 screen_ctor_c
 diff --git a/h4/src/resolution.cpp b/h4/src/resolution.cpp
-index bae0c1652a755241e02b5a852236b2221b54f3da..1b91bb2c5d05ed9611bb43897a9b2144ec030614 100644
+index a5b67a75c0fa4492539d3db093e04f705cc56af0..a5d38d51778b9510fc3f07c4ad755d3c27830cda 100644
 --- a/h4/src/resolution.cpp
 +++ b/h4/src/resolution.cpp
-@@ -77,6 +77,7 @@ void f_006ECB80_lifted(::recomp::Ctx& c);
+@@ -85,6 +85,7 @@ void f_006ECB80_lifted(::recomp::Ctx& c);
  void f_008D1360_lifted(::recomp::Ctx& c);
  void f_00598170_lifted(::recomp::Ctx& c);
  void f_004ACBB0_lifted(::recomp::Ctx& c);
@@ -34,7 +34,7 @@ index bae0c1652a755241e02b5a852236b2221b54f3da..1b91bb2c5d05ed9611bb43897a9b2144
  void f_004A3450_lifted(::recomp::Ctx& c);
  void f_004A37C0_lifted(::recomp::Ctx& c);
  void f_0062B6A0_lifted(::recomp::Ctx& c);
-@@ -1993,6 +1994,14 @@ void f_004ACBB0(::recomp::Ctx& c) {
+@@ -2221,6 +2222,14 @@ void f_004ACBB0(::recomp::Ctx& c) {
    // The next main loop pass widens it again.
  }
  

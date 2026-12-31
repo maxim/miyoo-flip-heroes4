@@ -8,12 +8,12 @@ and the translated code is slow at it. The native one gives the same
 pixels: 575,000 sprites drawn both ways didn't differ.
 
 diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
-index 41a7e3d78c3a018d3bf2abcfccc2bbd6e4fcc074..117b22011b30eeb4c2cbe072ec517f6e4db75a13 100644
+index 0408210e80c6756c9c217377d934aaf4d16ade35..f581fc9e2d73ed764682bf11bace538f81f05ce9 100644
 --- a/h4/CMakeLists.txt
 +++ b/h4/CMakeLists.txt
 @@ -39,7 +39,7 @@ if(TARGET h4_lifted)
    option(H4_DEBUG_HOOKS "Dev instrumentation of lifted functions (needs the replace lines in lifter.manifest)" OFF)
-   set(_h4_sources src/main.cpp src/hle_extra.cpp src/resolution.cpp src/smooth.cpp)
+   set(_h4_sources src/main.cpp src/hle_extra.cpp src/resolution.cpp src/smooth.cpp src/save_name.cpp)
    list(APPEND _h4_sources src/castle_cells.cpp)
 -  list(APPEND _h4_sources src/combat_ai.cpp)
 +  list(APPEND _h4_sources src/combat_ai.cpp src/sprites.cpp)
@@ -21,10 +21,10 @@ index 41a7e3d78c3a018d3bf2abcfccc2bbd6e4fcc074..117b22011b30eeb4c2cbe072ec517f6e
    set_source_files_properties(src/main.cpp PROPERTIES COMPILE_DEFINITIONS H4_DIRECTPLAY)
    if(H4_DEBUG_HOOKS)
 diff --git a/h4/lifter.manifest b/h4/lifter.manifest
-index 18ce98010de51d134ce15cfdb0e5304bcd132562..63eec32df3addb878c00d863b80604412b8528b7 100644
+index 5e89efb00ecc778da1357f4964a8ad217211dc99..4736d5aa6b50bf24a1ca6442a203ef461bd4ca1e 100644
 --- a/h4/lifter.manifest
 +++ b/h4/lifter.manifest
-@@ -78,6 +78,9 @@ replace 0051EE00 direction
+@@ -81,6 +81,9 @@ replace 0051EE00 direction
  replace 00572370 zones_of_control
  replace 006253E0 ground
  
@@ -120,13 +120,13 @@ index 0000000000000000000000000000000000000000..5f7db687090772e93a4f6744ac6460d7
 +}
 +}  // namespace recomp::gen
 diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
-index 027b95a6a4b0f36631f91100219f9d06770043f3..86350938df717ba19fc91eefe20fdf017df1a3f3 100644
+index 55be060a6954c4f9e45c92fe04e4e21f4dcb53af..c68048b34682ead0adec82a8c67db064f37fdb49 100644
 --- a/web/CMakeLists.txt
 +++ b/web/CMakeLists.txt
 @@ -77,7 +77,7 @@ file(GLOB H4_RANDOM_MAP ${H4_SRC}/random_map/*.cpp)
  set_source_files_properties(${H4_RANDOM_MAP} PROPERTIES COMPILE_OPTIONS "-ffp-contract=off")
  add_executable(h4
-   ${H4_SRC}/main.cpp ${H4_SRC}/hle_extra.cpp ${H4_SRC}/resolution.cpp ${H4_SRC}/smooth.cpp
+   ${H4_SRC}/main.cpp ${H4_SRC}/hle_extra.cpp ${H4_SRC}/resolution.cpp ${H4_SRC}/smooth.cpp ${H4_SRC}/save_name.cpp
 -  ${H4_SRC}/castle_cells.cpp ${H4_SRC}/combat_ai.cpp
 +  ${H4_SRC}/castle_cells.cpp ${H4_SRC}/combat_ai.cpp ${H4_SRC}/sprites.cpp
    ${H4_SRC}/install/installer.cpp ${H4_SRC}/install/gog.cpp ${H4_SRC}/install/inno.cpp

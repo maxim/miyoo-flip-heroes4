@@ -8,7 +8,7 @@ You're helping someone play Heroes of Might and Magic IV on their Miyoo Flip. Th
 - **Never share, upload or commit what's made from the game:** `game/`, `out/`, `out-work/`, `card/`, saves and backups, and whatever folders `OUT` and `CCACHE_DIR` name. All of them have the game's code or files in them, the built engine and the compiler's cache too.
 - **Never format, erase or repair the card.** Never replace the `heroes4` folder on it: the saves are inside. Delete it only if the player asks, as "Remove it from the card" says.
 - **Ask before you write to the card.** Say which volume and which files.
-- **Don't edit `fixes/`, `borrowed/`, `flip/patches/` or `upstream.env`** to change something. See "Change something" below.
+- **Don't edit `fixes/`, `flip/patches/` or `upstream.env`** to change something. See "Change something" below.
 
 Run everything from this folder. The card commands are for a Mac. On Linux, use the card's mount point, and unmount it with your system's own tool.
 
@@ -136,10 +136,10 @@ SOURCE=engine OUT=out-fixes ./build
 One fix on the player's own copy of ReHoMM4, at the commit in `upstream.env`:
 
 ```sh
-git -C path/to/ReHoMM4 apply "$PWD/borrowed/NAME.patch"
+git -C path/to/ReHoMM4 apply "$PWD/fixes/NAME.patch"
 ```
 
-It's the same for the patches in `fixes/`. Patches in `flip/patches` need our code in `flip/code`, so take single features from them by hand.
+Some need another one first: `fixes/series` says which. Patches in `flip/patches` need our code in `flip/code`, so take single features from them by hand.
 
 ## When something fails
 

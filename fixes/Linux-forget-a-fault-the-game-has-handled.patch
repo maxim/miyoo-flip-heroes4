@@ -44,16 +44,14 @@ index 0000000000000000000000000000000000000000..dfa1660342bc7a7c11ea3b6be88fd7f4
 +       try {
 +         cont = hle::RaiseAccessViolation(CurrentThread()->ctx, fc.write,
 diff --git a/tools/prepare-x86recomp.sh b/tools/prepare-x86recomp.sh
-index 9645780c62dc1488595c5ed58126e09804eb3266..2081d0dcbe653413e407f7871babad109f453e58 100644
+index c1f58a1d2113b2eecfe0f13c6a34e0de4ff1b5d9..4a32a8949f701a75ad097f887814c1b503cda0e7 100644
 --- a/tools/prepare-x86recomp.sh
 +++ b/tools/prepare-x86recomp.sh
-@@ -11,7 +11,8 @@ if [[ -f "$X/src/runtime/dispatch.cpp" ]]; then
-   for patch in "$ROOT"/patches/x86recomp-zzzzzzzzzzzzz-guest-message-pump.patch \
+@@ -20,6 +20,7 @@ if [[ -f "$X/src/runtime/dispatch.cpp" ]]; then
                 "$ROOT"/patches/x86recomp-zzzzzzzzzzzzzz-android-crashes.patch \
                 "$ROOT"/patches/x86recomp-zzzzzzzzzzzzzzz-pad-double-click.patch \
--               "$ROOT"/patches/x86recomp-zzzzzzzzzzzzzzzz-windows-arm64.patch; do
-+               "$ROOT"/patches/x86recomp-zzzzzzzzzzzzzzzz-windows-arm64.patch \
-+               "$ROOT"/patches/x86recomp-zzzzzzzzzzzzzzzzz-fault-depth.patch; do
-     if ! git -C "$X" apply --reverse --check "$patch" 2>/dev/null; then
-       git -C "$X" apply "$patch"
-     fi
+                "$ROOT"/patches/x86recomp-zzzzzzzzzzzzzzzz-windows-arm64.patch \
++               "$ROOT"/patches/x86recomp-zzzzzzzzzzzzzzzzz-fault-depth.patch \
+                "$ROOT"/patches/x86recomp-zzzzzzzzzzzzzzzzz-touch-controls.patch \
+                "$ROOT"/patches/x86recomp-zzzzzzzzzzzzzzzzzz-safe-mode.patch \
+                "$ROOT"/patches/x86recomp-zzzzzzzzzzzzzzzzzz-touch-drag.patch \

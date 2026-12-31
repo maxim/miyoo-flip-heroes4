@@ -147,6 +147,7 @@ In a town, Y builds, L1 recruits, R1 moves everyone to the other army, and Selec
 Everything is in `Roms/ports/heroes4` on the card, and next to it is `Heroes of Might and Magic IV.sh`, which starts it. Nothing else on the card changes.
 
 - Your saves are in the folders `user` and `save-mirror` there. Keep a copy of both.
+- The game also copies your saves each time it starts, if any have changed, and keeps the last five sets. They're in `user/.local/share/ReHoMM4/player/save-backups`. To get one back, quit the game and copy the file from `games` there to `user/.local/share/ReHoMM4/player/data/h4/install/games`.
 - To get a newer engine, run `git pull` and `./build`. Copy the `heroes4` folder from the card to somewhere safe. Then copy everything in `out` over what's in `Roms/ports/heroes4`. Your saves stay.
 - To go back, copy the same files from your safe copy: `ReHoMM4`, `lib`, `licenses`, `LICENSE` and `THIRD-PARTY.md`.
 - To remove it, first copy `user` and `save-mirror` somewhere else, and check that both copies are complete. Then delete the `heroes4` folder, which deletes your saves, and its `.sh` file.
@@ -164,7 +165,7 @@ The Flip has an ARM processor, and so do Macs with Apple silicon. On an Intel or
 
 ## Only the fixes
 
-`fixes` has one patch for each problem, without anything for the Flip. They're made for one version of ReHoMM4, the one in `upstream.env`. `borrowed` has those by others. To add them all to a fresh copy of ReHoMM4 in the `engine` folder:
+`fixes` has one patch for each problem, without anything for the Flip. They're made for one version of ReHoMM4, the one in `upstream.env`. To add them all to a fresh copy of ReHoMM4 in the `engine` folder:
 
 ```sh
 ./prepare fixes
@@ -180,7 +181,7 @@ git am /path/to/fixes/NAME.patch
 
 | | |
 |---|---|
-| `fixes`, `borrowed` | Fixes for ReHoMM4 itself, mine and by others |
+| `fixes` | Fixes for ReHoMM4 itself |
 | `flip` | Everything for the Flip: my own code, and a patch for each of ReHoMM4's files that changes |
 | `port` | The launcher, and the first settings |
 | `screenshots` | The pictures above |
@@ -195,4 +196,4 @@ It never has the game or a built engine. The only art and text from the game are
 
 **Don't share what you build.** The engine is translated from the game's own program, so it has the game's code in it.
 
-Thanks to HazzarD for [ReHoMM4](https://github.com/evilHazzarD/ReHoMM4), to LeoDeadware for [HoMM4Deadware](https://github.com/LeoDeadware/HoMM4Deadware), which it started from, to JT for [x86recomp](https://github.com/JTM-rootstorm/x86recomp), which it's made with, and to smocer for the fix in `borrowed`. Heroes of Might and Magic is a trademark of Ubisoft, which has nothing to do with this.
+Thanks to HazzarD for [ReHoMM4](https://github.com/evilHazzarD/ReHoMM4), to LeoDeadware for [HoMM4Deadware](https://github.com/LeoDeadware/HoMM4Deadware), which it started from, and to JT for [x86recomp](https://github.com/JTM-rootstorm/x86recomp), which it's made with. Heroes of Might and Magic is a trademark of Ubisoft, which has nothing to do with this.

@@ -1,12 +1,12 @@
 From: Max Chernyak <hello@max.engineer>
-Date: 2026-12-27
+Date: 2026-12-31
 Subject: Changes for the Miyoo Flip
 
 diff --git a/h4/src/main.cpp b/h4/src/main.cpp
-index be9221fa40f2e6221e205c3ea6c7151bf1f6142d..60fe7382ae17e7381e1e4358ff42b293bdbb9a15 100644
+index 99e867907a8bb08d65e0301b5b05691073c3f1cf..524d1eb8f5e2e0ca93cb3490c60e9e968bfc612f 100644
 --- a/h4/src/main.cpp
 +++ b/h4/src/main.cpp
-@@ -450,6 +450,9 @@ std::string MobileSetup() {
+@@ -494,6 +494,9 @@ std::string MobileSetup(bool safe_mode_requested) {
      h4::LoadLayout(data, kind == 1 ? "1024" : "1280");
    }
  #else  // the desktop apps
@@ -16,7 +16,18 @@ index be9221fa40f2e6221e205c3ea6c7151bf1f6142d..60fe7382ae17e7381e1e4358ff42b293
    h4::LoadLayout(data, "desktop");
  #endif
    h4::LoadFilter(data + "/filter");  // before the default below
-@@ -561,6 +564,10 @@ void KeepStartArgs(int argc, char** argv);
+@@ -516,6 +519,10 @@ std::string MobileSetup(bool safe_mode_requested) {
+     const bool backup_ok = h4::SnapshotSavesBeforeStart(data, H4_VERSION_STRING, &backup_status, backup_folder);
+ #else
+     const std::string backup_folder = data + "/save-backups";
++#ifdef MIYOO_FLIP  // Flip: only one game runs, so a power-off left this copy, and it would stop all later ones
++    std::error_code ec;
++    std::filesystem::remove_all(backup_folder + "/.pending", ec);
++#endif
+     const bool backup_ok = h4::SnapshotSavesBeforeStart(data, H4_VERSION_STRING, &backup_status);
+ #endif
+     if (IsDir(backup_folder)) h4::SetSaveBackupFolder(backup_folder);
+@@ -634,6 +641,10 @@ void KeepStartArgs(int argc, char** argv);
  #endif
  
  #include "runtime/hle/user32_window.h"
@@ -27,7 +38,7 @@ index be9221fa40f2e6221e205c3ea6c7151bf1f6142d..60fe7382ae17e7381e1e4358ff42b293
  
  namespace recomp::gen {
  void RefreshRandomMapOverlay(Ctx&);
-@@ -591,6 +598,10 @@ int main(int argc, char** argv) {
+@@ -664,6 +675,10 @@ int main(int argc, char** argv) {
      recomp::hle::PumpDirectPlay(c);
  #endif
      recomp::gen::RefreshRandomMapOverlay(c);

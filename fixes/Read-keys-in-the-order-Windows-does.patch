@@ -112,23 +112,25 @@ index 0000000000000000000000000000000000000000..5d5693a403d9409f271d3722234c9a1b
 + }
 + 
 diff --git a/tools/prepare-x86recomp.sh b/tools/prepare-x86recomp.sh
-index 3332492a078aae3fe41ba18d92cc025858ef4c0a..cea6eabd9b9b6d57ed7bc6d17e809fdff93323e1 100755
+index 80f23fdd39f7b4b22c6fa0a87d6cabf38552ff8a..0bc38c531409b010b355be4b321d9c30d191ebd1 100755
 --- a/tools/prepare-x86recomp.sh
 +++ b/tools/prepare-x86recomp.sh
-@@ -10,12 +10,15 @@ if [[ -f "$X/src/runtime/dispatch.cpp" ]]; then
+@@ -10,6 +10,8 @@ if [[ -f "$X/src/runtime/dispatch.cpp" ]]; then
    # Bring existing staging trees up to date without replacing local edits.
    quick_lifter="$ROOT"/patches/x86recomp-zz-quick-lifter.patch
    git -C "$X" apply --reverse --check "$quick_lifter" 2>/dev/null || git -C "$X" apply "$quick_lifter"
 +  # Each patch is looked for by taking it off the finished tree, so none may change the lines
 +  # right around another's.
-   for patch in "$ROOT"/patches/x86recomp-zzzzzzzzzzzzz-guest-message-pump.patch \
-                "$ROOT"/patches/x86recomp-zzzzzzzzzzzzzz-android-crashes.patch \
-                "$ROOT"/patches/x86recomp-zzzzzzzzzzzzzzz-pad-double-click.patch \
-                "$ROOT"/patches/x86recomp-zzzzzzzzzzzzzzzz-windows-arm64.patch \
-                "$ROOT"/patches/x86recomp-zzzzzzzzzzzzzzzzz-fault-depth.patch \
--               "$ROOT"/patches/x86recomp-zzzzzzzzzzzzzzzzzz-watchdog-samples.patch; do
-+               "$ROOT"/patches/x86recomp-zzzzzzzzzzzzzzzzzz-watchdog-samples.patch \
+   # Drag mode changes context inside the earlier touch-controls patch. If its
+   # complete reverse check succeeds, the predecessor is already incorporated.
+   drag_patch="$ROOT/patches/x86recomp-zzzzzzzzzzzzzzzzzz-touch-drag.patch"
+@@ -28,7 +30,8 @@ if [[ -f "$X/src/runtime/dispatch.cpp" ]]; then
+                "$ROOT"/patches/x86recomp-zzzzzzzzzzzzzzzzzz-touch-drag.patch \
+                "$ROOT"/patches/x86recomp-zzzzzzzzzzzzzzzzzz-watchdog-samples.patch \
+                "$cancel_patch" \
+-               "$ROOT/patches/x86recomp-zzzzzzzzzzzzzzzzzzzz-russian-autosave-path.patch"; do
++               "$ROOT/patches/x86recomp-zzzzzzzzzzzzzzzzzzzz-russian-autosave-path.patch" \
 +               "$ROOT"/patches/x86recomp-zzzzzzzzzzzzzzzzzzzzz-key-order.patch; do
+     if [[ $drag_applied == true && $patch == *-touch-controls.patch ]]; then continue; fi
+     if [[ $cancel_applied == true && $patch == *-touch-drag.patch ]]; then continue; fi
      # watchdog-samples rewrites what android-crashes did to watchdog.cpp, so look at the other files.
-     if ! git -C "$X" apply --reverse --check --exclude=src/runtime/watchdog.cpp "$patch" 2>/dev/null; then
-       git -C "$X" apply "$patch"

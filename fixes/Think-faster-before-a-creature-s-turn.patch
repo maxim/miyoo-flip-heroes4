@@ -12,22 +12,22 @@ The answers are the original's: both were run side by side on 850,000
 zones, 155,000 places and 161,000 directions, without a difference.
 
 diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
-index e0287f6653858997d3348f6aa35505fe326436e5..41a7e3d78c3a018d3bf2abcfccc2bbd6e4fcc074 100644
+index 4a5147c62b95de9600c01097d74423d17b84d44e..0408210e80c6756c9c217377d934aaf4d16ade35 100644
 --- a/h4/CMakeLists.txt
 +++ b/h4/CMakeLists.txt
 @@ -39,6 +39,7 @@ if(TARGET h4_lifted)
    option(H4_DEBUG_HOOKS "Dev instrumentation of lifted functions (needs the replace lines in lifter.manifest)" OFF)
-   set(_h4_sources src/main.cpp src/hle_extra.cpp src/resolution.cpp src/smooth.cpp)
+   set(_h4_sources src/main.cpp src/hle_extra.cpp src/resolution.cpp src/smooth.cpp src/save_name.cpp)
    list(APPEND _h4_sources src/castle_cells.cpp)
 +  list(APPEND _h4_sources src/combat_ai.cpp)
    list(APPEND _h4_sources src/directplay/dpnet.cpp src/directplay/net.c)
    set_source_files_properties(src/main.cpp PROPERTIES COMPILE_DEFINITIONS H4_DIRECTPLAY)
    if(H4_DEBUG_HOOKS)
 diff --git a/h4/lifter.manifest b/h4/lifter.manifest
-index 1bf8ca88579fc80b05431a5fa3fd4e68cba06d2f..18ce98010de51d134ce15cfdb0e5304bcd132562 100644
+index 8d056b36fbdd6d31cec6fb99de3106ab1a472a76..5e89efb00ecc778da1357f4964a8ad217211dc99 100644
 --- a/h4/lifter.manifest
 +++ b/h4/lifter.manifest
-@@ -73,6 +73,11 @@ replace 007B58A0 read_map_folder
+@@ -76,6 +76,11 @@ replace 006EE9C0 save_dialog_ctor
  # A town with six ordinary dwellings (src/castle_cells.cpp).
  replace 0071D410 format_string
  
@@ -206,13 +206,13 @@ index 0000000000000000000000000000000000000000..745b99fe8d4786620850ddec46638432
 +}
 +}  // namespace recomp::gen
 diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
-index 1a0eff080d7ef23e7464d88dbe99616303ecfa0c..027b95a6a4b0f36631f91100219f9d06770043f3 100644
+index c1b3f0bd0f11e3cd1dbbb7f78c1d0e4ffed26d07..55be060a6954c4f9e45c92fe04e4e21f4dcb53af 100644
 --- a/web/CMakeLists.txt
 +++ b/web/CMakeLists.txt
 @@ -77,7 +77,7 @@ file(GLOB H4_RANDOM_MAP ${H4_SRC}/random_map/*.cpp)
  set_source_files_properties(${H4_RANDOM_MAP} PROPERTIES COMPILE_OPTIONS "-ffp-contract=off")
  add_executable(h4
-   ${H4_SRC}/main.cpp ${H4_SRC}/hle_extra.cpp ${H4_SRC}/resolution.cpp ${H4_SRC}/smooth.cpp
+   ${H4_SRC}/main.cpp ${H4_SRC}/hle_extra.cpp ${H4_SRC}/resolution.cpp ${H4_SRC}/smooth.cpp ${H4_SRC}/save_name.cpp
 -  ${H4_SRC}/castle_cells.cpp
 +  ${H4_SRC}/castle_cells.cpp ${H4_SRC}/combat_ai.cpp
    ${H4_SRC}/install/installer.cpp ${H4_SRC}/install/gog.cpp ${H4_SRC}/install/inno.cpp

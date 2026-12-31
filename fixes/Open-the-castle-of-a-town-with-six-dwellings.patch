@@ -19,22 +19,22 @@ original game. This one was made independently.
 http://heroescommunity.com/viewthread.php3?TID=47470
 
 diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
-index 0c66140df5fc9a1890a1be25bbf904b3d4536b7c..952c78863d5a6e9b4ee3da96a90980b4ee00d0e2 100644
+index fe8d5f88377f0041937f8f1ba8b2035a124daf4b..f2fdfccbe376cca4858fad7caabd80f189b9c110 100644
 --- a/h4/CMakeLists.txt
 +++ b/h4/CMakeLists.txt
 @@ -38,6 +38,7 @@ recomp_add_lifted(h4_lifted "${CMAKE_CURRENT_SOURCE_DIR}/generated")
  if(TARGET h4_lifted)
    option(H4_DEBUG_HOOKS "Dev instrumentation of lifted functions (needs the replace lines in lifter.manifest)" OFF)
-   set(_h4_sources src/main.cpp src/hle_extra.cpp src/resolution.cpp src/smooth.cpp)
+   set(_h4_sources src/main.cpp src/hle_extra.cpp src/resolution.cpp src/smooth.cpp src/save_name.cpp)
 +  list(APPEND _h4_sources src/castle_cells.cpp)
    list(APPEND _h4_sources src/directplay/dpnet.cpp src/directplay/net.c)
    set_source_files_properties(src/main.cpp PROPERTIES COMPILE_DEFINITIONS H4_DIRECTPLAY)
    if(H4_DEBUG_HOOKS)
 diff --git a/h4/lifter.manifest b/h4/lifter.manifest
-index 15e1912589bb38abc1af7c15d5ea89b13f980937..789fe78feb30cf5a7dcf979873a0f04e8d8e4682 100644
+index 3caecdd75f7ae22c470a7a1e719266234b7a1f48..2b0388f2b07116eda7e258285d62909e8be1c1b2 100644
 --- a/h4/lifter.manifest
 +++ b/h4/lifter.manifest
-@@ -68,6 +68,9 @@ replace 00584260 combat_field_size
+@@ -71,6 +71,9 @@ replace 006EE9C0 save_dialog_ctor
  # replace 008E0001 cxx_throw
  # replace 008E3C8D find_handler
  
@@ -80,13 +80,13 @@ index 0000000000000000000000000000000000000000..45d4852dde35e7da562620171af860fe
 +
 +}  // namespace recomp::gen
 diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
-index 079933bebddd5e7ecba2528af6ee6fb08f29c5c3..40df0d5dfa62983ee3f7b4cbd2c8b8be102fb4ed 100644
+index 3841f7056bea27711ea128befa1f224f5d9fafd8..008a350aa74375d72cd04770f9fec6e0a42df366 100644
 --- a/web/CMakeLists.txt
 +++ b/web/CMakeLists.txt
 @@ -77,6 +77,7 @@ file(GLOB H4_RANDOM_MAP ${H4_SRC}/random_map/*.cpp)
  set_source_files_properties(${H4_RANDOM_MAP} PROPERTIES COMPILE_OPTIONS "-ffp-contract=off")
  add_executable(h4
-   ${H4_SRC}/main.cpp ${H4_SRC}/hle_extra.cpp ${H4_SRC}/resolution.cpp ${H4_SRC}/smooth.cpp
+   ${H4_SRC}/main.cpp ${H4_SRC}/hle_extra.cpp ${H4_SRC}/resolution.cpp ${H4_SRC}/smooth.cpp ${H4_SRC}/save_name.cpp
 +  ${H4_SRC}/castle_cells.cpp
    ${H4_SRC}/install/installer.cpp ${H4_SRC}/install/gog.cpp ${H4_SRC}/install/inno.cpp
    ${H4_SRC}/install/manifest.cpp ${H4_SRC}/install/json.cpp ${H4_SRC}/install/hash.cpp

@@ -18,7 +18,7 @@ above ground are affected, only when the town would be Tantalus, and
 only on a map with this one's landmarks.
 
 diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
-index 952c78863d5a6e9b4ee3da96a90980b4ee00d0e2..43f1657f70fc1275a9e67579ad1c0c2141773b6f 100644
+index f2fdfccbe376cca4858fad7caabd80f189b9c110..82614803618c77c28049df7b6f098beaf56614a7 100644
 --- a/h4/CMakeLists.txt
 +++ b/h4/CMakeLists.txt
 @@ -55,6 +55,7 @@ if(TARGET h4_lifted)
@@ -30,10 +30,10 @@ index 952c78863d5a6e9b4ee3da96a90980b4ee00d0e2..43f1657f70fc1275a9e67579ad1c0c21
    # H4_DESKTOP_APP: the Linux (Steam Deck) and Mac app builds, made like the mobile ones
    # (platforms/build.sh linux|macos-*): one binary with the in-app installer, the translation and the
 diff --git a/h4/lifter.manifest b/h4/lifter.manifest
-index 789fe78feb30cf5a7dcf979873a0f04e8d8e4682..2e669f6982ef3baa3b21b10843562e75fb6dd51f 100644
+index 2b0388f2b07116eda7e258285d62909e8be1c1b2..5938e2192c2f77c83bfed3a5e1797b80323467c7 100644
 --- a/h4/lifter.manifest
 +++ b/h4/lifter.manifest
-@@ -81,3 +81,6 @@ replace 007A3B00 missile_tick
+@@ -84,3 +84,6 @@ replace 007A3B00 missile_tick
  replace 007A3A40 missile_dtor
  replace 007DD8D0 flight_tick
  replace 007DD690 flight_dtor
@@ -106,7 +106,7 @@ index 0000000000000000000000000000000000000000..0fdbc72fa704267b17db8c862156fa61
 +
 +}  // namespace recomp::gen
 diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
-index 40df0d5dfa62983ee3f7b4cbd2c8b8be102fb4ed..1a0eff080d7ef23e7464d88dbe99616303ecfa0c 100644
+index 008a350aa74375d72cd04770f9fec6e0a42df366..c1b3f0bd0f11e3cd1dbbb7f78c1d0e4ffed26d07 100644
 --- a/web/CMakeLists.txt
 +++ b/web/CMakeLists.txt
 @@ -85,6 +85,7 @@ add_executable(h4

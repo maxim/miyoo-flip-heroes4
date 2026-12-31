@@ -9,10 +9,9 @@ This repository has the port, its patches, two fonts and some screenshots. `./bu
 | What | By | License |
 |---|---|---|
 | Everything that isn't listed below | Max Chernyak | MIT, [LICENSE](LICENSE) |
-| The change in `borrowed/Fix-the-Flight-crash-on-stationary-shadows.patch` | smocer, from [this commit](https://github.com/evilHazzarD/ReHoMM4/commit/2780f74abd4c1236eaa5389fee760204f406cafe) in [pull request 31](https://github.com/evilHazzarD/ReHoMM4/pull/31) | MIT, [LICENSE](LICENSE) |
-| Lines of [ReHoMM4](https://github.com/evilHazzarD/ReHoMM4/tree/cbabfe749bb881c1a0fbc297f530438e17e99fb7) around the changes in `flip/patches/`, `fixes/` and `borrowed/` | HazzarD, and LeoDeadware in `main.cpp`, `resolution.cpp` and `smooth.cpp`, which have code from [HoMM4Deadware](https://github.com/LeoDeadware/HoMM4Deadware) | MIT, [LICENSE](LICENSE) |
-| The options for FFmpeg in the `Dockerfile` | HazzarD, from [ReHoMM4's recipe](https://github.com/evilHazzarD/ReHoMM4/blob/cbabfe749bb881c1a0fbc297f530438e17e99fb7/platforms/deps.sh#L156-L161). [LeoDeadware's](https://github.com/LeoDeadware/HoMM4Deadware/blob/c1cebd9cd5e4873ce53124d16453e449ece58a71/tools/dmg/ffmpeg_lgpl.sh#L19-L24) has nearly the same | MIT, [LICENSE](LICENSE) |
-| Lines of [x86recomp](https://github.com/JTM-rootstorm/x86recomp/tree/1c90fe3a5dad37d0cca551fc9c8ab66a106ede1e) in `flip/code/patches/`, and in two of the `fixes/`: `Linux-forget-…` and `Translate-the-game-…` | JT | MIT, [text](licenses/x86recomp.txt) |
+| Lines of [ReHoMM4](https://github.com/evilHazzarD/ReHoMM4/tree/6494b8743af0c2e9ad97af4a7b0fe89e64d88514) around the changes in `flip/patches/` and `fixes/` | HazzarD, and LeoDeadware in `main.cpp`, `resolution.cpp` and `smooth.cpp`, which have code from [HoMM4Deadware](https://github.com/LeoDeadware/HoMM4Deadware) | MIT, [LICENSE](LICENSE) |
+| The options for FFmpeg in the `Dockerfile` | HazzarD, from [ReHoMM4's recipe](https://github.com/evilHazzarD/ReHoMM4/blob/6494b8743af0c2e9ad97af4a7b0fe89e64d88514/platforms/deps.sh#L156-L161). [LeoDeadware's](https://github.com/LeoDeadware/HoMM4Deadware/blob/c1cebd9cd5e4873ce53124d16453e449ece58a71/tools/dmg/ffmpeg_lgpl.sh#L19-L24) has nearly the same | MIT, [LICENSE](LICENSE) |
+| Lines of [x86recomp](https://github.com/JTM-rootstorm/x86recomp/tree/1c90fe3a5dad37d0cca551fc9c8ab66a106ede1e) in `flip/code/patches/`, and in the `fixes/` that add to ReHoMM4's `patches/` | JT | MIT, [text](licenses/x86recomp.txt) |
 | Lines of SDL's [SDL_egl.c](https://github.com/libsdl-org/SDL/blob/f00dc919ca35b9756316e86c4777392de442f9b2/src/video/SDL_egl.c) in `container/sdl-egl.patch` | Sam Lantinga | zlib, [text](licenses/SDL.txt) |
 | The letters: `flipread.ttf` and `flipbold.ttf` in `flip/code/fonts/` | The Alegreya Project Authors | SIL Open Font License 1.1, [text](flip/code/fonts/flipfont-OFL.txt) |
 
@@ -26,13 +25,13 @@ This repository has the port, its patches, two fonts and some screenshots. `./bu
 
 | Part | Version | By | License | Changed |
 |---|---|---|---|---|
-| [ReHoMM4](https://github.com/evilHazzarD/ReHoMM4), with parts of [HoMM4Deadware](https://github.com/LeoDeadware/HoMM4Deadware) | the commit in [upstream.env](upstream.env) | HazzarD, LeoDeadware | MIT, `ReHoMM4.txt` | Yes: by everything in `flip/`, `fixes/` and `borrowed/` |
+| [ReHoMM4](https://github.com/evilHazzarD/ReHoMM4), with parts of [HoMM4Deadware](https://github.com/LeoDeadware/HoMM4Deadware) | the commit in [upstream.env](upstream.env) | HazzarD, LeoDeadware | MIT, `ReHoMM4.txt` | Yes: by everything in `flip/` and `fixes/` |
 | [homm4-random-map-generator](https://github.com/tishonator/homm4-random-map-generator), rewritten for ReHoMM4 | in ReHoMM4 | Tihomir Ivanov | Has none of its own. ReHoMM4 says it's "adapted and distributed with his permission". | Not by this port |
 | [game-recomp](https://github.com/GameRecomp/HoMM4Recomp)'s DirectPlay | in ReHoMM4 | GameRecomp | MIT, `GameRecomp.txt` | Not by this port |
 | [Noto Sans](https://github.com/notofonts/latin-greek-cyrillic) | in ReHoMM4 | The Noto Project Authors | SIL Open Font License 1.1, `Noto-fonts-OFL.txt` | Not by this port |
 | [Noto Sans Symbols and Symbols 2](https://github.com/notofonts/symbols) | in ReHoMM4 | The Noto Project Authors | SIL Open Font License 1.1, `Noto-symbols-OFL.txt` | Not by this port |
 | Alegreya | 2.009 | The Alegreya Project Authors | SIL Open Font License 1.1, `Alegreya-font-OFL.txt` | See above |
-| [x86recomp](https://github.com/JTM-rootstorm/x86recomp) | 1c90fe3 | JT | MIT, `x86recomp.txt` | Yes: by ReHoMM4's `patches/`, two patches that `fixes/` add there, and `flip/code/patches/` |
+| [x86recomp](https://github.com/JTM-rootstorm/x86recomp) | 1c90fe3 | JT | MIT, `x86recomp.txt` | Yes: by ReHoMM4's `patches/`, those that `fixes/` add there, and `flip/code/patches/` |
 | [Berkeley SoftFloat](https://github.com/ucb-bar/berkeley-softfloat-3) | 3e, 5c06db3 | John R. Hauser | BSD 3-clause, `SoftFloat.txt` | No |
 | [FFmpeg](https://ffmpeg.org) | 9.0.2 | the FFmpeg developers | LGPL 2.1 or later, `FFmpeg-LGPL-2.1.txt` | No |
 | Two pieces in FFmpeg: `avsscanf.c`, and a function from Boost in `mathematics.c` | in FFmpeg | Rich Felker and others, and Boost's contributors | MIT, `FFmpeg-avsscanf-MIT.txt`, and `Boost.txt` | Not by this port |

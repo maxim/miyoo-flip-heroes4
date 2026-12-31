@@ -35,14 +35,14 @@ index 0000000000000000000000000000000000000000..e37d4dc95345cf3c97c0dfbd61069000
 +     }
 +     const auto now = std::chrono::steady_clock::now();
 diff --git a/tools/prepare-x86recomp.sh b/tools/prepare-x86recomp.sh
-index bfa412a51b042ce352a04443a07154ba571e6d29..8bc570a9129080b7e4f060886595239b01b63d21 100755
+index 2840a33d35e94f5bcb9f32a68f9b0b041def08f1..542319e2dc64f77ddc7bd3f203020659e4a23685 100755
 --- a/tools/prepare-x86recomp.sh
 +++ b/tools/prepare-x86recomp.sh
-@@ -19,6 +19,7 @@ if [[ -f "$X/src/runtime/dispatch.cpp" ]]; then
-                "$ROOT"/patches/x86recomp-zzzzzzzzzzzzzzzzz-fault-depth.patch \
-                "$ROOT"/patches/x86recomp-zzzzzzzzzzzzzzzzzz-next-show.patch \
+@@ -30,6 +30,7 @@ if [[ -f "$X/src/runtime/dispatch.cpp" ]]; then
+                "$ROOT"/patches/x86recomp-zzzzzzzzzzzzzzzzzz-safe-mode.patch \
+                "$ROOT"/patches/x86recomp-zzzzzzzzzzzzzzzzzz-touch-drag.patch \
                 "$ROOT"/patches/x86recomp-zzzzzzzzzzzzzzzzzz-watchdog-samples.patch \
 +               "$ROOT"/patches/x86recomp-zzzzzzzzzzzzzzzzzzz-busy-poll.patch \
+                "$cancel_patch" \
+                "$ROOT/patches/x86recomp-zzzzzzzzzzzzzzzzzzzz-russian-autosave-path.patch" \
                 "$ROOT"/patches/x86recomp-zzzzzzzzzzzzzzzzzzzzz-key-order.patch; do
-     # watchdog-samples rewrites what android-crashes did to watchdog.cpp, so look at the other files.
-     if ! git -C "$X" apply --reverse --check --exclude=src/runtime/watchdog.cpp "$patch" 2>/dev/null; then

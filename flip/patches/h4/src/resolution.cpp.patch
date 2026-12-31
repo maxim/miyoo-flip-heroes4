@@ -1,9 +1,9 @@
 From: Max Chernyak <hello@max.engineer>
-Date: 2026-12-30
+Date: 2026-12-31
 Subject: Changes for the Miyoo Flip
 
 diff --git a/h4/src/resolution.cpp b/h4/src/resolution.cpp
-index c3d22e06f01cf4861a4fbde5e5e16214fcd14c8d..6960f0969e1fac809ec443b5cd9b473e45591b22 100644
+index 31e002fc49aa304da7891b627fd856ab43d01a3d..600b3dc85bfbd7f6cc15ee693a2f0d72a35d4586 100644
 --- a/h4/src/resolution.cpp
 +++ b/h4/src/resolution.cpp
 @@ -48,11 +48,18 @@
@@ -22,10 +22,25 @@ index c3d22e06f01cf4861a4fbde5e5e16214fcd14c8d..6960f0969e1fac809ec443b5cd9b473e
 +#include "Flip.h"
 +#include "Pace.h"
 +#endif
+ #include "touch_battlefield.h"
  #include "runtime/ctx.h"
  #include "runtime/gfx/device.h"
- #include "runtime/display.h"
-@@ -69,6 +76,9 @@
+@@ -61,12 +68,14 @@
+ #include "runtime/hle/ddraw_impl.h"
+ #include "runtime/hle/present.h"
+ #include "runtime/hle/user32_window.h"
++#ifndef MIYOO_FLIP  // Flip: no Continue Game. The D-pad can't reach it, and our load list is in its way.
+ #if defined(__ANDROID__) || (defined(__APPLE__) && (TARGET_OS_IOS || defined(H4_DESKTOP_APP))) || \
+     defined(H4_LINUX_APP) || defined(H4_WINDOWS_APP) || defined(H4_SWITCH_APP)
+ #define H4_CONTINUE_GAME 1
+ #include "continue_save.h"
+ #include "runtime/hle/kernel32_state.h"
+ #endif
++#endif
+ #include "runtime/log.h"
+ #include "runtime/runtime.h"
+ #include "runtime/watchdog.h"
+@@ -77,6 +86,9 @@
      defined(H4_SWITCH_APP) || defined(H4_DESKTOP_APP) || defined(H4_WINDOWS_APP)
  #define H4_LAYOUT_CHOICE 1
  #endif
@@ -35,7 +50,7 @@ index c3d22e06f01cf4861a4fbde5e5e16214fcd14c8d..6960f0969e1fac809ec443b5cd9b473e
  
  namespace recomp::gen {
  
-@@ -204,6 +214,9 @@ const Screen& TheScreen() { return MutableScreen(); }
+@@ -212,6 +224,9 @@ const Screen& TheScreen() { return MutableScreen(); }
  
  // "wide" only: the layout switched to `width`'s (800, 1024 or 1280, the Options dialog's choice).
  bool SwitchLayout(int width) {
@@ -45,7 +60,7 @@ index c3d22e06f01cf4861a4fbde5e5e16214fcd14c8d..6960f0969e1fac809ec443b5cd9b473e
    const char* e = Env("RESOLUTION");
    if (!e || std::strcmp(e, "wide") || (width != 800 && width != 1024 && width != 1280) || width == kLayoutW)
      return false;
-@@ -1468,6 +1481,9 @@ namespace {
+@@ -1690,6 +1705,9 @@ namespace {
  // without it and one with it, the pixels that differ being the cursor.
  // (Animated cursors keep their first frame.)
  bool GpuCursorOn() {
@@ -55,7 +70,7 @@ index c3d22e06f01cf4861a4fbde5e5e16214fcd14c8d..6960f0969e1fac809ec443b5cd9b473e
    static const bool on = [] {
      const char* e = Env("GPU_CURSOR");
      return !e || *e != '0';
-@@ -1702,6 +1718,9 @@ void WingsWhileBuilding(::recomp::Ctx& c) {
+@@ -1924,6 +1942,9 @@ void WingsWhileBuilding(::recomp::Ctx& c) {
  // Paints the windows' dirty region into the offscreen and returns it
  // (RECT*), the cursor drawn by the GPU (above).
  void f_00720530(::recomp::Ctx& c) {
@@ -65,7 +80,7 @@ index c3d22e06f01cf4861a4fbde5e5e16214fcd14c8d..6960f0969e1fac809ec443b5cd9b473e
    if (GpuCursorOn()) GpuCursorBeforePaint(c);
    PaintDirty(c);
  }
-@@ -1864,6 +1883,9 @@ void PaintDirty(::recomp::Ctx& c) {
+@@ -2086,6 +2107,9 @@ void PaintDirty(::recomp::Ctx& c) {
  // the first time; until the main menu first shows), the flag is set at the first tick instead.
  // The menu's "replay intro" and the campaigns' movies come after the menu and play whole.
  void f_0058D970(::recomp::Ctx& c) {
@@ -75,7 +90,7 @@ index c3d22e06f01cf4861a4fbde5e5e16214fcd14c8d..6960f0969e1fac809ec443b5cd9b473e
    if (h4::SkipIntroMoviesNow() && Rd32(c.ecx + 0x04)) {
      static uint32_t said = 0;
      if (said != Rd32(c.ecx + 0x04)) WarnF("h4: intro movie skipped\n");
-@@ -1914,6 +1936,10 @@ void f_008D0C70(::recomp::Ctx& c) {
+@@ -2136,6 +2160,10 @@ void f_008D0C70(::recomp::Ctx& c) {
    g_presents++;
    ReportFrameRate();
    KeepWide(c);
@@ -86,7 +101,7 @@ index c3d22e06f01cf4861a4fbde5e5e16214fcd14c8d..6960f0969e1fac809ec443b5cd9b473e
    KeepScreenKeyboard();
    const bool dirty = Rd32(0xABACE0) != 0;
    const uint64_t begin = SDL_GetTicksNS();
-@@ -1927,6 +1953,9 @@ void f_008D0C70(::recomp::Ctx& c) {
+@@ -2149,6 +2177,9 @@ void f_008D0C70(::recomp::Ctx& c) {
    if (dirty) {
      const uint64_t took = SDL_GetTicksNS() - begin;
      NotePaint(took);
@@ -96,9 +111,9 @@ index c3d22e06f01cf4861a4fbde5e5e16214fcd14c8d..6960f0969e1fac809ec443b5cd9b473e
    }
    WingsWhileBuilding(c);
    if (GpuCursorOn()) GpuCursorPlace();  // its own loops (a drag) present here
-@@ -1969,7 +1998,13 @@ void f_008D1360(::recomp::Ctx& c) {
+@@ -2197,7 +2228,13 @@ void f_008D1360(::recomp::Ctx& c) {
+   RefreshContinue();
  #endif
-   KeepWide(c);
    KeepScreenKeyboard();
 +#ifdef MIYOO_FLIP  // Flip: between guest events, not during a paint.
 +  flip::WatchPower(c);

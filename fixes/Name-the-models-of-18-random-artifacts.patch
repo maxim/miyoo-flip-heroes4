@@ -23,7 +23,7 @@ original game. This one was made independently.
 http://heroescommunity.com/viewthread.php3?TID=47470
 
 diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
-index 1af65e7b413c22e095ec106277363cf390b90d4d..0c66140df5fc9a1890a1be25bbf904b3d4536b7c 100644
+index b9d15efec49b90c2f4833b49cf159a89ecccfdff..fe8d5f88377f0041937f8f1ba8b2035a124daf4b 100644
 --- a/h4/CMakeLists.txt
 +++ b/h4/CMakeLists.txt
 @@ -43,6 +43,7 @@ if(TARGET h4_lifted)
@@ -35,7 +35,7 @@ index 1af65e7b413c22e095ec106277363cf390b90d4d..0c66140df5fc9a1890a1be25bbf904b3
    # homm4-random-map-generator. Its floating point is kept to plain IEEE operations (no fused
    # multiply-add) so a seed makes the same map on every target.
 diff --git a/h4/lifter.manifest b/h4/lifter.manifest
-index 782601b35bf855f0b15b9f220017620dd310e00e..15e1912589bb38abc1af7c15d5ea89b13f980937 100644
+index 064f867c8a322f03763633a387834aa0df6ca150..3caecdd75f7ae22c470a7a1e719266234b7a1f48 100644
 --- a/h4/lifter.manifest
 +++ b/h4/lifter.manifest
 @@ -29,6 +29,9 @@ resume 008DF7DB
@@ -123,7 +123,7 @@ index 0000000000000000000000000000000000000000..717562f8074b29c5bdd494884152a6ad
 +
 +}  // namespace recomp::gen
 diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
-index 556069930569d7a7afe765bfedc9dd5cbd960d2d..079933bebddd5e7ecba2528af6ee6fb08f29c5c3 100644
+index f6405866232b1e1b603ae43d3be7815319212c09..3841f7056bea27711ea128befa1f224f5d9fafd8 100644
 --- a/web/CMakeLists.txt
 +++ b/web/CMakeLists.txt
 @@ -80,6 +80,7 @@ add_executable(h4

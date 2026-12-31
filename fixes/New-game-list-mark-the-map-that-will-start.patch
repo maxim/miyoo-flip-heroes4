@@ -12,7 +12,7 @@ the list isn't scrolled back, and the marked row holds another map.
 Scroll back to the top when the selected map is on the first page.
 
 diff --git a/h4/lifter.manifest b/h4/lifter.manifest
-index 63e206f900db3b63f90ee683ea566c1669c17ed5..1bf8ca88579fc80b05431a5fa3fd4e68cba06d2f 100644
+index 3bb294508f65f3648c098f3ed07845dffdf529cd..8d056b36fbdd6d31cec6fb99de3106ab1a472a76 100644
 --- a/h4/lifter.manifest
 +++ b/h4/lifter.manifest
 @@ -56,6 +56,7 @@ replace 0063B840 read_setting
@@ -21,13 +21,13 @@ index 63e206f900db3b63f90ee683ea566c1669c17ed5..1bf8ca88579fc80b05431a5fa3fd4e68
  replace 00584260 combat_field_size
 +replace 007B58A0 read_map_folder
  
- # Dev instrumentation (src/debug_hooks.cpp; uncomment together with
- # H4_DEBUG_HOOKS=ON):
+ # Prefill an unused name when the manual Save dialog opens (src/save_name.cpp).
+ replace 006EE9C0 save_dialog_ctor
 diff --git a/h4/src/resolution.cpp b/h4/src/resolution.cpp
-index 1b91bb2c5d05ed9611bb43897a9b2144ec030614..628c0576750abde1347e9b060c1a04e8a5bff991 100644
+index a5d38d51778b9510fc3f07c4ad755d3c27830cda..f80efc10d215130a061159c3500c9f48b1744a97 100644
 --- a/h4/src/resolution.cpp
 +++ b/h4/src/resolution.cpp
-@@ -94,6 +94,7 @@ void f_00720530_lifted(::recomp::Ctx& c);
+@@ -102,6 +102,7 @@ void f_00720530_lifted(::recomp::Ctx& c);
  void f_0071E6D0_lifted(::recomp::Ctx& c);
  void f_0063B840_lifted(::recomp::Ctx& c);
  void f_00584260_lifted(::recomp::Ctx& c);
@@ -35,7 +35,7 @@ index 1b91bb2c5d05ed9611bb43897a9b2144ec030614..628c0576750abde1347e9b060c1a04e8
  
  namespace {
  
-@@ -2149,6 +2150,30 @@ void f_00584260(::recomp::Ctx& c) {
+@@ -2377,6 +2378,30 @@ void f_00584260(::recomp::Ctx& c) {
    if (TheScreen().w) c.eax = uint32_t(kLayoutW == 800 ? 0 : kLayoutW == 1024 ? 1 : 2);
  }
  
