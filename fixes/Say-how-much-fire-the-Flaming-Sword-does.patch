@@ -12,7 +12,7 @@ sword stays as it has always been played.
 Found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
 
 diff --git a/h4/src/artifact_mending.cpp b/h4/src/artifact_mending.cpp
-index 98a2b5a28902f3bf58f6290bfc7702d850e1030f..b5a2631b7a199d5a6b11708d77213eecb5fd4d35 100644
+index ba084c0c231a82ed8953267886d1f7d722d6fed8..6a8273f1ad40afcec9a1c462f1c7f9f80123eb05 100644
 --- a/h4/src/artifact_mending.cpp
 +++ b/h4/src/artifact_mending.cpp
 @@ -27,6 +27,8 @@ void f_00547840_lifted(::recomp::Ctx& c);
@@ -24,7 +24,7 @@ index 98a2b5a28902f3bf58f6290bfc7702d850e1030f..b5a2631b7a199d5a6b11708d77213eec
    kWandOfAnimateDead = 215,
    kWandOfFireballs = 219,
    kWandOfHealing = 221,
-@@ -129,6 +131,10 @@ void MendText(uint32_t artifact, std::string& text) {
+@@ -103,6 +105,10 @@ void MendText(uint32_t artifact, std::string& text) {
      // of the third level, were of the fourth, and Heal, of the second, of the first.
      case kWandOfFireballs: return Correct(text, {8, 2}, 8, 6);
      case kWandOfHealing: return Renumber(text, artifact, kWandOfAnimateDead, {4, 2}, {2, 2}, {4, 2});

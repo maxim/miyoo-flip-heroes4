@@ -11,19 +11,19 @@ Artifacts from a saved game bring their effects along, so those are
 mended as well.
 
 diff --git a/h4/lifter.manifest b/h4/lifter.manifest
-index 4c4f0ac32712f722c0d498d114f5b624b05c84d6..c422399b72cf506f0bbcd0d0f66d2d8a3e32a83e 100644
+index c0b2b5b283b03d930b8d1ce4dcfae143b781221a..25538ce156f7c217e7c5adb7f375b969e37ad7eb 100644
 --- a/h4/lifter.manifest
 +++ b/h4/lifter.manifest
-@@ -102,6 +102,7 @@ replace 008489F0 finalize_quick_combat
+@@ -104,6 +104,7 @@ replace 008489F0 finalize_quick_combat
  # Artifacts that do something else than they say (src/artifact_mending.cpp).
  replace 005502A0 artifact_properties
  replace 00547840 read_artifact
 +replace 00663640 default_artifact
  
- # Dev instrumentation (src/debug_hooks.cpp; uncomment together with
- # H4_DEBUG_HOOKS=ON):
+ # === The end of the restorations ===
+ 
 diff --git a/h4/src/artifact_mending.cpp b/h4/src/artifact_mending.cpp
-index ae35271edbfb24cfae7797de816a1a846a2cf729..2c7f4189c7f394a010df25bb23fbd68f01e11ba8 100644
+index 04de8a80a00ed4df2150ea182bd98915cc5638d0..fba945e0ee5046f5d5d8c3508bf3c83aace46dfa 100644
 --- a/h4/src/artifact_mending.cpp
 +++ b/h4/src/artifact_mending.cpp
 @@ -24,6 +24,7 @@ namespace recomp::gen {
@@ -50,10 +50,10 @@ index ae35271edbfb24cfae7797de816a1a846a2cf729..2c7f4189c7f394a010df25bb23fbd68f
 +constexpr uint32_t kType = 8, kEffects = 0x0C, kText = 0x1C;  // of an artifact; the effects are a vector
 +constexpr uint32_t kAmount = 0x0C;                   // of an effect
 +constexpr uint32_t kWeapon = 0x97BBF4;               // kinds of effects, by their methods
- constexpr uint32_t kStringAssign = 0x401D30;         // string::assign(text, size), thiscall
  
- // Guest registers, and the top of its stack, as they were.
-@@ -207,6 +211,28 @@ void MendTextAt(::recomp::Ctx& c, uint32_t artifact, uint32_t string) {
+ uint32_t TextOf(uint32_t artifact) { return kProperties + artifact * kPropertiesSize + kPropertiesText; }
+ 
+@@ -175,6 +179,28 @@ void MendTextAt(::recomp::Ctx& c, uint32_t artifact, uint32_t string) {
    if (mended != text) WriteString(c, string, mended);
  }
  
@@ -82,7 +82,7 @@ index ae35271edbfb24cfae7797de816a1a846a2cf729..2c7f4189c7f394a010df25bb23fbd68f
  }  // namespace
  
  // get_properties(artifact), cdecl. The first call reads the table with everybody's description.
-@@ -217,6 +243,12 @@ void f_005502A0(::recomp::Ctx& c) {
+@@ -185,6 +211,12 @@ void f_005502A0(::recomp::Ctx& c) {
    for (uint32_t artifact = 0; artifact < kArtifacts; ++artifact) MendTextAt(c, artifact, TextOf(artifact));
  }
  
@@ -95,7 +95,7 @@ index ae35271edbfb24cfae7797de816a1a846a2cf729..2c7f4189c7f394a010df25bb23fbd68f
  // bool t_artifact::read(stream), thiscall.
  void f_00547840(::recomp::Ctx& c) {
    constexpr uint32_t kGetProperties = 0x5502A0;
-@@ -226,6 +258,7 @@ void f_00547840(::recomp::Ctx& c) {
+@@ -194,6 +226,7 @@ void f_00547840(::recomp::Ctx& c) {
    const Registers registers(c);
    CallGuest(c, kGetProperties, {0});  // the siblings' descriptions
    MendTextAt(c, Rd32(artifact + kType), artifact + kText);

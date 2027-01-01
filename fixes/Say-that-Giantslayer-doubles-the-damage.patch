@@ -1,0 +1,100 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Fri, 1 Jan 2027 16:17:53 -0500
+Subject: [PATCH] Say that Giantslayer doubles the damage
+
+The ability and the halflings who have it promise "extra" damage to
+the fourth level. It's double, as the sword that gives it to a hero
+says, and the spells Slayer and Mass Slayer with their 50% are
+something else. Only the English words change.
+
+diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
+index b2f0ffae6693a6d31ff6aaed273cf9139672384f..157eb0f648d6dfbcede682529d0e208dcc744fc4 100644
+--- a/h4/CMakeLists.txt
++++ b/h4/CMakeLists.txt
+@@ -81,6 +81,7 @@ if(TARGET h4_lifted)
+   list(APPEND _h4_sources src/artifact_mending.cpp)
+   list(APPEND _h4_sources src/artifact_skills.cpp)
+   list(APPEND _h4_sources src/angels_blade.cpp)
++  list(APPEND _h4_sources src/giantslayer_text.cpp)
+   if(ANDROID OR IOS OR H4_DESKTOP_APP OR H4_WINDOWS_APP OR H4_SWITCH_APP)
+     # The in-app installer (src/install/installer.h): GOG download or the offline installer,
+     # unpacked by innoextract (platforms/deps.sh builds it into the prefix).
+diff --git a/h4/lifter.manifest b/h4/lifter.manifest
+index 03f88f31d9c978c91c90c11e9a64532c295cfca1..6b5a89b31fa9855d5e5673984370a4c1f34effd5 100644
+--- a/h4/lifter.manifest
++++ b/h4/lifter.manifest
+@@ -112,6 +112,10 @@ replace 00732140 skill_power
+ # Angel's Blade against Death creatures (src/angels_blade.cpp).
+ replace 005EE380 attack_damage
+ 
++# What the texts say about Giantslayer (src/giantslayer_text.cpp).
++replace 0063EC70 ability_table
++replace 006564C0 creature_properties
++
+ # === The end of the restorations ===
+ 
+ # Dev instrumentation (src/debug_hooks.cpp; uncomment together with
+diff --git a/h4/src/giantslayer_text.cpp b/h4/src/giantslayer_text.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..7f4eb321db4cac7d581aa94f7414ab3e06b04d4f
+--- /dev/null
++++ b/h4/src/giantslayer_text.cpp
+@@ -0,0 +1,45 @@
++// What Giantslayer does, in the two places that describe it: the ability itself, and the halflings
++// who have it. "Extra damage" to the fourth level, they say, and it's double. The sword Giant Slayer
++// gives a hero the same ability, and says so. The spells Slayer and Mass Slayer are something else:
++// they add 50%, and nothing on top of this.
++//
++// Only the English words change.
++
++#include <cstdint>
++#include <string>
++
++#include "game_text.h"
++#include "runtime/runtime.h"
++
++namespace recomp::gen {
++
++void f_0063EC70_lifted(::recomp::Ctx& c);
++void f_006564C0_lifted(::recomp::Ctx& c);
++
++namespace {
++
++void SayDouble(::recomp::Ctx& c, uint32_t string) {
++  const std::string text = ReadString(string);
++  std::string mended = text;
++  Replace(mended, "extra damage", "double damage");
++  if (mended != text) WriteString(c, string, mended);
++}
++
++}  // namespace
++
++// The table of abilities, thiscall. It's made once.
++void f_0063EC70(::recomp::Ctx& c) {
++  constexpr uint32_t kGiantslayer = 28, kSize = 0x20, kDescription = 0x10;
++  f_0063EC70_lifted(c);
++  SayDouble(c, c.eax + kGiantslayer * kSize + kDescription);
++}
++
++// properties::operator=(properties), thiscall: how the table of creatures gets each of its rows.
++void f_006564C0(::recomp::Ctx& c) {
++  constexpr uint32_t kTable = 0xAB1F30, kHalfling = 29, kSize = 0xE0, kDescription = 0xA4;
++  const uint32_t properties = c.ecx;
++  f_006564C0_lifted(c);
++  if (properties == kTable + kHalfling * kSize) SayDouble(c, properties + kDescription);
++}
++
++}  // namespace recomp::gen
+diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
+index 093733fdad57869c2d51198cb3830c2da60d2681..70bd4f4c7147e9b2194f816feb0ef9a831f7c9fd 100644
+--- a/web/CMakeLists.txt
++++ b/web/CMakeLists.txt
+@@ -104,6 +104,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/quick_boosts.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/artifact_mending.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/artifact_skills.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/angels_blade.cpp)
++target_sources(h4 PRIVATE ${H4_SRC}/giantslayer_text.cpp)
+ include(${H4_ROOT}/h4/cmake/ui_text.cmake)  # the app's words (h4/src/ui_text.h)
+ h4_ui_text(h4)
+ include(${H4_ROOT}/h4/cmake/ui_fonts.cmake)  # the settings' own fonts (h4/src/app_ui/text.h)

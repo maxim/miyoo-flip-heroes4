@@ -37,7 +37,7 @@ shasum -a 256 game/heroes4.exe    # b7c2f6caeeba640b1c5f1d812b172938bb4dd4ec62e3
 ./build
 ```
 
-The first time took about five minutes on a recent Mac, downloads included. It's longer elsewhere. It's quiet for minutes at a time. Success: the last line is `Built .../out/ReHoMM4`, and `out/` also has `lib/`, `licenses/`, `LICENSE` and `THIRD-PARTY.md`.
+The first time took about five minutes on a recent Mac, downloads included. It's longer elsewhere. It's quiet for minutes at a time. The player can have the original's rules, with their mistakes: `RESTORATION=no ./build`. [FIXES.md](FIXES.md) lists what that leaves out. Saves work in both. Success: the last line is `Built .../out/ReHoMM4`, and `out/` also has `lib/`, `licenses/`, `LICENSE` and `THIRD-PARTY.md`.
 
 ## 3. Package
 
@@ -132,6 +132,8 @@ Only the fixes, without the rest:
 ./prepare fixes
 SOURCE=engine OUT=out-fixes ./build
 ```
+
+`RESTORATION=no` goes with `./prepare` here, because `./build` refuses it together with `SOURCE`.
 
 One fix on the player's own copy of ReHoMM4, at the commit in `upstream.env`:
 

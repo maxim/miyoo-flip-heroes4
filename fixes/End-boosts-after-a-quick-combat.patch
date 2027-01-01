@@ -11,10 +11,10 @@ The cause was found by sushi-shi's decompilation of the game,
 https://github.com/sushi-shi/homm4-decomp (CC0-1.0). The code is ours.
 
 diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
-index 020fbeed7677f95e60b2362e7064490651e9f12c..2f166e243808c494cac8994dc8fb0bcf1b55f041 100644
+index 798f66463b7846850530e300978d7189a0b2004a..514a28ee15ffc430253f8668759c511cf03e948d 100644
 --- a/h4/CMakeLists.txt
 +++ b/h4/CMakeLists.txt
-@@ -76,6 +76,7 @@ if(TARGET h4_lifted)
+@@ -77,6 +77,7 @@ if(TARGET h4_lifted)
    list(APPEND _h4_sources src/own_mirror.cpp)
    list(APPEND _h4_sources src/quick_defense.cpp)
    list(APPEND _h4_sources src/fire_shield_ward.cpp)
@@ -23,19 +23,19 @@ index 020fbeed7677f95e60b2362e7064490651e9f12c..2f166e243808c494cac8994dc8fb0bcf
      # The in-app installer (src/install/installer.h): GOG download or the offline installer,
      # unpacked by innoextract (platforms/deps.sh builds it into the prefix).
 diff --git a/h4/lifter.manifest b/h4/lifter.manifest
-index a90c881e0952ef3f687c543613b852868c4af0a6..7786adc94b5698a08237ba94f2b7929c63e47b4a 100644
+index f72362a158b985112760b32e7115727a6b62957b..ff96ad51eaaddd9dc90d32ed1fc80a89c6b5f493 100644
 --- a/h4/lifter.manifest
 +++ b/h4/lifter.manifest
-@@ -96,6 +96,9 @@ replace 00845D90 quick_damage
+@@ -98,6 +98,9 @@ replace 00845D90 quick_damage
  # Fire Shield against Chaos Ward (src/fire_shield_ward.cpp).
  replace 00554450 delayed_effect
  
 +# Boosts that end with a quick combat (src/quick_boosts.cpp).
 +replace 008489F0 finalize_quick_combat
 +
+ # === The end of the restorations ===
+ 
  # Dev instrumentation (src/debug_hooks.cpp; uncomment together with
- # H4_DEBUG_HOOKS=ON):
- # replace 008D0F20 modal_pump
 diff --git a/h4/src/quick_boosts.cpp b/h4/src/quick_boosts.cpp
 new file mode 100644
 index 0000000000000000000000000000000000000000..81d2ca44cded7a047471978cbe1a7a6bd1b35acc
@@ -84,10 +84,10 @@ index 0000000000000000000000000000000000000000..81d2ca44cded7a047471978cbe1a7a6b
 +
 +}  // namespace recomp::gen
 diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
-index 4dd1c6dfcee1f7aa95d7a0378c68d0765e022a45..aae0fd6d837fb949392e3d5a6b3e429e9c66a1cf 100644
+index e966a207f75c41f0d7d9103a9ceace2f66d9a5fd..1b6c260b5689b0d97f1eae578f94088c37f5dc58 100644
 --- a/web/CMakeLists.txt
 +++ b/web/CMakeLists.txt
-@@ -99,6 +99,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/second_strike.cpp)
+@@ -100,6 +100,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/second_strike.cpp)
  target_sources(h4 PRIVATE ${H4_SRC}/own_mirror.cpp)
  target_sources(h4 PRIVATE ${H4_SRC}/quick_defense.cpp)
  target_sources(h4 PRIVATE ${H4_SRC}/fire_shield_ward.cpp)

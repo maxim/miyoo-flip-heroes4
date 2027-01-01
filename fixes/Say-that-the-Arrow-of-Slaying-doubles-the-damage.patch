@@ -1,0 +1,40 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Fri, 1 Jan 2027 16:17:53 -0500
+Subject: [PATCH] Say that the Arrow of Slaying doubles the damage
+
+Its description gives the hero "the Slayer ability", which sounds like
+the spell Slayer and its 50%. The effect is the ability that doubles,
+the same one that the sword Giant Slayer gives for melee, and that one
+says double. Version 1.1 still promised 50% here, so it's likely that
+double was meant, but not sure. The arrow works as it always has.
+
+The evidence is from https://github.com/sushi-shi/homm4-decomp
+(CC0-1.0). The code is ours.
+
+diff --git a/h4/src/artifact_mending.cpp b/h4/src/artifact_mending.cpp
+index 60df756f6daeba01bbc80847ca806b9376378b89..ca01e8b88d1b8ebe30f60d2e263f2ae3e5837fe8 100644
+--- a/h4/src/artifact_mending.cpp
++++ b/h4/src/artifact_mending.cpp
+@@ -31,6 +31,7 @@ namespace {
+ enum Artifact : uint32_t {
+   kAdamantineShield = 1,
+   kAnkhOfLife = 4,
++  kArrowOfSlaying = 12,
+   kAxeOfLegends = 15,
+   kBadgeOfCourage = 16,
+   kCapeOfProtection = 31,
+@@ -145,6 +146,13 @@ void MendText(uint32_t artifact, std::string& text) {
+     // 50% more against the fourth level, where it gives creatures the halflings' own ability, which
+     // doubles the damage. The Giant Slayer gives it to a hero, and says "double".
+     case kDavidsSling: return Correct(text, {50, 4}, 50, 100);
++    // It gives the hero the same ability for arrows that the Giant Slayer gives for the sword, and that
++    // one doubles. The description names the Slayer, which is also a spell, and adds 50%.
++    case kArrowOfSlaying:
++      if (text.find("Slayer ability") != std::string::npos) {
++        text = "The hero's ranged attacks do double damage to creatures of the fourth level.";
++      }
++      return;
+     // 5%, where it gives 10%. The Statesman's Medal made the same mistake once, and a patch put 10 into
+     // its description.
+     case kAnkhOfLife: return Correct(text, {5}, 5, 10);

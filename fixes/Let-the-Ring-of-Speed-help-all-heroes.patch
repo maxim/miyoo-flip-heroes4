@@ -11,7 +11,7 @@ the wearer is named, so heroes were meant.
 Found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
 
 diff --git a/h4/src/artifact_mending.cpp b/h4/src/artifact_mending.cpp
-index db22d4f26a2de33497c2ac35e818d876f7116a24..11f361d652185cc1758e0b44a323a8244db4ffc1 100644
+index 4ac11acb478f8aab3d7275b5c6027ecf091ec071..3d28ba226e85f6f911e59f317a8b7e903ea0176a 100644
 --- a/h4/src/artifact_mending.cpp
 +++ b/h4/src/artifact_mending.cpp
 @@ -47,6 +47,7 @@ enum Artifact : uint32_t {
@@ -29,10 +29,10 @@ index db22d4f26a2de33497c2ac35e818d876f7116a24..11f361d652185cc1758e0b44a323a824
 -constexpr uint32_t kWeapon = 0x97BBF4, kScouting = 0x97BA14, kSpellPower = 0x97BAF4, kImmunity = 0x97B794;  // kinds of effects
 +constexpr uint32_t kWeapon = 0x97BBF4, kScouting = 0x97BA14, kSpellPower = 0x97BAF4, kImmunity = 0x97B794,
 +                   kSpeed = 0x97BA94;        // kinds of effects, by their methods
- constexpr uint32_t kStringAssign = 0x401D30;         // string::assign(text, size), thiscall
  
- // Guest registers, and the top of its stack, as they were.
-@@ -279,6 +281,9 @@ void MendEffects(::recomp::Ctx& c, uint32_t artifact) {
+ uint32_t TextOf(uint32_t artifact) { return kProperties + artifact * kPropertiesSize + kPropertiesText; }
+ 
+@@ -247,6 +249,9 @@ void MendEffects(::recomp::Ctx& c, uint32_t artifact) {
      case kBadgeOfCourage:
        AlsoFor(c, artifact, kImmunity, kFriendlyHeroes);
        return AlsoFor(c, artifact, kImmunity, kWearer);

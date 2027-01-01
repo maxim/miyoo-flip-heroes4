@@ -14,17 +14,17 @@ the right number.
 Found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
 
 diff --git a/h4/src/artifact_mending.cpp b/h4/src/artifact_mending.cpp
-index 601c0d424fd3fb73495f8d020ed5d5704ff9b9d6..73976aac503b0369c6ca25bfd8c870a1151db503 100644
+index 5fb8db2cd412bfb2225e1ef3dbcabcf44cdfd8fd..8251da0b2aa91b4468dd3d9433cca307186e781e 100644
 --- a/h4/src/artifact_mending.cpp
 +++ b/h4/src/artifact_mending.cpp
-@@ -15,6 +15,7 @@
- #include <cstring>
+@@ -14,6 +14,7 @@
+ #include <cstdint>
  #include <iterator>
  #include <string>
 +#include <string_view>
  #include <vector>
  
- #include "runtime/runtime.h"
+ #include "game_text.h"
 @@ -31,6 +32,7 @@ enum Artifact : uint32_t {
    kDavidsSling = 55,
    kDragonScaleShield = 59,
@@ -33,20 +33,7 @@ index 601c0d424fd3fb73495f8d020ed5d5704ff9b9d6..73976aac503b0369c6ca25bfd8c870a1
    kThunderHammer = 197,
    kWandOfAnimateDead = 215,
    kWandOfFireballs = 219,
-@@ -127,6 +129,12 @@ void Correct(std::string& text, std::vector<int> expected, int from, int to) {
-   }
- }
- 
-+// For words. None of these are in a description in another language.
-+void Replace(std::string& text, std::string_view from, std::string_view to) {
-+  const size_t at = text.find(from);
-+  if (at != std::string::npos && text.find(from, at + 1) == std::string::npos) text.replace(at, from.size(), to);
-+}
-+
- void MendText(uint32_t artifact, std::string& text) {
-   switch (artifact) {
-     // A wand has the cost of its spell when a combat begins, rounded up to whole rounds of the 2
-@@ -147,6 +155,16 @@ void MendText(uint32_t artifact, std::string& text) {
+@@ -121,6 +123,16 @@ void MendText(uint32_t artifact, std::string& text) {
      // 5%, where it gives 10%. The Statesman's Medal made the same mistake once, and a patch put 10 into
      // its description.
      case kAnkhOfLife: return Correct(text, {5}, 5, 10);

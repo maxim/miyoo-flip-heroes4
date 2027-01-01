@@ -30,9 +30,7 @@ The story behind it is in my blog post, [Old cRPGs on a Cheap Plastic Handheld](
 - It reopens where you were. Turn the Flip off, even in the middle of a battle, and the next start goes on from there. That can fail, so keep saving too. Your own saves are separate.
 - The computer players need less time to think. On two maps on my Mac it was 12% and 26% less work for the processor, with the same moves.
 - Battles run closer to the speed they should have on a slow processor. In big ones, you'll still see pauses while the computer thinks.
-- Very rarely, the original crashed or froze when a battle opened or ended, because it's made for one processor. That's mended.
-- Some of the game's rules and artifacts work as its own texts say, and not as the original did. See [Rules that differ](#rules-that-differ).
-- There are more fixes for the game and for ReHoMM4. You can use all of them without the rest: see [Only the fixes](#only-the-fixes).
+- Mistakes of the original and of ReHoMM4 are mended: crashes, and also some rules and texts. See [What's mended](#whats-mended).
 
 ## What you need
 
@@ -144,33 +142,24 @@ Select with another button: L1 opens the world map, R2 saves, L2 loads.
 
 In a town, Y builds, L1 recruits, R1 moves everyone to the other army, and Select lists everything there.
 
-## Rules that differ
+## What's mended
 
-The original makes some mistakes with its own rules. I mend one only if the game shows what was meant, in its texts, its tables or the rest of its code. Balance stays as it is. These rules play differently from the original:
+**[FIXES.md](FIXES.md) lists every fix**, with what happened before and what happens now. There are two levels:
 
-- **Armageddon** costs the 12 spell points that the spell book asks for. It was free.
-- **Creatures with two attacks** also strike twice at somebody who can't strike back, such as a stunned or frozen enemy.
-- **Magic Mirror** no longer throws your own side's Inferno or Fireball back at you.
-- **Chaos Ward** halves the burn of a Fire Shield.
-- **In quick combat**, the skill Defense and the walls of a town protect. They used to do nothing, or even harm. The computer counts on them too, so it picks other fights, and its turns can take longer.
-- **Fountains, springs and the Pool of Power** help until the end of the next combat, also if that's a quick one. They used to stay for good.
-- **After loading a battle**, a hero's bonuses end when the hero dies, and the ground under a creature counts.
-- **Events on a map** that take morale, luck or creatures still take them after you load a game. They used to give a lot instead.
-- **Dividing a group between two armies** no longer loses creatures, and **heroes in a Sanctuary** come along to a campaign's next map.
+- **Stability:** crashes, freezes, lost saves, drawing and speed. The rules stay the original's.
+- **Restoration:** rules, numbers and texts that now match what was meant. Armageddon costs the spell points that the spell book asks for, for example, and artifacts do what their descriptions say. I only change something like this if the game itself shows what was meant. Where nobody can tell, the rule stays and the text says what it does.
 
-Some artifacts did something else than their description says. Now the two agree. If the rest of the game shows that the artifact was wrong, it changed:
+Nothing is changed only to make the game better balanced.
 
-- **Angel's Blade** strengthens your creatures against creatures of Death. It did nothing.
-- **The Mayhem Staff** strengthens Fireball too, as all other Chaos spells that do damage.
-- **The Badge of Courage** protects heroes as well as creatures, and **the Ring of Speed** speeds up all heroes, not only the one who wears it.
-- **The Ankh of Life, the Necklace of Charm and the Statesman's Medal** work like the Basic skill for a hero who doesn't have it. They gave much less.
-- **The Greatsword** has 13 attack, not 12.5, and **Breeze the Falcon** 2 scouting, not 1.
+### Without the restorations
 
-Otherwise the artifact works as it always has, and its description changed. That's so for the Wand of Fireballs, the Wand of Healing, the Flaming Sword, the Dragon Scale Shield, David's Sling, the Logbook of the Master Sailor, the Potion of Strength, and a dozen that are for creatures and said they're for heroes too, or the other way round. Each patch says what it's based on, and if that's only a guess.
+To play by the original's rules, mistakes included, build it like this:
 
-The saves are the same. You can load old ones, artifacts included, and go back to an older engine with new ones.
+```sh
+RESTORATION=no ./build
+```
 
-[sushi-shi](https://github.com/sushi-shi/homm4-decomp) found most of these mistakes, and [lisu188](https://github.com/lisu188/heroes4k) the one with the events. To play by the original's rules, delete the lines from `Keep-creatures-that-return-from-a-split.patch` on in `fixes/series` before you build. To leave out only the artifacts, delete those from `Say-how-much-two-wands-begin-with.patch` on.
+Everything else stays: the fixes for stability, the buttons and the panels. Both versions read each other's saves, so you can change your mind in the middle of a game. An artifact that a save already has may keep its mended description or effect.
 
 ## Saves, updates and going back
 
@@ -195,11 +184,13 @@ The Flip has an ARM processor, and so do Macs with Apple silicon. On an Intel or
 
 ## Only the fixes
 
-`fixes` has one patch for each problem, without anything for the Flip. They're made for one version of ReHoMM4, the one in `upstream.env`. To add them all to a fresh copy of ReHoMM4 in the `engine` folder:
+`fixes` has one patch for each problem, without anything for the Flip. [FIXES.md](FIXES.md) says what they do for you, and `fixes/series` has them in order, stability first. They're made for one version of ReHoMM4, the one in `upstream.env`. To add them all to a fresh copy of ReHoMM4 in the `engine` folder:
 
 ```sh
 ./prepare fixes
 ```
+
+`RESTORATION=no ./prepare fixes` adds only those for stability.
 
 Or put a single one on your own copy of ReHoMM4:
 
@@ -211,7 +202,8 @@ git am /path/to/fixes/NAME.patch
 
 | | |
 |---|---|
-| `fixes` | Fixes for ReHoMM4 itself |
+| `FIXES.md` | Everything that's mended, in plain words |
+| `fixes` | Those fixes, for ReHoMM4 itself |
 | `flip` | Everything for the Flip: my own code, and a patch for each of ReHoMM4's files that changes |
 | `port` | The launcher, and the first settings |
 | `screenshots` | The pictures above |

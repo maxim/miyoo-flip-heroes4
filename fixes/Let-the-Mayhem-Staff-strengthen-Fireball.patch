@@ -9,7 +9,7 @@ them. Fireball was missing, the only one of them all.
 Found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
 
 diff --git a/h4/src/artifact_mending.cpp b/h4/src/artifact_mending.cpp
-index 6b85131db1b0f75a68e04a4653e3da3349d60ed9..3ac312be143aeb2eacaaabffed61264f206a111f 100644
+index 2891ba631979f7a6a346c126adf241b789723e9e..b333ccf673513491350832227fbcba4442d1346c 100644
 --- a/h4/src/artifact_mending.cpp
 +++ b/h4/src/artifact_mending.cpp
 @@ -46,6 +46,7 @@ enum Artifact : uint32_t {
@@ -31,10 +31,10 @@ index 6b85131db1b0f75a68e04a4653e3da3349d60ed9..3ac312be143aeb2eacaaabffed61264f
  constexpr uint32_t kAmount = 0x0C;                   // of an effect
 -constexpr uint32_t kWeapon = 0x97BBF4, kScouting = 0x97BA14;  // kinds of effects, by their methods
 +constexpr uint32_t kWeapon = 0x97BBF4, kScouting = 0x97BA14, kSpellPower = 0x97BAF4;  // kinds of effects
- constexpr uint32_t kStringAssign = 0x401D30;         // string::assign(text, size), thiscall
  
- // Guest registers, and the top of its stack, as they were.
-@@ -225,13 +227,29 @@ void ChangeAmount(uint32_t artifact, uint32_t kind, uint32_t from, uint32_t to)
+ uint32_t TextOf(uint32_t artifact) { return kProperties + artifact * kPropertiesSize + kPropertiesText; }
+ 
+@@ -193,13 +195,29 @@ void ChangeAmount(uint32_t artifact, uint32_t kind, uint32_t from, uint32_t to)
    }
  }
  
@@ -65,7 +65,7 @@ index 6b85131db1b0f75a68e04a4653e3da3349d60ed9..3ac312be143aeb2eacaaabffed61264f
      default: return;
    }
  }
-@@ -249,7 +267,7 @@ void f_005502A0(::recomp::Ctx& c) {
+@@ -217,7 +235,7 @@ void f_005502A0(::recomp::Ctx& c) {
  // get_default_artifact(result, artifact), cdecl.
  void f_00663640(::recomp::Ctx& c) {
    f_00663640_lifted(c);
@@ -74,7 +74,7 @@ index 6b85131db1b0f75a68e04a4653e3da3349d60ed9..3ac312be143aeb2eacaaabffed61264f
  }
  
  // bool t_artifact::read(stream), thiscall.
-@@ -261,7 +279,7 @@ void f_00547840(::recomp::Ctx& c) {
+@@ -229,7 +247,7 @@ void f_00547840(::recomp::Ctx& c) {
    const Registers registers(c);
    CallGuest(c, kGetProperties, {0});  // the siblings' descriptions
    MendTextAt(c, Rd32(artifact + kType), artifact + kText);

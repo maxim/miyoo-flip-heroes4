@@ -15,7 +15,7 @@ English only. Other languages may use one word for both.
 Found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
 
 diff --git a/h4/src/artifact_mending.cpp b/h4/src/artifact_mending.cpp
-index b95ff1aeb427334fcdfba4688c84b62244729b02..ae35271edbfb24cfae7797de816a1a846a2cf729 100644
+index 2842cb4b184bb81c00db57b6052e2687728a437f..04de8a80a00ed4df2150ea182bd98915cc5638d0 100644
 --- a/h4/src/artifact_mending.cpp
 +++ b/h4/src/artifact_mending.cpp
 @@ -28,16 +28,28 @@ void f_00547840_lifted(::recomp::Ctx& c);
@@ -47,7 +47,7 @@ index b95ff1aeb427334fcdfba4688c84b62244729b02..ae35271edbfb24cfae7797de816a1a84
  };
  
  constexpr uint32_t kArtifacts = 0xF8;
-@@ -168,6 +180,22 @@ void MendText(uint32_t artifact, std::string& text) {
+@@ -136,6 +148,22 @@ void MendText(uint32_t artifact, std::string& text) {
      }
      // Arrows gain by it as much as swords do.
      case kPotionOfStrength: return Replace(text, "melee damage", "damage");

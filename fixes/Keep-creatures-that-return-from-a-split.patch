@@ -11,27 +11,32 @@ The cause was found by sushi-shi's decompilation of the game,
 https://github.com/sushi-shi/homm4-decomp (CC0-1.0). The code is ours.
 
 diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
-index ae3d5ce8073023aa5dd3307afb48e16dc03db7e1..a3ae3252394a8822a4cca36e534b978d9c330ab1 100644
+index e20aa9e9d7cbdba9b8ad40598fba9a114d90f36b..58bb87ca7591a7822aa4bacc4f48c04d394d7213 100644
 --- a/h4/CMakeLists.txt
 +++ b/h4/CMakeLists.txt
-@@ -67,6 +67,7 @@ if(TARGET h4_lifted)
-   # .nro by platforms/switch/package.sh; the soft gfx device (no SDL_GPU there).
-   option(H4_SWITCH_APP "Nintendo Switch homebrew build (platforms/build.sh switch)" OFF)
+@@ -69,6 +69,8 @@ if(TARGET h4_lifted)
    list(APPEND _h4_sources src/coliseum_save.cpp)
+   list(APPEND _h4_sources src/script_signs.cpp)
+   list(APPEND _h4_sources src/loaded_bonuses.cpp)
++  # Restorations: rules, numbers and texts as they were meant. Everything above only makes the game stable.
 +  list(APPEND _h4_sources src/split_return.cpp)
    if(ANDROID OR IOS OR H4_DESKTOP_APP OR H4_WINDOWS_APP OR H4_SWITCH_APP)
      # The in-app installer (src/install/installer.h): GOG download or the offline installer,
      # unpacked by innoextract (platforms/deps.sh builds it into the prefix).
 diff --git a/h4/lifter.manifest b/h4/lifter.manifest
-index 655256ddf9489f2cf1fd8a93b583b1edf07ca66c..4cbe1dac3d19c0e4f3f5b3423118cfa5dffb4298 100644
+index 6b93900771cfbd2c5bf5488088619252b3efc429..46cc7255c41096b300f17329263eb06deb1905ae 100644
 --- a/h4/lifter.manifest
 +++ b/h4/lifter.manifest
-@@ -68,6 +68,9 @@ replace 006EE9C0 save_dialog_ctor
- # Loading a game saved during a fight in a coliseum (src/coliseum_save.cpp).
- replace 005EA8B0 read_coliseum_combat
+@@ -75,6 +75,13 @@ replace 0081F680 read_population
+ # What creatures give each other in a loaded fight (src/loaded_bonuses.cpp).
+ replace 0062AB90 combat_window_loaded
  
++# === Restorations: rules, numbers and texts as they were meant ===
++
 +# Dividing a group between two armies (src/split_return.cpp).
 +replace 00646680 add_creatures
++
++# === The end of the restorations ===
 +
  # Dev instrumentation (src/debug_hooks.cpp; uncomment together with
  # H4_DEBUG_HOOKS=ON):
@@ -68,13 +73,14 @@ index 0000000000000000000000000000000000000000..8bea8cf3aa446d1ea1366e0b478bc8e6
 +
 +}  // namespace recomp::gen
 diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
-index 28cd0d847413d34d1175adae531b31235f4679d1..41a35c4de9ef2ca50cbc54a6db62d7caa755ec87 100644
+index e9c23ba996050b57da325424b43233e7383be42c..55ba8ad7d73b79813f45b1c341ce24a4b49c017e 100644
 --- a/web/CMakeLists.txt
 +++ b/web/CMakeLists.txt
-@@ -90,6 +90,7 @@ add_executable(h4
- set_target_properties(h4 PROPERTIES OUTPUT_NAME heroes4 SUFFIX ".js")
- target_include_directories(h4 PRIVATE ${H4_SRC} src ${H4_INNOEXTRACT_INCLUDE})
+@@ -92,6 +92,8 @@ target_include_directories(h4 PRIVATE ${H4_SRC} src ${H4_INNOEXTRACT_INCLUDE})
  target_sources(h4 PRIVATE ${H4_SRC}/coliseum_save.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/script_signs.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/loaded_bonuses.cpp)
++# Restorations: rules, numbers and texts as they were meant. Everything above only makes the game stable.
 +target_sources(h4 PRIVATE ${H4_SRC}/split_return.cpp)
  include(${H4_ROOT}/h4/cmake/ui_text.cmake)  # the app's words (h4/src/ui_text.h)
  h4_ui_text(h4)

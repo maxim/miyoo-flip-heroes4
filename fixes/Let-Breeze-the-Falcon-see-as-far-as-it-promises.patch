@@ -10,7 +10,7 @@ and the falcon is a level above that.
 Found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
 
 diff --git a/h4/src/artifact_mending.cpp b/h4/src/artifact_mending.cpp
-index 2c7f4189c7f394a010df25bb23fbd68f01e11ba8..6b85131db1b0f75a68e04a4653e3da3349d60ed9 100644
+index fba945e0ee5046f5d5d8c3508bf3c83aace46dfa..2891ba631979f7a6a346c126adf241b789723e9e 100644
 --- a/h4/src/artifact_mending.cpp
 +++ b/h4/src/artifact_mending.cpp
 @@ -43,6 +43,7 @@ enum Artifact : uint32_t {
@@ -27,10 +27,10 @@ index 2c7f4189c7f394a010df25bb23fbd68f01e11ba8..6b85131db1b0f75a68e04a4653e3da33
  constexpr uint32_t kAmount = 0x0C;                   // of an effect
 -constexpr uint32_t kWeapon = 0x97BBF4;               // kinds of effects, by their methods
 +constexpr uint32_t kWeapon = 0x97BBF4, kScouting = 0x97BA14;  // kinds of effects, by their methods
- constexpr uint32_t kStringAssign = 0x401D30;         // string::assign(text, size), thiscall
  
- // Guest registers, and the top of its stack, as they were.
-@@ -229,6 +230,8 @@ void MendEffects(uint32_t artifact) {
+ uint32_t TextOf(uint32_t artifact) { return kProperties + artifact * kPropertiesSize + kPropertiesText; }
+ 
+@@ -197,6 +198,8 @@ void MendEffects(uint32_t artifact) {
      // 12.5, in tenths, where it says 13. Patch 3.0 took six weapons of its level from 7.5 to the 8 that
      // they said, and missed this one. (This one isn't from homm4-decomp.)
      case kGreatsword: return ChangeAmount(artifact, kWeapon, 125, 130);

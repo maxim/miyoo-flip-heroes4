@@ -12,31 +12,31 @@ The cause was found by sushi-shi's decompilation of the game,
 https://github.com/sushi-shi/homm4-decomp (CC0-1.0). The code is ours.
 
 diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
-index a3ae3252394a8822a4cca36e534b978d9c330ab1..f778b7c3cbf80c921d09013eab76669a4c63b50d 100644
+index 58bb87ca7591a7822aa4bacc4f48c04d394d7213..e2cca9ddd0505c2df578f268dee1a7a3327d41ad 100644
 --- a/h4/CMakeLists.txt
 +++ b/h4/CMakeLists.txt
-@@ -68,6 +68,7 @@ if(TARGET h4_lifted)
-   option(H4_SWITCH_APP "Nintendo Switch homebrew build (platforms/build.sh switch)" OFF)
-   list(APPEND _h4_sources src/coliseum_save.cpp)
+@@ -71,6 +71,7 @@ if(TARGET h4_lifted)
+   list(APPEND _h4_sources src/loaded_bonuses.cpp)
+   # Restorations: rules, numbers and texts as they were meant. Everything above only makes the game stable.
    list(APPEND _h4_sources src/split_return.cpp)
 +  list(APPEND _h4_sources src/sanctuary_heroes.cpp)
    if(ANDROID OR IOS OR H4_DESKTOP_APP OR H4_WINDOWS_APP OR H4_SWITCH_APP)
      # The in-app installer (src/install/installer.h): GOG download or the offline installer,
      # unpacked by innoextract (platforms/deps.sh builds it into the prefix).
 diff --git a/h4/lifter.manifest b/h4/lifter.manifest
-index 4cbe1dac3d19c0e4f3f5b3423118cfa5dffb4298..dea67c9480ca6073027b9f1a02742efe776bc229 100644
+index 46cc7255c41096b300f17329263eb06deb1905ae..116956426ea4d0d361a68c6034b3a61aa5a01fe0 100644
 --- a/h4/lifter.manifest
 +++ b/h4/lifter.manifest
-@@ -71,6 +71,9 @@ replace 005EA8B0 read_coliseum_combat
+@@ -80,6 +80,9 @@ replace 0062AB90 combat_window_loaded
  # Dividing a group between two armies (src/split_return.cpp).
  replace 00646680 add_creatures
  
 +# Heroes in a Sanctuary when a campaign's map is won (src/sanctuary_heroes.cpp).
 +replace 007E0D50 everybody
 +
+ # === The end of the restorations ===
+ 
  # Dev instrumentation (src/debug_hooks.cpp; uncomment together with
- # H4_DEBUG_HOOKS=ON):
- # replace 008D0F20 modal_pump
 diff --git a/h4/src/sanctuary_heroes.cpp b/h4/src/sanctuary_heroes.cpp
 new file mode 100644
 index 0000000000000000000000000000000000000000..f14ba2f00c09f675e67d10b3e16a21c976cda1e6
@@ -88,12 +88,12 @@ index 0000000000000000000000000000000000000000..f14ba2f00c09f675e67d10b3e16a21c9
 +
 +}  // namespace recomp::gen
 diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
-index 41a35c4de9ef2ca50cbc54a6db62d7caa755ec87..eec9060664e5e47dbb94b85c87e7130c31732623 100644
+index 55ba8ad7d73b79813f45b1c341ce24a4b49c017e..29e323c91c3d337f975efdad2567b6ab6fd897aa 100644
 --- a/web/CMakeLists.txt
 +++ b/web/CMakeLists.txt
-@@ -91,6 +91,7 @@ set_target_properties(h4 PROPERTIES OUTPUT_NAME heroes4 SUFFIX ".js")
- target_include_directories(h4 PRIVATE ${H4_SRC} src ${H4_INNOEXTRACT_INCLUDE})
- target_sources(h4 PRIVATE ${H4_SRC}/coliseum_save.cpp)
+@@ -94,6 +94,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/script_signs.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/loaded_bonuses.cpp)
+ # Restorations: rules, numbers and texts as they were meant. Everything above only makes the game stable.
  target_sources(h4 PRIVATE ${H4_SRC}/split_return.cpp)
 +target_sources(h4 PRIVATE ${H4_SRC}/sanctuary_heroes.cpp)
  include(${H4_ROOT}/h4/cmake/ui_text.cmake)  # the app's words (h4/src/ui_text.h)

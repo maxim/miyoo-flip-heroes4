@@ -16,10 +16,10 @@ The cause was found by sushi-shi's decompilation of the game,
 https://github.com/sushi-shi/homm4-decomp (CC0-1.0). The code is ours.
 
 diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
-index a120ea7b2dfbdce82967fd9ceae3e598993b0326..a08d171aaf780ea4e7b474366e266c282d8d4f57 100644
+index 2a28967bb359df3260520e215ac908abf2393127..f78c2898584e9ffa03fdd7e4c9602da0bb2ee569 100644
 --- a/h4/CMakeLists.txt
 +++ b/h4/CMakeLists.txt
-@@ -74,6 +74,7 @@ if(TARGET h4_lifted)
+@@ -75,6 +75,7 @@ if(TARGET h4_lifted)
    list(APPEND _h4_sources src/armageddon_cost.cpp)
    list(APPEND _h4_sources src/second_strike.cpp)
    list(APPEND _h4_sources src/own_mirror.cpp)
@@ -28,19 +28,19 @@ index a120ea7b2dfbdce82967fd9ceae3e598993b0326..a08d171aaf780ea4e7b474366e266c28
      # The in-app installer (src/install/installer.h): GOG download or the offline installer,
      # unpacked by innoextract (platforms/deps.sh builds it into the prefix).
 diff --git a/h4/lifter.manifest b/h4/lifter.manifest
-index 9838d7572b3cafe88847621c048f926a4b9e24d6..96d848ca759a2b27ca5e695ef9e5ec544dbfd330 100644
+index 183757f604a32b57dab438cd45c27a18d4ea18b1..f6d6983f7fd10fba4aef5e9751726cb9cd33b10b 100644
 --- a/h4/lifter.manifest
 +++ b/h4/lifter.manifest
-@@ -90,6 +90,9 @@ replace 0056F290 melee_retaliation
+@@ -92,6 +92,9 @@ replace 0056F290 melee_retaliation
  # Magic Mirror and the spells of its own side (src/own_mirror.cpp).
  replace 00575BB0 add_action
  
 +# Defense in quick combat (src/quick_defense.cpp).
 +replace 00845D90 quick_damage
 +
+ # === The end of the restorations ===
+ 
  # Dev instrumentation (src/debug_hooks.cpp; uncomment together with
- # H4_DEBUG_HOOKS=ON):
- # replace 008D0F20 modal_pump
 diff --git a/h4/src/quick_defense.cpp b/h4/src/quick_defense.cpp
 new file mode 100644
 index 0000000000000000000000000000000000000000..3cbc00798be8f6a7187c71f5553cc1438a3a231c
@@ -80,10 +80,10 @@ index 0000000000000000000000000000000000000000..3cbc00798be8f6a7187c71f5553cc143
 +
 +}  // namespace recomp::gen
 diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
-index 299e371f635d6e5e3e74de3830f58c08195c6364..eb2df40f2c8fc506e9168cca2a2cc98fd349dffb 100644
+index b09dc979509ec3cfce888573af8e9dfb98f471e9..0c5bacb5a3151e65f66f2ad3d48ef6f28d920f7a 100644
 --- a/web/CMakeLists.txt
 +++ b/web/CMakeLists.txt
-@@ -97,6 +97,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/loaded_bonuses.cpp)
+@@ -98,6 +98,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/sanctuary_heroes.cpp)
  target_sources(h4 PRIVATE ${H4_SRC}/armageddon_cost.cpp)
  target_sources(h4 PRIVATE ${H4_SRC}/second_strike.cpp)
  target_sources(h4 PRIVATE ${H4_SRC}/own_mirror.cpp)

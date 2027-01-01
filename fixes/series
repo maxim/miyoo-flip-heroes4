@@ -1,4 +1,6 @@
 # In the order they go on. "after=" names a fix that has to go on first.
+
+# Stability: crashes, freezes, saves, drawing, input and speed. The rules of the game stay.
 Name-the-models-of-18-random-artifacts.patch https://github.com/evilHazzarD/ReHoMM4/pull/49
 Open-the-castle-of-a-town-with-six-dwellings.patch
 Keep-Mark-of-the-Tiger-winnable.patch
@@ -16,11 +18,13 @@ Skip-the-pause-of-a-loop-that-is-behind.patch after=Paint-a-battle-once-for-each
 Convert-16-bit-pictures-without-a-table.patch after=Skip-the-pause-of-a-loop-that-is-behind.patch
 Load-games-saved-in-a-coliseum-s-fight.patch
 Count-shared-objects-and-texts-atomically.patch after=Name-the-models-of-18-random-artifacts.patch after=Convert-16-bit-pictures-without-a-table.patch
-Keep-creatures-that-return-from-a-split.patch after=Load-games-saved-in-a-coliseum-s-fight.patch
-Bring-heroes-along-from-a-Sanctuary.patch after=Keep-creatures-that-return-from-a-split.patch
-Keep-the-sign-of-a-map-s-events.patch after=Bring-heroes-along-from-a-Sanctuary.patch
+Keep-the-sign-of-a-map-s-events.patch after=Load-games-saved-in-a-coliseum-s-fight.patch
 Work-out-the-bonuses-of-a-loaded-fight.patch after=Keep-the-sign-of-a-map-s-events.patch
-Make-Armageddon-cost-its-spell-points.patch after=Work-out-the-bonuses-of-a-loaded-fight.patch
+
+# Restoration: rules, numbers and texts as they were meant. RESTORATION=no ./build leaves these out.
+Keep-creatures-that-return-from-a-split.patch after=Work-out-the-bonuses-of-a-loaded-fight.patch
+Bring-heroes-along-from-a-Sanctuary.patch after=Keep-creatures-that-return-from-a-split.patch
+Make-Armageddon-cost-its-spell-points.patch after=Bring-heroes-along-from-a-Sanctuary.patch
 Strike-twice-at-who-can-t-strike-back.patch after=Make-Armageddon-cost-its-spell-points.patch
 Let-Magic-Mirror-spare-its-own-side.patch after=Strike-twice-at-who-can-t-strike-back.patch
 Let-Defense-protect-in-quick-combat.patch after=Let-Magic-Mirror-spare-its-own-side.patch
@@ -41,3 +45,5 @@ Let-the-Badge-of-Courage-protect-heroes.patch after=Let-the-Mayhem-Staff-strengt
 Let-the-Ring-of-Speed-help-all-heroes.patch after=Let-the-Badge-of-Courage-protect-heroes.patch
 Let-three-artifacts-act-as-the-Basic-skill.patch after=Let-the-Ring-of-Speed-help-all-heroes.patch
 Let-Angel-s-Blade-work-against-Death-creatures.patch after=Let-three-artifacts-act-as-the-Basic-skill.patch
+Say-that-the-Arrow-of-Slaying-doubles-the-damage.patch after=Let-Angel-s-Blade-work-against-Death-creatures.patch
+Say-that-Giantslayer-doubles-the-damage.patch after=Say-that-the-Arrow-of-Slaying-doubles-the-damage.patch

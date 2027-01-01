@@ -10,31 +10,31 @@ The cause was found by sushi-shi's decompilation of the game,
 https://github.com/sushi-shi/homm4-decomp (CC0-1.0). The code is ours.
 
 diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
-index 93acee6b9f3800620b7d25bed69e2e707f66d917..b490c9c02265973e4ad201a44a6610db6844fa81 100644
+index e2cca9ddd0505c2df578f268dee1a7a3327d41ad..3617338cfdb7ca21bf6550d325c5bba21ec7c4f9 100644
 --- a/h4/CMakeLists.txt
 +++ b/h4/CMakeLists.txt
-@@ -71,6 +71,7 @@ if(TARGET h4_lifted)
+@@ -72,6 +72,7 @@ if(TARGET h4_lifted)
+   # Restorations: rules, numbers and texts as they were meant. Everything above only makes the game stable.
+   list(APPEND _h4_sources src/split_return.cpp)
    list(APPEND _h4_sources src/sanctuary_heroes.cpp)
-   list(APPEND _h4_sources src/script_signs.cpp)
-   list(APPEND _h4_sources src/loaded_bonuses.cpp)
 +  list(APPEND _h4_sources src/armageddon_cost.cpp)
    if(ANDROID OR IOS OR H4_DESKTOP_APP OR H4_WINDOWS_APP OR H4_SWITCH_APP)
      # The in-app installer (src/install/installer.h): GOG download or the offline installer,
      # unpacked by innoextract (platforms/deps.sh builds it into the prefix).
 diff --git a/h4/lifter.manifest b/h4/lifter.manifest
-index 1cab75842b26b482abcc4097c756f36354a4bb9a..b4ea161a5a910b03d7cc00dfd68ba7dab25c3d2f 100644
+index 116956426ea4d0d361a68c6034b3a61aa5a01fe0..fef72f67682b7533d8abcd4fe0430f7eb2128d54 100644
 --- a/h4/lifter.manifest
 +++ b/h4/lifter.manifest
-@@ -81,6 +81,9 @@ replace 0081F680 read_population
- # What creatures give each other in a loaded fight (src/loaded_bonuses.cpp).
- replace 0062AB90 combat_window_loaded
+@@ -83,6 +83,9 @@ replace 00646680 add_creatures
+ # Heroes in a Sanctuary when a campaign's map is won (src/sanctuary_heroes.cpp).
+ replace 007E0D50 everybody
  
 +# Armageddon's 12 spell points (src/armageddon_cost.cpp).
 +replace 00718D60 armageddon
 +
+ # === The end of the restorations ===
+ 
  # Dev instrumentation (src/debug_hooks.cpp; uncomment together with
- # H4_DEBUG_HOOKS=ON):
- # replace 008D0F20 modal_pump
 diff --git a/h4/src/armageddon_cost.cpp b/h4/src/armageddon_cost.cpp
 new file mode 100644
 index 0000000000000000000000000000000000000000..2345f90fc7b3e334bb767098418905f1cd720be9
@@ -66,13 +66,13 @@ index 0000000000000000000000000000000000000000..2345f90fc7b3e334bb767098418905f1
 +
 +}  // namespace recomp::gen
 diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
-index 445d5b2c06235698570d4ad67a4d96c3b9091381..6cf15a12e988a2fd62b65ca6729e6050bddd4a5a 100644
+index 29e323c91c3d337f975efdad2567b6ab6fd897aa..c003d2fa5bd19eb39782aff2817b52479de83dce 100644
 --- a/web/CMakeLists.txt
 +++ b/web/CMakeLists.txt
-@@ -94,6 +94,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/split_return.cpp)
+@@ -95,6 +95,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/loaded_bonuses.cpp)
+ # Restorations: rules, numbers and texts as they were meant. Everything above only makes the game stable.
+ target_sources(h4 PRIVATE ${H4_SRC}/split_return.cpp)
  target_sources(h4 PRIVATE ${H4_SRC}/sanctuary_heroes.cpp)
- target_sources(h4 PRIVATE ${H4_SRC}/script_signs.cpp)
- target_sources(h4 PRIVATE ${H4_SRC}/loaded_bonuses.cpp)
 +target_sources(h4 PRIVATE ${H4_SRC}/armageddon_cost.cpp)
  include(${H4_ROOT}/h4/cmake/ui_text.cmake)  # the app's words (h4/src/ui_text.h)
  h4_ui_text(h4)

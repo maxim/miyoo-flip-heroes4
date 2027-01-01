@@ -15,10 +15,10 @@ The Equilibris team had noticed it years ago.
 Found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
 
 diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
-index e03e2fb53ab9348e9a44c887d9ee50e2b5e7aef9..a2ddc96fbca3c3bea96b7e7e9c5962ca03b45e70 100644
+index 6413f7db06798aec7136c23bb6928db4c50df808..b2f0ffae6693a6d31ff6aaed273cf9139672384f 100644
 --- a/h4/CMakeLists.txt
 +++ b/h4/CMakeLists.txt
-@@ -79,6 +79,7 @@ if(TARGET h4_lifted)
+@@ -80,6 +80,7 @@ if(TARGET h4_lifted)
    list(APPEND _h4_sources src/quick_boosts.cpp)
    list(APPEND _h4_sources src/artifact_mending.cpp)
    list(APPEND _h4_sources src/artifact_skills.cpp)
@@ -27,19 +27,19 @@ index e03e2fb53ab9348e9a44c887d9ee50e2b5e7aef9..a2ddc96fbca3c3bea96b7e7e9c5962ca
      # The in-app installer (src/install/installer.h): GOG download or the offline installer,
      # unpacked by innoextract (platforms/deps.sh builds it into the prefix).
 diff --git a/h4/lifter.manifest b/h4/lifter.manifest
-index 8275c991ce6e2884b0f079d66b38283484f12411..36643e536a14393105cbe267d55807a34004dbf7 100644
+index 6732807c49754825a636b339d79363450baf93af..03f88f31d9c978c91c90c11e9a64532c295cfca1 100644
 --- a/h4/lifter.manifest
 +++ b/h4/lifter.manifest
-@@ -107,6 +107,9 @@ replace 00663640 default_artifact
+@@ -109,6 +109,9 @@ replace 00663640 default_artifact
  # Artifacts that act as a Basic skill (src/artifact_skills.cpp).
  replace 00732140 skill_power
  
 +# Angel's Blade against Death creatures (src/angels_blade.cpp).
 +replace 005EE380 attack_damage
 +
+ # === The end of the restorations ===
+ 
  # Dev instrumentation (src/debug_hooks.cpp; uncomment together with
- # H4_DEBUG_HOOKS=ON):
- # replace 008D0F20 modal_pump
 diff --git a/h4/src/angels_blade.cpp b/h4/src/angels_blade.cpp
 new file mode 100644
 index 0000000000000000000000000000000000000000..aa3dd56c8691edc6dbe4ff6541bc49ae66dc34ac
@@ -141,7 +141,7 @@ index 0000000000000000000000000000000000000000..aa3dd56c8691edc6dbe4ff6541bc49ae
 +
 +}  // namespace recomp::gen
 diff --git a/h4/src/artifact_mending.cpp b/h4/src/artifact_mending.cpp
-index 11f361d652185cc1758e0b44a323a8244db4ffc1..d23ea040902df9d00606a7eb6faf42cfccade29a 100644
+index 3d28ba226e85f6f911e59f317a8b7e903ea0176a..60df756f6daeba01bbc80847ca806b9376378b89 100644
 --- a/h4/src/artifact_mending.cpp
 +++ b/h4/src/artifact_mending.cpp
 @@ -35,6 +35,7 @@ enum Artifact : uint32_t {
@@ -152,7 +152,7 @@ index 11f361d652185cc1758e0b44a323a8244db4ffc1..d23ea040902df9d00606a7eb6faf42cf
    kDragonScaleShield = 59,
    kDwarvenShield = 62,
    kFlamingSword = 71,
-@@ -194,6 +195,7 @@ void MendText(uint32_t artifact, std::string& text) {
+@@ -162,6 +163,7 @@ void MendText(uint32_t artifact, std::string& text) {
      // Creatures in a fight are "creatures", and with the heroes "targets". The elemental shields once
      // said "targets" and got "creatures" in a patch, as only creatures gain by them. So it is with these.
      case kAdamantineShield:
@@ -161,10 +161,10 @@ index 11f361d652185cc1758e0b44a323a8244db4ffc1..d23ea040902df9d00606a7eb6faf42cf
      case kCapeOfProtection:
      case kCrusadersMace:
 diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
-index c6723830a7936e18e28f05f6eae6a3f0273776b9..1d8bc7edeae78e62f1651d885339884553ecd074 100644
+index 7645136c5c2613bb6af91294f9221251724c48f0..093733fdad57869c2d51198cb3830c2da60d2681 100644
 --- a/web/CMakeLists.txt
 +++ b/web/CMakeLists.txt
-@@ -102,6 +102,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/fire_shield_ward.cpp)
+@@ -103,6 +103,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/fire_shield_ward.cpp)
  target_sources(h4 PRIVATE ${H4_SRC}/quick_boosts.cpp)
  target_sources(h4 PRIVATE ${H4_SRC}/artifact_mending.cpp)
  target_sources(h4 PRIVATE ${H4_SRC}/artifact_skills.cpp)

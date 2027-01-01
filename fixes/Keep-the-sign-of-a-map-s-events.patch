@@ -12,24 +12,24 @@ Found by lisu188's rewrite of the game, which has no license:
 https://github.com/lisu188/heroes4k. The code is ours.
 
 diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
-index f778b7c3cbf80c921d09013eab76669a4c63b50d..c33db82437b8648e4ee6a6e669d51fee8d2e58aa 100644
+index ae3d5ce8073023aa5dd3307afb48e16dc03db7e1..304c627fc30a22ba30b775e4a0f6129308089828 100644
 --- a/h4/CMakeLists.txt
 +++ b/h4/CMakeLists.txt
-@@ -69,6 +69,7 @@ if(TARGET h4_lifted)
+@@ -67,6 +67,7 @@ if(TARGET h4_lifted)
+   # .nro by platforms/switch/package.sh; the soft gfx device (no SDL_GPU there).
+   option(H4_SWITCH_APP "Nintendo Switch homebrew build (platforms/build.sh switch)" OFF)
    list(APPEND _h4_sources src/coliseum_save.cpp)
-   list(APPEND _h4_sources src/split_return.cpp)
-   list(APPEND _h4_sources src/sanctuary_heroes.cpp)
 +  list(APPEND _h4_sources src/script_signs.cpp)
    if(ANDROID OR IOS OR H4_DESKTOP_APP OR H4_WINDOWS_APP OR H4_SWITCH_APP)
      # The in-app installer (src/install/installer.h): GOG download or the offline installer,
      # unpacked by innoextract (platforms/deps.sh builds it into the prefix).
 diff --git a/h4/lifter.manifest b/h4/lifter.manifest
-index dea67c9480ca6073027b9f1a02742efe776bc229..eee01e81b952fe614f269f4b8e13f19c8b4a337b 100644
+index 655256ddf9489f2cf1fd8a93b583b1edf07ca66c..44741498fc020b3550c320e7a563aa5ccaff73e4 100644
 --- a/h4/lifter.manifest
 +++ b/h4/lifter.manifest
-@@ -74,6 +74,10 @@ replace 00646680 add_creatures
- # Heroes in a Sanctuary when a campaign's map is won (src/sanctuary_heroes.cpp).
- replace 007E0D50 everybody
+@@ -68,6 +68,10 @@ replace 006EE9C0 save_dialog_ctor
+ # Loading a game saved during a fight in a coliseum (src/coliseum_save.cpp).
+ replace 005EA8B0 read_coliseum_combat
  
 +# Events that take luck, morale or creatures, after loading (src/script_signs.cpp).
 +replace 0081F100 read_adjustment
@@ -84,13 +84,13 @@ index 0000000000000000000000000000000000000000..1930d5a84f5a414af492f9029ffe42b4
 +
 +}  // namespace recomp::gen
 diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
-index eec9060664e5e47dbb94b85c87e7130c31732623..14a9d6ca1db57ba1ecd85c14fe867cd37fa8aa25 100644
+index 28cd0d847413d34d1175adae531b31235f4679d1..689ea98a4bf785079314bdb3f081442759daa7c2 100644
 --- a/web/CMakeLists.txt
 +++ b/web/CMakeLists.txt
-@@ -92,6 +92,7 @@ target_include_directories(h4 PRIVATE ${H4_SRC} src ${H4_INNOEXTRACT_INCLUDE})
+@@ -90,6 +90,7 @@ add_executable(h4
+ set_target_properties(h4 PROPERTIES OUTPUT_NAME heroes4 SUFFIX ".js")
+ target_include_directories(h4 PRIVATE ${H4_SRC} src ${H4_INNOEXTRACT_INCLUDE})
  target_sources(h4 PRIVATE ${H4_SRC}/coliseum_save.cpp)
- target_sources(h4 PRIVATE ${H4_SRC}/split_return.cpp)
- target_sources(h4 PRIVATE ${H4_SRC}/sanctuary_heroes.cpp)
 +target_sources(h4 PRIVATE ${H4_SRC}/script_signs.cpp)
  include(${H4_ROOT}/h4/cmake/ui_text.cmake)  # the app's words (h4/src/ui_text.h)
  h4_ui_text(h4)

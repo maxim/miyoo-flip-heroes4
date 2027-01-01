@@ -12,22 +12,22 @@ The cause was found by sushi-shi's decompilation of the game,
 https://github.com/sushi-shi/homm4-decomp (CC0-1.0). The code is ours.
 
 diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
-index c33db82437b8648e4ee6a6e669d51fee8d2e58aa..93acee6b9f3800620b7d25bed69e2e707f66d917 100644
+index 304c627fc30a22ba30b775e4a0f6129308089828..e20aa9e9d7cbdba9b8ad40598fba9a114d90f36b 100644
 --- a/h4/CMakeLists.txt
 +++ b/h4/CMakeLists.txt
-@@ -70,6 +70,7 @@ if(TARGET h4_lifted)
-   list(APPEND _h4_sources src/split_return.cpp)
-   list(APPEND _h4_sources src/sanctuary_heroes.cpp)
+@@ -68,6 +68,7 @@ if(TARGET h4_lifted)
+   option(H4_SWITCH_APP "Nintendo Switch homebrew build (platforms/build.sh switch)" OFF)
+   list(APPEND _h4_sources src/coliseum_save.cpp)
    list(APPEND _h4_sources src/script_signs.cpp)
 +  list(APPEND _h4_sources src/loaded_bonuses.cpp)
    if(ANDROID OR IOS OR H4_DESKTOP_APP OR H4_WINDOWS_APP OR H4_SWITCH_APP)
      # The in-app installer (src/install/installer.h): GOG download or the offline installer,
      # unpacked by innoextract (platforms/deps.sh builds it into the prefix).
 diff --git a/h4/lifter.manifest b/h4/lifter.manifest
-index eee01e81b952fe614f269f4b8e13f19c8b4a337b..1cab75842b26b482abcc4097c756f36354a4bb9a 100644
+index 44741498fc020b3550c320e7a563aa5ccaff73e4..6b93900771cfbd2c5bf5488088619252b3efc429 100644
 --- a/h4/lifter.manifest
 +++ b/h4/lifter.manifest
-@@ -78,6 +78,9 @@ replace 007E0D50 everybody
+@@ -72,6 +72,9 @@ replace 005EA8B0 read_coliseum_combat
  replace 0081F100 read_adjustment
  replace 0081F680 read_population
  
@@ -71,12 +71,12 @@ index 0000000000000000000000000000000000000000..af2772fbf0fab02be966fa89e20b9508
 +
 +}  // namespace recomp::gen
 diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
-index 14a9d6ca1db57ba1ecd85c14fe867cd37fa8aa25..445d5b2c06235698570d4ad67a4d96c3b9091381 100644
+index 689ea98a4bf785079314bdb3f081442759daa7c2..e9c23ba996050b57da325424b43233e7383be42c 100644
 --- a/web/CMakeLists.txt
 +++ b/web/CMakeLists.txt
-@@ -93,6 +93,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/coliseum_save.cpp)
- target_sources(h4 PRIVATE ${H4_SRC}/split_return.cpp)
- target_sources(h4 PRIVATE ${H4_SRC}/sanctuary_heroes.cpp)
+@@ -91,6 +91,7 @@ set_target_properties(h4 PROPERTIES OUTPUT_NAME heroes4 SUFFIX ".js")
+ target_include_directories(h4 PRIVATE ${H4_SRC} src ${H4_INNOEXTRACT_INCLUDE})
+ target_sources(h4 PRIVATE ${H4_SRC}/coliseum_save.cpp)
  target_sources(h4 PRIVATE ${H4_SRC}/script_signs.cpp)
 +target_sources(h4 PRIVATE ${H4_SRC}/loaded_bonuses.cpp)
  include(${H4_ROOT}/h4/cmake/ui_text.cmake)  # the app's words (h4/src/ui_text.h)

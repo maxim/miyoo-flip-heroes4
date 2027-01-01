@@ -5,6 +5,8 @@
 #   SOURCE=folder OUT=folder ./build   build the engine in that folder, as it is
 #
 # Needs Docker. Also yours to set:
+#   RESTORATION=no     only the fixes for stability, and the original's rules, numbers and
+#                      texts with their mistakes. FIXES.md lists both.
 #   GAME=folder        where heroes4.exe is, if not in game/
 #   JOBS=4             how many files to compile at once
 #   CCACHE_DIR=folder  where compiled files are kept, to share between builds
@@ -44,8 +46,10 @@ fi
 # --- The engine ---
 
 if [ -z "${SOURCE:-}" ]; then
-  "$here/prepare"
+  "$here/prepare" # takes RESTORATION
   SOURCE=$here/engine
+elif [ "${RESTORATION:-}" ]; then
+  fail 'RESTORATION is for ./prepare, which SOURCE skips. Say RESTORATION=no ./prepare first.'
 fi
 [ -f "$SOURCE/h4/CMakeLists.txt" ] || fail "There's no engine in $SOURCE"
 
@@ -86,4 +90,5 @@ docker run --rm --platform linux/arm64 --network none --cap-drop ALL \
 cp "$here/LICENSE" "$here/THIRD-PARTY.md" "$OUT/"
 
 echo "This has the game's own code in it, and so do $work and $ccache. Don't share or commit them."
+if [ "${RESTORATION:-yes}" = no ]; then echo "Without the restorations, so the rules are those of the original."; fi
 echo "Built $OUT/ReHoMM4"

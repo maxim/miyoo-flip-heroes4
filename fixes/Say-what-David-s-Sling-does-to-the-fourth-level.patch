@@ -4,13 +4,14 @@ Date: Fri, 1 Jan 2027 12:46:29 -0500
 Subject: [PATCH] Say what David's Sling does to the fourth level
 
 It gives friendly creatures the same ability that Giantslayers have,
-and that one doubles the damage. The ability's own description says
-so; only the sling promised 50% more.
+and that one doubles the damage, as the sword Giant Slayer says, which
+gives it to a hero. The sling promised 50% more. So did version 1.1,
+so it's likely that double was meant, but not sure.
 
 Found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
 
 diff --git a/h4/src/artifact_mending.cpp b/h4/src/artifact_mending.cpp
-index 7f152c4bb4f43ca59cc777ffa731a637521a9a03..0700046ef275b8d6efa8ca2abcd0c95ce5897652 100644
+index 78117c2889488e7a05d972c52cc14fc1db27fb0a..246fb6c6e8e276b3ec3f3ef1444dba47e75d1838 100644
 --- a/h4/src/artifact_mending.cpp
 +++ b/h4/src/artifact_mending.cpp
 @@ -27,6 +27,7 @@ void f_00547840_lifted(::recomp::Ctx& c);
@@ -21,12 +22,12 @@ index 7f152c4bb4f43ca59cc777ffa731a637521a9a03..0700046ef275b8d6efa8ca2abcd0c95c
    kDragonScaleShield = 59,
    kFlamingSword = 71,
    kThunderHammer = 197,
-@@ -139,6 +140,9 @@ void MendText(uint32_t artifact, std::string& text) {
+@@ -113,6 +114,9 @@ void MendText(uint32_t artifact, std::string& text) {
      // 30%, where it gives 25%. The Steadfast Shield, of the same level, gives 30% and nothing else,
      // and this one has Fire Resistance as well.
      case kDragonScaleShield: return Correct(text, {30, 3}, 30, 25);
-+    // 50% more against the fourth level, where it gives the creatures' own ability, which doubles the
-+    // damage: "double", say the ability and the artifacts that give it to the hero.
++    // 50% more against the fourth level, where it gives creatures the halflings' own ability, which
++    // doubles the damage. The Giant Slayer gives it to a hero, and says "double".
 +    case kDavidsSling: return Correct(text, {50, 4}, 50, 100);
      default: return;
    }

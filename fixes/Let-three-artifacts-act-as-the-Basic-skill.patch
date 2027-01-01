@@ -15,10 +15,10 @@ calls it Basic.
 Found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
 
 diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
-index ba5d7557c2fd0c3ea4b927b694ae40fd026eae6f..e03e2fb53ab9348e9a44c887d9ee50e2b5e7aef9 100644
+index dceac4b00e8ecb1de0bce3816e2386ede26252fa..6413f7db06798aec7136c23bb6928db4c50df808 100644
 --- a/h4/CMakeLists.txt
 +++ b/h4/CMakeLists.txt
-@@ -78,6 +78,7 @@ if(TARGET h4_lifted)
+@@ -79,6 +79,7 @@ if(TARGET h4_lifted)
    list(APPEND _h4_sources src/fire_shield_ward.cpp)
    list(APPEND _h4_sources src/quick_boosts.cpp)
    list(APPEND _h4_sources src/artifact_mending.cpp)
@@ -27,19 +27,19 @@ index ba5d7557c2fd0c3ea4b927b694ae40fd026eae6f..e03e2fb53ab9348e9a44c887d9ee50e2
      # The in-app installer (src/install/installer.h): GOG download or the offline installer,
      # unpacked by innoextract (platforms/deps.sh builds it into the prefix).
 diff --git a/h4/lifter.manifest b/h4/lifter.manifest
-index c422399b72cf506f0bbcd0d0f66d2d8a3e32a83e..8275c991ce6e2884b0f079d66b38283484f12411 100644
+index 25538ce156f7c217e7c5adb7f375b969e37ad7eb..6732807c49754825a636b339d79363450baf93af 100644
 --- a/h4/lifter.manifest
 +++ b/h4/lifter.manifest
-@@ -104,6 +104,9 @@ replace 005502A0 artifact_properties
+@@ -106,6 +106,9 @@ replace 005502A0 artifact_properties
  replace 00547840 read_artifact
  replace 00663640 default_artifact
  
 +# Artifacts that act as a Basic skill (src/artifact_skills.cpp).
 +replace 00732140 skill_power
 +
+ # === The end of the restorations ===
+ 
  # Dev instrumentation (src/debug_hooks.cpp; uncomment together with
- # H4_DEBUG_HOOKS=ON):
- # replace 008D0F20 modal_pump
 diff --git a/h4/src/artifact_skills.cpp b/h4/src/artifact_skills.cpp
 new file mode 100644
 index 0000000000000000000000000000000000000000..f7ec3d0005328aa508d8740f6a242a0a3e6c159c
@@ -111,10 +111,10 @@ index 0000000000000000000000000000000000000000..f7ec3d0005328aa508d8740f6a242a0a
 +
 +}  // namespace recomp::gen
 diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
-index 49d8b0475372de55c5323f77df42395ce4122261..c6723830a7936e18e28f05f6eae6a3f0273776b9 100644
+index 2ef6094ef0e9dd4616979511d755c144f94a9e41..7645136c5c2613bb6af91294f9221251724c48f0 100644
 --- a/web/CMakeLists.txt
 +++ b/web/CMakeLists.txt
-@@ -101,6 +101,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/quick_defense.cpp)
+@@ -102,6 +102,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/quick_defense.cpp)
  target_sources(h4 PRIVATE ${H4_SRC}/fire_shield_ward.cpp)
  target_sources(h4 PRIVATE ${H4_SRC}/quick_boosts.cpp)
  target_sources(h4 PRIVATE ${H4_SRC}/artifact_mending.cpp)

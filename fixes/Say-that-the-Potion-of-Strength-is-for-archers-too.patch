@@ -11,7 +11,7 @@ played. Only the English description had to change a word.
 Found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
 
 diff --git a/h4/src/artifact_mending.cpp b/h4/src/artifact_mending.cpp
-index 73976aac503b0369c6ca25bfd8c870a1151db503..b95ff1aeb427334fcdfba4688c84b62244729b02 100644
+index 8251da0b2aa91b4468dd3d9433cca307186e781e..2842cb4b184bb81c00db57b6052e2687728a437f 100644
 --- a/h4/src/artifact_mending.cpp
 +++ b/h4/src/artifact_mending.cpp
 @@ -33,6 +33,7 @@ enum Artifact : uint32_t {
@@ -22,7 +22,7 @@ index 73976aac503b0369c6ca25bfd8c870a1151db503..b95ff1aeb427334fcdfba4688c84b622
    kThunderHammer = 197,
    kWandOfAnimateDead = 215,
    kWandOfFireballs = 219,
-@@ -165,6 +166,8 @@ void MendText(uint32_t artifact, std::string& text) {
+@@ -133,6 +134,8 @@ void MendText(uint32_t artifact, std::string& text) {
        }
        return;
      }

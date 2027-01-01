@@ -12,7 +12,7 @@ The Equilibris team corrected it too, years ago.
 Found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
 
 diff --git a/h4/src/artifact_mending.cpp b/h4/src/artifact_mending.cpp
-index 0700046ef275b8d6efa8ca2abcd0c95ce5897652..601c0d424fd3fb73495f8d020ed5d5704ff9b9d6 100644
+index 246fb6c6e8e276b3ec3f3ef1444dba47e75d1838..5fb8db2cd412bfb2225e1ef3dbcabcf44cdfd8fd 100644
 --- a/h4/src/artifact_mending.cpp
 +++ b/h4/src/artifact_mending.cpp
 @@ -27,6 +27,7 @@ void f_00547840_lifted(::recomp::Ctx& c);
@@ -23,9 +23,9 @@ index 0700046ef275b8d6efa8ca2abcd0c95ce5897652..601c0d424fd3fb73495f8d020ed5d570
    kDavidsSling = 55,
    kDragonScaleShield = 59,
    kFlamingSword = 71,
-@@ -143,6 +144,9 @@ void MendText(uint32_t artifact, std::string& text) {
-     // 50% more against the fourth level, where it gives the creatures' own ability, which doubles the
-     // damage: "double", say the ability and the artifacts that give it to the hero.
+@@ -117,6 +118,9 @@ void MendText(uint32_t artifact, std::string& text) {
+     // 50% more against the fourth level, where it gives creatures the halflings' own ability, which
+     // doubles the damage. The Giant Slayer gives it to a hero, and says "double".
      case kDavidsSling: return Correct(text, {50, 4}, 50, 100);
 +    // 5%, where it gives 10%. The Statesman's Medal made the same mistake once, and a patch put 10 into
 +    // its description.

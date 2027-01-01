@@ -2,11 +2,29 @@
 # Download the original engine and put our changes on it, in engine/.
 #   ./prepare         everything
 #   ./prepare fixes   only the fixes that any player could use
+# RESTORATION=no leaves out the fixes under "# Restoration" in fixes/series, if it has them.
 # engine/ starts over every time, so don't keep your own edits there.
 set -euo pipefail
 cd "$(dirname "$0")"
+overlay_only=
 source upstream.env
+restoration=${RESTORATION:-yes}
+case $restoration in
+  yes) ;;
+  no) grep -qs '^# Restoration' fixes/series || { echo 'There are no restorations to leave out.' >&2; exit 1; } ;;
+  *) echo "RESTORATION is yes or no, not $restoration" >&2; exit 1 ;;
+esac
 
+if [ "$overlay_only" ]; then
+  # A partial clone may still need blobs from the previous upstream when
+  # changing its sparse checkout. Never redirect those requests to a fork
+  # with an independent history or remove somebody's work in the old tree.
+  old=$(git -C engine config --local --get remote.origin.url 2>/dev/null || :)
+  if [ -d engine/.git ] && [ "$old" != "$url" ]; then
+    echo 'The engine source changed. Move engine/ outside this checkout, then run again.' >&2
+    exit 1
+  fi
+fi
 [ -d engine/.git ] || git init -q engine
 cd engine
 if ! git cat-file -e "$commit^{commit}" 2>/dev/null; then
@@ -29,17 +47,23 @@ apply() {
   ' "$1" >> CHANGED-FILES.txt
 }
 
-# "series" lists patches in the order they go on.
+# "series" lists patches in the order they go on. A heading starts a level, and restorations are
+# the last one.
 stack() {
   [ -f "../$1/series" ] || return 0
-  local name
-  while read -r name _; do
+  local name rest
+  while read -r name rest; do
+    case "$name $rest" in '# Restoration'*) [ "$restoration" = yes ] || break ;; esac
     case $name in '' | '#'*) ;; *) apply "../$1/$name" ;; esac
   done < "../$1/series"
 }
 
-stack borrowed
-stack fixes
+# The desktop fork already contains the portable changes. A downloaded
+# archive unpacked over an old checkout may still have the retired files.
+if [ ! "$overlay_only" ]; then
+  stack borrowed
+  stack fixes
+fi
 [ "${1:-}" = fixes ] && exit
 
 if [ -d ../flip/patches ]; then
