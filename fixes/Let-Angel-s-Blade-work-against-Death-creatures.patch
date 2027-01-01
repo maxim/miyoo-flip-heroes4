@@ -1,0 +1,174 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Fri, 1 Jan 2027 12:48:00 -0500
+Subject: [PATCH] Let Angel's Blade work against Death creatures
+
+All friendly creatures should do half as much damage again to them.
+The blade has an effect with that number, and the computer's players
+count it when they judge what the blade is worth, but no fight ever
+asked for it.
+
+Death creatures are those that Holy Word harms: of Death, or undead.
+
+The Equilibris team had noticed it years ago.
+
+Found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
+
+diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
+index e03e2fb53ab9348e9a44c887d9ee50e2b5e7aef9..a2ddc96fbca3c3bea96b7e7e9c5962ca03b45e70 100644
+--- a/h4/CMakeLists.txt
++++ b/h4/CMakeLists.txt
+@@ -79,6 +79,7 @@ if(TARGET h4_lifted)
+   list(APPEND _h4_sources src/quick_boosts.cpp)
+   list(APPEND _h4_sources src/artifact_mending.cpp)
+   list(APPEND _h4_sources src/artifact_skills.cpp)
++  list(APPEND _h4_sources src/angels_blade.cpp)
+   if(ANDROID OR IOS OR H4_DESKTOP_APP OR H4_WINDOWS_APP OR H4_SWITCH_APP)
+     # The in-app installer (src/install/installer.h): GOG download or the offline installer,
+     # unpacked by innoextract (platforms/deps.sh builds it into the prefix).
+diff --git a/h4/lifter.manifest b/h4/lifter.manifest
+index 5789351b73e352a4b7ebf8e0ee2eae2de84bef08..f6511077ad7b265b57a10d26d338eec2d87891da 100644
+--- a/h4/lifter.manifest
++++ b/h4/lifter.manifest
+@@ -103,6 +103,9 @@ replace 00663640 default_artifact
+ # Artifacts that act as a Basic skill (src/artifact_skills.cpp).
+ replace 00732140 skill_power
+ 
++# Angel's Blade against Death creatures (src/angels_blade.cpp).
++replace 005EE380 attack_damage
++
+ # Dev instrumentation (src/debug_hooks.cpp; uncomment together with
+ # H4_DEBUG_HOOKS=ON):
+ # replace 008D0F20 modal_pump
+diff --git a/h4/src/angels_blade.cpp b/h4/src/angels_blade.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..aa3dd56c8691edc6dbe4ff6541bc49ae66dc34ac
+--- /dev/null
++++ b/h4/src/angels_blade.cpp
+@@ -0,0 +1,94 @@
++// Angel's Blade. It promises half as much damage again against Death creatures, and it has an effect
++// for that, for friendly creatures, in melee and from afar. The computer knows what such a blade
++// is worth to an army, but nobody asked for the effect in a fight, so it did nothing. Every blow
++// of a creature asks for it now. Death creatures are those that Holy Word harms: of Death, or undead.
++//
++// The cause was found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
++
++#include <algorithm>
++#include <cstdint>
++
++#include "runtime/runtime.h"
++
++namespace recomp::gen {
++
++void f_005EE380_lifted(::recomp::Ctx& c);
++
++namespace {
++
++constexpr uint32_t kTraits = 0x98;  // of somebody in a fight
++constexpr uint32_t kAlignment = 0x04, kHero = 0x14, kNumber = 0x40;  // their methods
++constexpr uint32_t kHasAbility = 0x30;  // a method of those who can be struck
++
++uint32_t Ask(::recomp::Ctx& c, uint32_t traits, uint32_t method) {
++  c.ecx = traits;
++  return uint32_t(CallGuest(c, Rd32(Rd32(traits) + method), {}));
++}
++
++// Whoever is struck comes as the part of them that can be struck. Gates and the like have one too.
++bool IsDeathCreature(::recomp::Ctx& c, uint32_t target) {
++  constexpr uint32_t kCreatureTarget = 0x982450, kTargetPart = 0x9B4;
++  constexpr uint32_t kDeath = 2, kUndead = 0x4D;
++  if (Rd32(target) != kCreatureTarget) return false;
++  const uint32_t traits = target - kTargetPart + kTraits;
++  if (Ask(c, traits, kHero)) return false;
++  if (Ask(c, traits, kAlignment) == kDeath) return true;
++  c.ecx = target;
++  return CallGuest(c, Rd32(Rd32(target) + kHasAbility), {kUndead}) & 0xFF;
++}
++
++// What the artifacts of a hero add to friendly creatures' blows at Death creatures, in percent.
++uint32_t Bonus(uint32_t hero, bool ranged) {
++  constexpr uint32_t kWorn = 0xAC, kSlots = 14, kSlotSize = 0x5C;  // an artifact each
++  constexpr uint32_t kEffects = 0x10;
++  constexpr uint32_t kSlayer = 0x97B6F4, kTarget = 8, kAmount = 0x0C, kMelee = 0x10, kRanged = 0x11;
++  constexpr uint32_t kFriendlyCreatures = 3;
++  uint32_t bonus = 0;
++  for (uint32_t i = 0; i < kSlots; ++i) {
++    const uint32_t slot = hero + kWorn + i * kSlotSize;
++    for (uint32_t at = Rd32(slot + kEffects); at != Rd32(slot + kEffects + 4); at += 4) {
++      const uint32_t effect = Rd32(at);
++      if (Rd32(effect) == kSlayer && Rd32(effect + kTarget) == kFriendlyCreatures &&
++          Rd8(effect + (ranged ? kRanged : kMelee))) {
++        bonus += Rd32(effect + kAmount);
++      }
++    }
++  }
++  return bonus;
++}
++
++// The same for all heroes on the side of somebody who strikes. Those who fell don't count, as with
++// every other artifact.
++uint32_t SideBonus(::recomp::Ctx& c, uint32_t attacker, bool ranged) {
++  constexpr uint32_t kBattlefield = 0xA18, kFighters = 0xD4, kFighter = 8;  // a list
++  constexpr uint32_t kIsFriendly = 0x40CEF0;  // of traits, thiscall
++  const uint32_t fighters = Rd32(Rd32(attacker + kBattlefield) + kFighters);
++  const uint32_t interface = attacker + kTraits + 4 + Rd32(Rd32(attacker + kTraits + 4) + 8);
++  uint32_t bonus = 0;
++  for (uint32_t node = Rd32(fighters); node != fighters; node = Rd32(node)) {
++    const uint32_t traits = Rd32(node + kFighter) + kTraits;
++    const uint32_t hero = Ask(c, traits, kHero);
++    if (!hero) continue;
++    const uint32_t add = Bonus(hero, ranged);
++    if (!add || !Ask(c, traits, kNumber)) continue;
++    c.ecx = traits;
++    if (CallGuest(c, kIsFriendly, {interface}) & 0xFF) bonus += add;
++  }
++  return bonus;
++}
++
++}  // namespace
++
++// int t_combat_creature::adjust_attack_damage(damage, target, ranged, distance, walls), thiscall.
++void f_005EE380(::recomp::Ctx& c) {
++  const uint32_t attacker = c.ecx, damage = c.esp + 4, target = Rd32(c.esp + 8);
++  const bool ranged = Rd8(c.esp + 12);
++  if (target && !Ask(c, attacker + kTraits, kHero) && IsDeathCreature(c, target)) {
++    const int64_t more = int64_t(int32_t(Rd32(damage))) * (100 + SideBonus(c, attacker, ranged)) / 100;
++    Wr32(damage, uint32_t(std::min<int64_t>(more, INT32_MAX)));
++  }
++  c.ecx = attacker;
++  f_005EE380_lifted(c);
++}
++
++}  // namespace recomp::gen
+diff --git a/h4/src/artifact_mending.cpp b/h4/src/artifact_mending.cpp
+index 11f361d652185cc1758e0b44a323a8244db4ffc1..d23ea040902df9d00606a7eb6faf42cfccade29a 100644
+--- a/h4/src/artifact_mending.cpp
++++ b/h4/src/artifact_mending.cpp
+@@ -35,6 +35,7 @@ enum Artifact : uint32_t {
+   kBadgeOfCourage = 16,
+   kCapeOfProtection = 31,
+   kDavidsSling = 55,
++  kAngelsBlade = 56,
+   kDragonScaleShield = 59,
+   kDwarvenShield = 62,
+   kFlamingSword = 71,
+@@ -194,6 +195,7 @@ void MendText(uint32_t artifact, std::string& text) {
+     // Creatures in a fight are "creatures", and with the heroes "targets". The elemental shields once
+     // said "targets" and got "creatures" in a patch, as only creatures gain by them. So it is with these.
+     case kAdamantineShield:
++    case kAngelsBlade:
+     case kAxeOfLegends:
+     case kCapeOfProtection:
+     case kCrusadersMace:
+diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
+index c6723830a7936e18e28f05f6eae6a3f0273776b9..1d8bc7edeae78e62f1651d885339884553ecd074 100644
+--- a/web/CMakeLists.txt
++++ b/web/CMakeLists.txt
+@@ -102,6 +102,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/fire_shield_ward.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/quick_boosts.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/artifact_mending.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/artifact_skills.cpp)
++target_sources(h4 PRIVATE ${H4_SRC}/angels_blade.cpp)
+ include(${H4_ROOT}/h4/cmake/ui_text.cmake)  # the app's words (h4/src/ui_text.h)
+ h4_ui_text(h4)
+ include(${H4_ROOT}/h4/cmake/ui_fonts.cmake)  # the settings' own fonts (h4/src/app_ui/text.h)

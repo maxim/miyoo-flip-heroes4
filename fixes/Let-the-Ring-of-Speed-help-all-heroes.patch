@@ -1,0 +1,44 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Fri, 1 Jan 2027 12:47:20 -0500
+Subject: [PATCH] Let the Ring of Speed help all heroes
+
+It speeds up all friendly targets, and only did so for the creatures
+and the hero who wears it. Other bonuses for targets name creatures
+and have nothing for heroes, or have something for all of them. Here
+the wearer is named, so heroes were meant.
+
+Found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
+
+diff --git a/h4/src/artifact_mending.cpp b/h4/src/artifact_mending.cpp
+index db22d4f26a2de33497c2ac35e818d876f7116a24..11f361d652185cc1758e0b44a323a8244db4ffc1 100644
+--- a/h4/src/artifact_mending.cpp
++++ b/h4/src/artifact_mending.cpp
+@@ -47,6 +47,7 @@ enum Artifact : uint32_t {
+   kBreezeTheFalcon = 123,
+   kPotionOfStrength = 142,
+   kRingOfProtection = 153,
++  kRingOfSpeed = 155,
+   kMayhemStaff = 185,
+   kSteadfastShield = 188,
+   kSwordOfTheGods = 193,
+@@ -64,7 +65,8 @@ constexpr uint32_t kPropertiesRead = 0xAA0B0C;       // flag
+ constexpr uint32_t kType = 8, kEffects = 0x0C, kText = 0x1C;  // of an artifact; the effects are a vector
+ constexpr uint32_t kTarget = 8, kAmount = 0x0C;      // of an effect
+ constexpr uint32_t kWearer = 0, kFriendlyCreatures = 3, kFriendlyHeroes = 4;  // targets
+-constexpr uint32_t kWeapon = 0x97BBF4, kScouting = 0x97BA14, kSpellPower = 0x97BAF4, kImmunity = 0x97B794;  // kinds of effects
++constexpr uint32_t kWeapon = 0x97BBF4, kScouting = 0x97BA14, kSpellPower = 0x97BAF4, kImmunity = 0x97B794,
++                   kSpeed = 0x97BA94;        // kinds of effects, by their methods
+ constexpr uint32_t kStringAssign = 0x401D30;         // string::assign(text, size), thiscall
+ 
+ // Guest registers, and the top of its stack, as they were.
+@@ -279,6 +281,9 @@ void MendEffects(::recomp::Ctx& c, uint32_t artifact) {
+     case kBadgeOfCourage:
+       AlsoFor(c, artifact, kImmunity, kFriendlyHeroes);
+       return AlsoFor(c, artifact, kImmunity, kWearer);
++    // Targets here too, and it has the wearer on its list beside the creatures, so heroes were
++    // thought of, but not the others.
++    case kRingOfSpeed: return AlsoFor(c, artifact, kSpeed, kFriendlyHeroes);
+     default: return;
+   }
+ }

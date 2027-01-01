@@ -1,0 +1,34 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Fri, 1 Jan 2027 12:46:29 -0500
+Subject: [PATCH] Say how much the Dragon Scale Shield protects
+
+It gives creatures 25% defense and promised 30%. The Steadfast Shield,
+of the same level, gives 30% and nothing else, while this one comes
+with Fire Resistance, so 25% is the better match. Nothing proves it,
+and then the shield stays as it has always been played.
+
+Found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
+
+diff --git a/h4/src/artifact_mending.cpp b/h4/src/artifact_mending.cpp
+index b5a2631b7a199d5a6b11708d77213eecb5fd4d35..7f152c4bb4f43ca59cc777ffa731a637521a9a03 100644
+--- a/h4/src/artifact_mending.cpp
++++ b/h4/src/artifact_mending.cpp
+@@ -27,6 +27,7 @@ void f_00547840_lifted(::recomp::Ctx& c);
+ namespace {
+ 
+ enum Artifact : uint32_t {
++  kDragonScaleShield = 59,
+   kFlamingSword = 71,
+   kThunderHammer = 197,
+   kWandOfAnimateDead = 215,
+@@ -135,6 +136,9 @@ void MendText(uint32_t artifact, std::string& text) {
+     // and says so: ten levels' worth at the start. Both numbers here moved together, so somebody made
+     // the sword stronger and left the description.
+     case kFlamingSword: return Renumber(text, artifact, kThunderHammer, {8, 70, 7}, {3, 30, 3}, {3, 40, 4});
++    // 30%, where it gives 25%. The Steadfast Shield, of the same level, gives 30% and nothing else,
++    // and this one has Fire Resistance as well.
++    case kDragonScaleShield: return Correct(text, {30, 3}, 30, 25);
+     default: return;
+   }
+ }

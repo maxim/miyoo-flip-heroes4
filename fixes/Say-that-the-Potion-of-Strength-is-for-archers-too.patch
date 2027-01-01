@@ -1,0 +1,33 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Fri, 1 Jan 2027 12:46:29 -0500
+Subject: [PATCH] Say that the Potion of Strength is for archers too
+
+It adds 25% to all damage, and promised it for melee alone. Giant
+Strength and Dragon Strength work the same way and say so. Nothing
+proves which was meant here, so the potion stays as it has always been
+played. Only the English description had to change a word.
+
+Found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
+
+diff --git a/h4/src/artifact_mending.cpp b/h4/src/artifact_mending.cpp
+index 73976aac503b0369c6ca25bfd8c870a1151db503..b95ff1aeb427334fcdfba4688c84b62244729b02 100644
+--- a/h4/src/artifact_mending.cpp
++++ b/h4/src/artifact_mending.cpp
+@@ -33,6 +33,7 @@ enum Artifact : uint32_t {
+   kDragonScaleShield = 59,
+   kFlamingSword = 71,
+   kLogbook = 103,
++  kPotionOfStrength = 142,
+   kThunderHammer = 197,
+   kWandOfAnimateDead = 215,
+   kWandOfFireballs = 219,
+@@ -165,6 +166,8 @@ void MendText(uint32_t artifact, std::string& text) {
+       }
+       return;
+     }
++    // Arrows gain by it as much as swords do.
++    case kPotionOfStrength: return Replace(text, "melee damage", "damage");
+     default: return;
+   }
+ }

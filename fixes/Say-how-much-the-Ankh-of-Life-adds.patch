@@ -1,0 +1,35 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Fri, 1 Jan 2027 12:46:29 -0500
+Subject: [PATCH] Say how much the Ankh of Life adds
+
+It adds 10% to Resurrection and promised 5%. The Statesman's Medal had
+the same mistake, and the game's own patch corrected the medal's
+description, not the medal.
+
+The Equilibris team corrected it too, years ago.
+
+Found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
+
+diff --git a/h4/src/artifact_mending.cpp b/h4/src/artifact_mending.cpp
+index 0700046ef275b8d6efa8ca2abcd0c95ce5897652..601c0d424fd3fb73495f8d020ed5d5704ff9b9d6 100644
+--- a/h4/src/artifact_mending.cpp
++++ b/h4/src/artifact_mending.cpp
+@@ -27,6 +27,7 @@ void f_00547840_lifted(::recomp::Ctx& c);
+ namespace {
+ 
+ enum Artifact : uint32_t {
++  kAnkhOfLife = 4,
+   kDavidsSling = 55,
+   kDragonScaleShield = 59,
+   kFlamingSword = 71,
+@@ -143,6 +144,9 @@ void MendText(uint32_t artifact, std::string& text) {
+     // 50% more against the fourth level, where it gives the creatures' own ability, which doubles the
+     // damage: "double", say the ability and the artifacts that give it to the hero.
+     case kDavidsSling: return Correct(text, {50, 4}, 50, 100);
++    // 5%, where it gives 10%. The Statesman's Medal made the same mistake once, and a patch put 10 into
++    // its description.
++    case kAnkhOfLife: return Correct(text, {5}, 5, 10);
+     default: return;
+   }
+ }

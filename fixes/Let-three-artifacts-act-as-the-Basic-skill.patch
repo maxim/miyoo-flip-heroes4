@@ -1,0 +1,124 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Fri, 1 Jan 2027 12:48:00 -0500
+Subject: [PATCH] Let three artifacts act as the Basic skill
+
+The Necklace of Charm, the Ankh of Life and the Statesman's Medal say
+that they act as the Basic skill if the hero doesn't have it. They
+only added their bonus to nothing: 5% for Charm's 15, and 10% for
+Resurrection's 20 and Diplomacy's 30.
+
+The game's other tables already have the Basic skill's numbers for
+such a hero, like how many creatures may join, and the window for them
+calls it Basic.
+
+Found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
+
+diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
+index ba5d7557c2fd0c3ea4b927b694ae40fd026eae6f..e03e2fb53ab9348e9a44c887d9ee50e2b5e7aef9 100644
+--- a/h4/CMakeLists.txt
++++ b/h4/CMakeLists.txt
+@@ -78,6 +78,7 @@ if(TARGET h4_lifted)
+   list(APPEND _h4_sources src/fire_shield_ward.cpp)
+   list(APPEND _h4_sources src/quick_boosts.cpp)
+   list(APPEND _h4_sources src/artifact_mending.cpp)
++  list(APPEND _h4_sources src/artifact_skills.cpp)
+   if(ANDROID OR IOS OR H4_DESKTOP_APP OR H4_WINDOWS_APP OR H4_SWITCH_APP)
+     # The in-app installer (src/install/installer.h): GOG download or the offline installer,
+     # unpacked by innoextract (platforms/deps.sh builds it into the prefix).
+diff --git a/h4/lifter.manifest b/h4/lifter.manifest
+index b6844873f08935f887cbcfbd70814b68209e15b1..5789351b73e352a4b7ebf8e0ee2eae2de84bef08 100644
+--- a/h4/lifter.manifest
++++ b/h4/lifter.manifest
+@@ -100,6 +100,9 @@ replace 005502A0 artifact_properties
+ replace 00547840 read_artifact
+ replace 00663640 default_artifact
+ 
++# Artifacts that act as a Basic skill (src/artifact_skills.cpp).
++replace 00732140 skill_power
++
+ # Dev instrumentation (src/debug_hooks.cpp; uncomment together with
+ # H4_DEBUG_HOOKS=ON):
+ # replace 008D0F20 modal_pump
+diff --git a/h4/src/artifact_skills.cpp b/h4/src/artifact_skills.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..f7ec3d0005328aa508d8740f6a242a0a3e6c159c
+--- /dev/null
++++ b/h4/src/artifact_skills.cpp
+@@ -0,0 +1,64 @@
++// Three artifacts for the neck in the hands of a hero without the skill. They add a little to Charm,
++// Resurrection or Diplomacy, and promise the Basic skill to who has none. But they only added the same
++// little to nothing. The rest of the game believes what they say: the window for those who want to join
++// calls it Basic, and how many may join is the limit of the Basic skill.
++//
++// The cause was found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
++
++#include <cstdint>
++
++#include "runtime/runtime.h"
++
++namespace recomp::gen {
++
++void f_00732140_lifted(::recomp::Ctx& c);
++
++namespace {
++
++// The artifact for a skill. The Amulet of the Undertaker, for Necromancy, adds just what Basic gives.
++uint32_t ArtifactFor(uint32_t skill) {
++  switch (skill) {
++    case 20: return 186;  // Diplomacy, Statesman's Medal
++    case 23: return 4;    // Resurrection, Ankh of Life
++    case 26: return 119;  // Charm, Necklace of Charm
++    default: return 0;
++  }
++}
++
++// What a worn artifact of this type adds to the skill.
++int32_t Bonus(uint32_t hero, uint32_t artifact, uint32_t skill) {
++  constexpr uint32_t kWorn = 0xAC, kSlots = 14, kSlotSize = 0x5C;  // an artifact each
++  constexpr uint32_t kType = 8, kEffects = 0x10;
++  constexpr uint32_t kSkillEffect = 0x97B574, kAmount = 0x0C, kSkill = 0x10;
++  for (uint32_t i = 0; i < kSlots; ++i) {
++    const uint32_t slot = hero + kWorn + i * kSlotSize;
++    if (Rd32(slot + kType) != artifact) continue;
++    for (uint32_t at = Rd32(slot + kEffects); at != Rd32(slot + kEffects + 4); at += 4) {
++      const uint32_t effect = Rd32(at);
++      if (Rd32(effect) == kSkillEffect && Rd32(effect + kSkill) == skill) return int32_t(Rd32(effect + kAmount));
++    }
++  }
++  return 0;
++}
++
++}  // namespace
++
++// int t_hero::get_skill_power(skill and mastery), thiscall.
++void f_00732140(::recomp::Ctx& c) {
++  constexpr int32_t kNone = -1, kBasic = 0;
++  const uint32_t hero = c.ecx, skill = Rd32(c.esp + 4);
++  const uint32_t type = Rd32(skill), artifact = ArtifactFor(type);
++  const int32_t bonus =
++      artifact && int32_t(Rd32(skill + 4)) == kNone ? Bonus(hero, artifact, type) : 0;
++  if (!bonus) return f_00732140_lifted(c);
++  // The Basic skill in place of what this artifact adds. Others still add theirs.
++  c.esp -= 8;
++  const uint32_t basic = c.esp;
++  Wr32(basic, type);
++  Wr32(basic + 4, uint32_t(kBasic));
++  const int32_t power = int32_t(CallGuest(c, 0x732140, {basic})) - bonus;
++  c.esp += 8 + 8;
++  c.eax = uint32_t(power);
++}
++
++}  // namespace recomp::gen
+diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
+index 49d8b0475372de55c5323f77df42395ce4122261..c6723830a7936e18e28f05f6eae6a3f0273776b9 100644
+--- a/web/CMakeLists.txt
++++ b/web/CMakeLists.txt
+@@ -101,6 +101,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/quick_defense.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/fire_shield_ward.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/quick_boosts.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/artifact_mending.cpp)
++target_sources(h4 PRIVATE ${H4_SRC}/artifact_skills.cpp)
+ include(${H4_ROOT}/h4/cmake/ui_text.cmake)  # the app's words (h4/src/ui_text.h)
+ h4_ui_text(h4)
+ include(${H4_ROOT}/h4/cmake/ui_fonts.cmake)  # the settings' own fonts (h4/src/app_ui/text.h)

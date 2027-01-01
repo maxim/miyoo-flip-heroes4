@@ -30,7 +30,7 @@ The story behind it is in my blog post, [Old cRPGs on a Cheap Plastic Handheld](
 - It reopens where you were. Turn the Flip off, even in the middle of a battle, and the next start goes on from there. That can fail, so keep saving too. Your own saves are separate.
 - The computer players need less time to think. On two maps on my Mac it was 12% and 26% less work for the processor, with the same moves.
 - Battles run closer to the speed they should have on a slow processor. In big ones, you'll still see pauses while the computer thinks.
-- Some of the game's rules work as its own texts say, and not as the original did. See [Rules that differ](#rules-that-differ).
+- Some of the game's rules and artifacts work as its own texts say, and not as the original did. See [Rules that differ](#rules-that-differ).
 - There are more fixes for the game and for ReHoMM4. You can use all of them without the rest: see [Only the fixes](#only-the-fixes).
 
 ## What you need
@@ -157,9 +157,19 @@ The original makes some mistakes with its own rules. I mend one only if the game
 - **Events on a map** that take morale, luck or creatures still take them after you load a game. They used to give a lot instead.
 - **Dividing a group between two armies** no longer loses creatures, and **heroes in a Sanctuary** come along to a campaign's next map.
 
-The saves are the same. You can load old ones, and go back to an older engine with new ones.
+Some artifacts did something else than their description says. Now the two agree. If the rest of the game shows that the artifact was wrong, it changed:
 
-[sushi-shi](https://github.com/sushi-shi/homm4-decomp) found most of these mistakes, and [lisu188](https://github.com/lisu188/heroes4k) the one with the events. To play by the original's rules, delete the lines from `Keep-creatures-that-return-from-a-split.patch` on in `fixes/series` before you build.
+- **Angel's Blade** strengthens your creatures against creatures of Death. It did nothing.
+- **The Mayhem Staff** strengthens Fireball too, as all other Chaos spells that do damage.
+- **The Badge of Courage** protects heroes as well as creatures, and **the Ring of Speed** speeds up all heroes, not only the one who wears it.
+- **The Ankh of Life, the Necklace of Charm and the Statesman's Medal** work like the Basic skill for a hero who doesn't have it. They gave much less.
+- **The Greatsword** has 13 attack, not 12.5, and **Breeze the Falcon** 2 scouting, not 1.
+
+Otherwise the artifact works as it always has, and its description changed. That's so for the Wand of Fireballs, the Wand of Healing, the Flaming Sword, the Dragon Scale Shield, David's Sling, the Logbook of the Master Sailor, the Potion of Strength, and a dozen that are for creatures and said they're for heroes too, or the other way round. Each patch says what it's based on, and if that's only a guess.
+
+The saves are the same. You can load old ones, artifacts included, and go back to an older engine with new ones.
+
+[sushi-shi](https://github.com/sushi-shi/homm4-decomp) found most of these mistakes, and [lisu188](https://github.com/lisu188/heroes4k) the one with the events. To play by the original's rules, delete the lines from `Keep-creatures-that-return-from-a-split.patch` on in `fixes/series` before you build. To leave out only the artifacts, delete those from `Say-how-much-two-wands-begin-with.patch` on.
 
 ## Saves, updates and going back
 

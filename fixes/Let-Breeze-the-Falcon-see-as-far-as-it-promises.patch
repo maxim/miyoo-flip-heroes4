@@ -1,0 +1,41 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Fri, 1 Jan 2027 12:47:19 -0500
+Subject: [PATCH] Let Breeze the Falcon see as far as it promises
+
+It says 2 and gave 1. That's what the Telescope gives, the plainest
+kind of artifact there is. The Viewing Crystal, one level up, gives 2,
+and the falcon is a level above that.
+
+Found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
+
+diff --git a/h4/src/artifact_mending.cpp b/h4/src/artifact_mending.cpp
+index 2c7f4189c7f394a010df25bb23fbd68f01e11ba8..6b85131db1b0f75a68e04a4653e3da3349d60ed9 100644
+--- a/h4/src/artifact_mending.cpp
++++ b/h4/src/artifact_mending.cpp
+@@ -43,6 +43,7 @@ enum Artifact : uint32_t {
+   kMindShield = 114,
+   kCrusadersMace = 117,
+   kMullichsHelm = 118,
++  kBreezeTheFalcon = 123,
+   kPotionOfStrength = 142,
+   kRingOfProtection = 153,
+   kSteadfastShield = 188,
+@@ -59,7 +60,7 @@ constexpr uint32_t kProperties = 0xA9A618, kPropertiesSize = 0x68, kPropertiesTe
+ constexpr uint32_t kPropertiesRead = 0xAA0B0C;       // flag
+ constexpr uint32_t kType = 8, kEffects = 0x0C, kText = 0x1C;  // of an artifact; the effects are a vector
+ constexpr uint32_t kAmount = 0x0C;                   // of an effect
+-constexpr uint32_t kWeapon = 0x97BBF4;               // kinds of effects, by their methods
++constexpr uint32_t kWeapon = 0x97BBF4, kScouting = 0x97BA14;  // kinds of effects, by their methods
+ constexpr uint32_t kStringAssign = 0x401D30;         // string::assign(text, size), thiscall
+ 
+ // Guest registers, and the top of its stack, as they were.
+@@ -229,6 +230,8 @@ void MendEffects(uint32_t artifact) {
+     // 12.5, in tenths, where it says 13. Patch 3.0 took six weapons of its level from 7.5 to the 8 that
+     // they said, and missed this one. (This one isn't from homm4-decomp.)
+     case kGreatsword: return ChangeAmount(artifact, kWeapon, 125, 130);
++    // 1, where it says 2. The Telescope gives 1 and the Viewing Crystal 2, and the falcon is above both.
++    case kBreezeTheFalcon: return ChangeAmount(artifact, kScouting, 1, 2);
+     default: return;
+   }
+ }

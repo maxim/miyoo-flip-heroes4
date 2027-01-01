@@ -1,0 +1,228 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Fri, 1 Jan 2027 12:45:52 -0500
+Subject: [PATCH] Say how much two wands begin with
+
+A wand begins each combat with the cost of its spell, rounded up to
+whole rounds of the 2 points that it regenerates, and eight of ten say
+so. The Wand of Fireballs promised 8 and began with 6, the Wand of
+Healing promised 2 and began with 4. Both had the number of a spell
+one level off.
+
+Only the number changes, in whatever language the game is, and only if
+the description has the numbers that are expected. Healing has 2
+twice, so another wand's description says which is which. Artifacts
+from a saved game bring their description along, so those are mended
+as well, except one with 2 twice in another language than the game.
+
+Found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
+
+diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
+index 2f166e243808c494cac8994dc8fb0bcf1b55f041..ba5d7557c2fd0c3ea4b927b694ae40fd026eae6f 100644
+--- a/h4/CMakeLists.txt
++++ b/h4/CMakeLists.txt
+@@ -77,6 +77,7 @@ if(TARGET h4_lifted)
+   list(APPEND _h4_sources src/quick_defense.cpp)
+   list(APPEND _h4_sources src/fire_shield_ward.cpp)
+   list(APPEND _h4_sources src/quick_boosts.cpp)
++  list(APPEND _h4_sources src/artifact_mending.cpp)
+   if(ANDROID OR IOS OR H4_DESKTOP_APP OR H4_WINDOWS_APP OR H4_SWITCH_APP)
+     # The in-app installer (src/install/installer.h): GOG download or the offline installer,
+     # unpacked by innoextract (platforms/deps.sh builds it into the prefix).
+diff --git a/h4/lifter.manifest b/h4/lifter.manifest
+index 4ada121abdb2a294cd9ee28e3b36164bf06fc736..dcf04785fb2a9ea7f8e1d92eead8615a423095c2 100644
+--- a/h4/lifter.manifest
++++ b/h4/lifter.manifest
+@@ -95,6 +95,10 @@ replace 00554450 delayed_effect
+ # Boosts that end with a quick combat (src/quick_boosts.cpp).
+ replace 008489F0 finalize_quick_combat
+ 
++# Artifacts that do something else than they say (src/artifact_mending.cpp).
++replace 005502A0 artifact_properties
++replace 00547840 read_artifact
++
+ # Dev instrumentation (src/debug_hooks.cpp; uncomment together with
+ # H4_DEBUG_HOOKS=ON):
+ # replace 008D0F20 modal_pump
+diff --git a/h4/src/artifact_mending.cpp b/h4/src/artifact_mending.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..98a2b5a28902f3bf58f6290bfc7702d850e1030f
+--- /dev/null
++++ b/h4/src/artifact_mending.cpp
+@@ -0,0 +1,164 @@
++// Artifacts whose description and effect say different things. Each was settled on its own, by what
++// the rest of the game says was meant: either the description gets the right number, or the artifact
++// the right effect.
++//
++// A description is in the language of whoever made the game's files, so numbers are only put in place
++// of numbers, and only if the description has just the ones that are expected. Words are changed in
++// English alone. Artifacts bring both their description and their effects along in a saved game, so
++// those that are loaded are mended like new ones.
++//
++// The causes were found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0), where it isn't said
++// otherwise.
++
++#include <algorithm>
++#include <cstdint>
++#include <cstring>
++#include <iterator>
++#include <string>
++#include <vector>
++
++#include "runtime/runtime.h"
++
++namespace recomp::gen {
++
++void f_005502A0_lifted(::recomp::Ctx& c);
++void f_00547840_lifted(::recomp::Ctx& c);
++
++namespace {
++
++enum Artifact : uint32_t {
++  kWandOfAnimateDead = 215,
++  kWandOfFireballs = 219,
++  kWandOfHealing = 221,
++};
++
++constexpr uint32_t kArtifacts = 0xF8;
++constexpr uint32_t kProperties = 0xA9A618, kPropertiesSize = 0x68, kPropertiesText = 0x30;
++constexpr uint32_t kPropertiesRead = 0xAA0B0C;       // flag
++constexpr uint32_t kType = 8, kText = 0x1C;          // of an artifact
++constexpr uint32_t kStringAssign = 0x401D30;         // string::assign(text, size), thiscall
++
++// Guest registers, and the top of its stack, as they were.
++class Registers {
++ public:
++  explicit Registers(::recomp::Ctx& c) : c_(c), eax_(c.eax), ecx_(c.ecx), edx_(c.edx), esp_(c.esp) {}
++  ~Registers() { c_.eax = eax_, c_.ecx = ecx_, c_.edx = edx_, c_.esp = esp_; }
++
++ private:
++  ::recomp::Ctx& c_;
++  uint32_t eax_, ecx_, edx_, esp_;
++};
++
++std::string ReadString(uint32_t string) {
++  const uint32_t text = Rd32(string + 4);
++  return text ? std::string(reinterpret_cast<const char*>(GPtr(text)), Rd32(string + 8)) : std::string();
++}
++
++void WriteString(::recomp::Ctx& c, uint32_t string, const std::string& text) {
++  const Registers registers(c);
++  c.esp -= uint32_t(text.size() + 3) & ~3u;
++  const uint32_t copy = c.esp;
++  std::memcpy(GPtr(copy), text.data(), text.size());
++  c.ecx = string;
++  CallGuest(c, kStringAssign, {copy, uint32_t(text.size())});
++}
++
++uint32_t TextOf(uint32_t artifact) { return kProperties + artifact * kPropertiesSize + kPropertiesText; }
++
++struct Number {
++  size_t at, size;
++  int value;
++};
++
++std::vector<Number> Numbers(const std::string& text) {
++  std::vector<Number> numbers;
++  const auto digit = [&text](size_t i) { return i < text.size() && text[i] >= '0' && text[i] <= '9'; };
++  for (size_t i = 0; i < text.size(); ++i) {
++    if (!digit(i)) continue;
++    Number number{i, 0, 0};
++    for (; digit(i); ++i, ++number.size) number.value = std::min(number.value * 10 + text[i] - '0', 10000);
++    numbers.push_back(number);
++  }
++  return numbers;
++}
++
++std::string WithoutNumbers(const std::string& text) {
++  std::string words;
++  std::copy_if(text.begin(), text.end(), std::back_inserter(words), [](char c) { return c < '0' || c > '9'; });
++  return words;
++}
++
++// Puts the numbers of `to` in place of those in `from`, which are in the order of a sibling's `as`.
++// Where the sibling's description has its numbers in another order, this one should too. That's only
++// so within one language, and a saved game can bring a description in another.
++void Renumber(std::string& text, uint32_t artifact, uint32_t sibling, const std::vector<int>& as,
++              const std::vector<int>& from, const std::vector<int>& to) {
++  if (WithoutNumbers(text) != WithoutNumbers(ReadString(TextOf(artifact)))) return;
++  const std::vector<Number> numbers = Numbers(text), order = Numbers(ReadString(TextOf(sibling)));
++  if (numbers.size() != from.size() || order.size() != as.size()) return;
++  std::vector<int> wanted(numbers.size());
++  std::vector<bool> taken(as.size());
++  for (size_t i = 0; i < numbers.size(); ++i) {
++    const size_t role = size_t(std::find(as.begin(), as.end(), order[i].value) - as.begin());
++    if (role == as.size() || taken[role] || numbers[i].value != from[role]) return;
++    taken[role] = true;
++    wanted[i] = to[role];
++  }
++  for (size_t i = numbers.size(); i-- > 0;) {
++    text.replace(numbers[i].at, numbers[i].size, std::to_string(wanted[i]));
++  }
++}
++
++// Puts one number in place of another, if the description has just the expected ones, in any order.
++void Correct(std::string& text, std::vector<int> expected, int from, int to) {
++  const std::vector<Number> numbers = Numbers(text);
++  std::vector<int> values;
++  for (const Number& number : numbers) values.push_back(number.value);
++  std::sort(values.begin(), values.end());
++  std::sort(expected.begin(), expected.end());
++  if (values != expected || std::count(values.begin(), values.end(), from) != 1) return;
++  for (const Number& number : numbers) {
++    if (number.value == from) return void(text.replace(number.at, number.size, std::to_string(to)));
++  }
++}
++
++void MendText(uint32_t artifact, std::string& text) {
++  switch (artifact) {
++    // A wand has the cost of its spell when a combat begins, rounded up to whole rounds of the 2
++    // points that it regenerates, and all the others say so. These two said 8 and 2, as if Fireball,
++    // of the third level, were of the fourth, and Heal, of the second, of the first.
++    case kWandOfFireballs: return Correct(text, {8, 2}, 8, 6);
++    case kWandOfHealing: return Renumber(text, artifact, kWandOfAnimateDead, {4, 2}, {2, 2}, {4, 2});
++    default: return;
++  }
++}
++
++void MendTextAt(::recomp::Ctx& c, uint32_t artifact, uint32_t string) {
++  const std::string text = ReadString(string);
++  std::string mended = text;
++  MendText(artifact, mended);
++  if (mended != text) WriteString(c, string, mended);
++}
++
++}  // namespace
++
++// get_properties(artifact), cdecl. The first call reads the table with everybody's description.
++void f_005502A0(::recomp::Ctx& c) {
++  const bool read = Rd8(kPropertiesRead);
++  f_005502A0_lifted(c);
++  if (read || !Rd8(kPropertiesRead)) return;
++  for (uint32_t artifact = 0; artifact < kArtifacts; ++artifact) MendTextAt(c, artifact, TextOf(artifact));
++}
++
++// bool t_artifact::read(stream), thiscall.
++void f_00547840(::recomp::Ctx& c) {
++  constexpr uint32_t kGetProperties = 0x5502A0;
++  const uint32_t artifact = c.ecx;
++  f_00547840_lifted(c);
++  if (!(c.eax & 0xFF) || Rd32(artifact + kType) >= kArtifacts) return;
++  const Registers registers(c);
++  CallGuest(c, kGetProperties, {0});  // the siblings' descriptions
++  MendTextAt(c, Rd32(artifact + kType), artifact + kText);
++}
++
++}  // namespace recomp::gen
+diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
+index aae0fd6d837fb949392e3d5a6b3e429e9c66a1cf..49d8b0475372de55c5323f77df42395ce4122261 100644
+--- a/web/CMakeLists.txt
++++ b/web/CMakeLists.txt
+@@ -100,6 +100,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/own_mirror.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/quick_defense.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/fire_shield_ward.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/quick_boosts.cpp)
++target_sources(h4 PRIVATE ${H4_SRC}/artifact_mending.cpp)
+ include(${H4_ROOT}/h4/cmake/ui_text.cmake)  # the app's words (h4/src/ui_text.h)
+ h4_ui_text(h4)
+ include(${H4_ROOT}/h4/cmake/ui_fonts.cmake)  # the settings' own fonts (h4/src/app_ui/text.h)

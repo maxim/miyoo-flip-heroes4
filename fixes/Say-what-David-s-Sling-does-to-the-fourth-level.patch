@@ -1,0 +1,33 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Fri, 1 Jan 2027 12:46:29 -0500
+Subject: [PATCH] Say what David's Sling does to the fourth level
+
+It gives friendly creatures the same ability that Giantslayers have,
+and that one doubles the damage. The ability's own description says
+so; only the sling promised 50% more.
+
+Found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
+
+diff --git a/h4/src/artifact_mending.cpp b/h4/src/artifact_mending.cpp
+index 7f152c4bb4f43ca59cc777ffa731a637521a9a03..0700046ef275b8d6efa8ca2abcd0c95ce5897652 100644
+--- a/h4/src/artifact_mending.cpp
++++ b/h4/src/artifact_mending.cpp
+@@ -27,6 +27,7 @@ void f_00547840_lifted(::recomp::Ctx& c);
+ namespace {
+ 
+ enum Artifact : uint32_t {
++  kDavidsSling = 55,
+   kDragonScaleShield = 59,
+   kFlamingSword = 71,
+   kThunderHammer = 197,
+@@ -139,6 +140,9 @@ void MendText(uint32_t artifact, std::string& text) {
+     // 30%, where it gives 25%. The Steadfast Shield, of the same level, gives 30% and nothing else,
+     // and this one has Fire Resistance as well.
+     case kDragonScaleShield: return Correct(text, {30, 3}, 30, 25);
++    // 50% more against the fourth level, where it gives the creatures' own ability, which doubles the
++    // damage: "double", say the ability and the artifacts that give it to the hero.
++    case kDavidsSling: return Correct(text, {50, 4}, 50, 100);
+     default: return;
+   }
+ }

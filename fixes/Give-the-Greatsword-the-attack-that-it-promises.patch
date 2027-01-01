@@ -1,0 +1,105 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Fri, 1 Jan 2027 12:47:19 -0500
+Subject: [PATCH] Give the Greatsword the attack that it promises
+
+It says 13 and gave 12.5. Patch 3.0 took six other weapons of its
+level from 7.5 to the 8 that their descriptions said, and missed this
+one.
+
+Artifacts from a saved game bring their effects along, so those are
+mended as well.
+
+diff --git a/h4/lifter.manifest b/h4/lifter.manifest
+index dcf04785fb2a9ea7f8e1d92eead8615a423095c2..b6844873f08935f887cbcfbd70814b68209e15b1 100644
+--- a/h4/lifter.manifest
++++ b/h4/lifter.manifest
+@@ -98,6 +98,7 @@ replace 008489F0 finalize_quick_combat
+ # Artifacts that do something else than they say (src/artifact_mending.cpp).
+ replace 005502A0 artifact_properties
+ replace 00547840 read_artifact
++replace 00663640 default_artifact
+ 
+ # Dev instrumentation (src/debug_hooks.cpp; uncomment together with
+ # H4_DEBUG_HOOKS=ON):
+diff --git a/h4/src/artifact_mending.cpp b/h4/src/artifact_mending.cpp
+index ae35271edbfb24cfae7797de816a1a846a2cf729..2c7f4189c7f394a010df25bb23fbd68f01e11ba8 100644
+--- a/h4/src/artifact_mending.cpp
++++ b/h4/src/artifact_mending.cpp
+@@ -24,6 +24,7 @@ namespace recomp::gen {
+ 
+ void f_005502A0_lifted(::recomp::Ctx& c);
+ void f_00547840_lifted(::recomp::Ctx& c);
++void f_00663640_lifted(::recomp::Ctx& c);
+ 
+ namespace {
+ 
+@@ -36,6 +37,7 @@ enum Artifact : uint32_t {
+   kDragonScaleShield = 59,
+   kDwarvenShield = 62,
+   kFlamingSword = 71,
++  kGreatsword = 79,
+   kHelmOfCommand = 85,
+   kLogbook = 103,
+   kMindShield = 114,
+@@ -55,7 +57,9 @@ enum Artifact : uint32_t {
+ constexpr uint32_t kArtifacts = 0xF8;
+ constexpr uint32_t kProperties = 0xA9A618, kPropertiesSize = 0x68, kPropertiesText = 0x30;
+ constexpr uint32_t kPropertiesRead = 0xAA0B0C;       // flag
+-constexpr uint32_t kType = 8, kText = 0x1C;          // of an artifact
++constexpr uint32_t kType = 8, kEffects = 0x0C, kText = 0x1C;  // of an artifact; the effects are a vector
++constexpr uint32_t kAmount = 0x0C;                   // of an effect
++constexpr uint32_t kWeapon = 0x97BBF4;               // kinds of effects, by their methods
+ constexpr uint32_t kStringAssign = 0x401D30;         // string::assign(text, size), thiscall
+ 
+ // Guest registers, and the top of its stack, as they were.
+@@ -207,6 +211,28 @@ void MendTextAt(::recomp::Ctx& c, uint32_t artifact, uint32_t string) {
+   if (mended != text) WriteString(c, string, mended);
+ }
+ 
++std::vector<uint32_t> Effects(uint32_t artifact) {
++  const uint32_t begin = Rd32(artifact + kEffects + 4), end = Rd32(artifact + kEffects + 8);
++  std::vector<uint32_t> effects;
++  for (uint32_t at = begin; at != end; at += 4) effects.push_back(Rd32(at));
++  return effects;
++}
++
++void ChangeAmount(uint32_t artifact, uint32_t kind, uint32_t from, uint32_t to) {
++  for (const uint32_t effect : Effects(artifact)) {
++    if (Rd32(effect) == kind && Rd32(effect + kAmount) == from) Wr32(effect + kAmount, to);
++  }
++}
++
++void MendEffects(uint32_t artifact) {
++  switch (Rd32(artifact + kType)) {
++    // 12.5, in tenths, where it says 13. Patch 3.0 took six weapons of its level from 7.5 to the 8 that
++    // they said, and missed this one. (This one isn't from homm4-decomp.)
++    case kGreatsword: return ChangeAmount(artifact, kWeapon, 125, 130);
++    default: return;
++  }
++}
++
+ }  // namespace
+ 
+ // get_properties(artifact), cdecl. The first call reads the table with everybody's description.
+@@ -217,6 +243,12 @@ void f_005502A0(::recomp::Ctx& c) {
+   for (uint32_t artifact = 0; artifact < kArtifacts; ++artifact) MendTextAt(c, artifact, TextOf(artifact));
+ }
+ 
++// get_default_artifact(result, artifact), cdecl.
++void f_00663640(::recomp::Ctx& c) {
++  f_00663640_lifted(c);
++  MendEffects(c.eax);
++}
++
+ // bool t_artifact::read(stream), thiscall.
+ void f_00547840(::recomp::Ctx& c) {
+   constexpr uint32_t kGetProperties = 0x5502A0;
+@@ -226,6 +258,7 @@ void f_00547840(::recomp::Ctx& c) {
+   const Registers registers(c);
+   CallGuest(c, kGetProperties, {0});  // the siblings' descriptions
+   MendTextAt(c, Rd32(artifact + kType), artifact + kText);
++  MendEffects(artifact);
+ }
+ 
+ }  // namespace recomp::gen

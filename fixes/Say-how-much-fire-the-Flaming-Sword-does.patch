@@ -1,0 +1,37 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Fri, 1 Jan 2027 12:46:29 -0500
+Subject: [PATCH] Say how much fire the Flaming Sword does
+
+It does 40 damage and 4 for each level of the hero, and promised 30
+and 3. The Thunder Hammer keeps the same ratio of ten to one with 70
+and 7, and says so. Both of the sword's numbers moved together, which
+looks like a change to the sword that its description missed, so the
+sword stays as it has always been played.
+
+Found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
+
+diff --git a/h4/src/artifact_mending.cpp b/h4/src/artifact_mending.cpp
+index 98a2b5a28902f3bf58f6290bfc7702d850e1030f..b5a2631b7a199d5a6b11708d77213eecb5fd4d35 100644
+--- a/h4/src/artifact_mending.cpp
++++ b/h4/src/artifact_mending.cpp
+@@ -27,6 +27,8 @@ void f_00547840_lifted(::recomp::Ctx& c);
+ namespace {
+ 
+ enum Artifact : uint32_t {
++  kFlamingSword = 71,
++  kThunderHammer = 197,
+   kWandOfAnimateDead = 215,
+   kWandOfFireballs = 219,
+   kWandOfHealing = 221,
+@@ -129,6 +131,10 @@ void MendText(uint32_t artifact, std::string& text) {
+     // of the third level, were of the fourth, and Heal, of the second, of the first.
+     case kWandOfFireballs: return Correct(text, {8, 2}, 8, 6);
+     case kWandOfHealing: return Renumber(text, artifact, kWandOfAnimateDead, {4, 2}, {2, 2}, {4, 2});
++    // 30 and 3 for each level, where it does 40 and 4. The Thunder Hammer, a step above, does 70 and 7
++    // and says so: ten levels' worth at the start. Both numbers here moved together, so somebody made
++    // the sword stronger and left the description.
++    case kFlamingSword: return Renumber(text, artifact, kThunderHammer, {8, 70, 7}, {3, 30, 3}, {3, 40, 4});
+     default: return;
+   }
+ }

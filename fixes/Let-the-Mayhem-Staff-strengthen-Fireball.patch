@@ -1,0 +1,85 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Fri, 1 Jan 2027 12:47:19 -0500
+Subject: [PATCH] Let the Mayhem Staff strengthen Fireball
+
+It adds half to all spells of Chaos that do damage, and has a list of
+them. Fireball was missing, the only one of them all.
+
+Found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
+
+diff --git a/h4/src/artifact_mending.cpp b/h4/src/artifact_mending.cpp
+index 6b85131db1b0f75a68e04a4653e3da3349d60ed9..3ac312be143aeb2eacaaabffed61264f206a111f 100644
+--- a/h4/src/artifact_mending.cpp
++++ b/h4/src/artifact_mending.cpp
+@@ -46,6 +46,7 @@ enum Artifact : uint32_t {
+   kBreezeTheFalcon = 123,
+   kPotionOfStrength = 142,
+   kRingOfProtection = 153,
++  kMayhemStaff = 185,
+   kSteadfastShield = 188,
+   kSwordOfTheGods = 193,
+   kThunderHammer = 197,
+@@ -56,11 +57,12 @@ enum Artifact : uint32_t {
+ };
+ 
+ constexpr uint32_t kArtifacts = 0xF8;
++constexpr uint32_t kFireball = 43;  // spell
+ constexpr uint32_t kProperties = 0xA9A618, kPropertiesSize = 0x68, kPropertiesText = 0x30;
+ constexpr uint32_t kPropertiesRead = 0xAA0B0C;       // flag
+ constexpr uint32_t kType = 8, kEffects = 0x0C, kText = 0x1C;  // of an artifact; the effects are a vector
+ constexpr uint32_t kAmount = 0x0C;                   // of an effect
+-constexpr uint32_t kWeapon = 0x97BBF4, kScouting = 0x97BA14;  // kinds of effects, by their methods
++constexpr uint32_t kWeapon = 0x97BBF4, kScouting = 0x97BA14, kSpellPower = 0x97BAF4;  // kinds of effects
+ constexpr uint32_t kStringAssign = 0x401D30;         // string::assign(text, size), thiscall
+ 
+ // Guest registers, and the top of its stack, as they were.
+@@ -225,13 +227,29 @@ void ChangeAmount(uint32_t artifact, uint32_t kind, uint32_t from, uint32_t to)
+   }
+ }
+ 
+-void MendEffects(uint32_t artifact) {
++void AddSpell(::recomp::Ctx& c, uint32_t artifact, uint32_t kind, uint32_t spell) {
++  constexpr uint32_t kSpells = 0x10;        // of an effect with a set of spells
++  constexpr uint32_t kInsert = 0x666340;    // set::insert(result, spell), thiscall. Once is enough.
++  for (const uint32_t effect : Effects(artifact)) {
++    if (Rd32(effect) != kind) continue;
++    const Registers registers(c);
++    c.esp -= 12;
++    const uint32_t result = c.esp, value = result + 8;
++    Wr32(value, spell);
++    c.ecx = effect + kSpells;
++    CallGuest(c, kInsert, {result, value});
++  }
++}
++
++void MendEffects(::recomp::Ctx& c, uint32_t artifact) {
+   switch (Rd32(artifact + kType)) {
+     // 12.5, in tenths, where it says 13. Patch 3.0 took six weapons of its level from 7.5 to the 8 that
+     // they said, and missed this one. (This one isn't from homm4-decomp.)
+     case kGreatsword: return ChangeAmount(artifact, kWeapon, 125, 130);
+     // 1, where it says 2. The Telescope gives 1 and the Viewing Crystal 2, and the falcon is above both.
+     case kBreezeTheFalcon: return ChangeAmount(artifact, kScouting, 1, 2);
++    // For every Chaos spell that does damage at once, it says, but Fireball wasn't in the list.
++    case kMayhemStaff: return AddSpell(c, artifact, kSpellPower, kFireball);
+     default: return;
+   }
+ }
+@@ -249,7 +267,7 @@ void f_005502A0(::recomp::Ctx& c) {
+ // get_default_artifact(result, artifact), cdecl.
+ void f_00663640(::recomp::Ctx& c) {
+   f_00663640_lifted(c);
+-  MendEffects(c.eax);
++  MendEffects(c, c.eax);
+ }
+ 
+ // bool t_artifact::read(stream), thiscall.
+@@ -261,7 +279,7 @@ void f_00547840(::recomp::Ctx& c) {
+   const Registers registers(c);
+   CallGuest(c, kGetProperties, {0});  // the siblings' descriptions
+   MendTextAt(c, Rd32(artifact + kType), artifact + kText);
+-  MendEffects(artifact);
++  MendEffects(c, artifact);
+ }
+ 
+ }  // namespace recomp::gen

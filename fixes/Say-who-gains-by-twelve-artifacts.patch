@@ -1,0 +1,72 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Fri, 1 Jan 2027 12:46:29 -0500
+Subject: [PATCH] Say who gains by twelve artifacts
+
+"Targets" are creatures and heroes, "creatures" only creatures. Ten
+shields, weapons, rings and the like promised their bonus to targets
+and give it to creatures, as does half of Mullich's Helm. The five
+elemental shields had the same mistake, and the game's own patch 1.3
+corrected their descriptions. The Mind Shield is the other way round:
+it protects heroes too, like everything else against a spell.
+
+English only. Other languages may use one word for both.
+
+Found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
+
+diff --git a/h4/src/artifact_mending.cpp b/h4/src/artifact_mending.cpp
+index b95ff1aeb427334fcdfba4688c84b62244729b02..ae35271edbfb24cfae7797de816a1a846a2cf729 100644
+--- a/h4/src/artifact_mending.cpp
++++ b/h4/src/artifact_mending.cpp
+@@ -28,16 +28,28 @@ void f_00547840_lifted(::recomp::Ctx& c);
+ namespace {
+ 
+ enum Artifact : uint32_t {
++  kAdamantineShield = 1,
+   kAnkhOfLife = 4,
++  kAxeOfLegends = 15,
++  kCapeOfProtection = 31,
+   kDavidsSling = 55,
+   kDragonScaleShield = 59,
++  kDwarvenShield = 62,
+   kFlamingSword = 71,
++  kHelmOfCommand = 85,
+   kLogbook = 103,
++  kMindShield = 114,
++  kCrusadersMace = 117,
++  kMullichsHelm = 118,
+   kPotionOfStrength = 142,
++  kRingOfProtection = 153,
++  kSteadfastShield = 188,
++  kSwordOfTheGods = 193,
+   kThunderHammer = 197,
+   kWandOfAnimateDead = 215,
+   kWandOfFireballs = 219,
+   kWandOfHealing = 221,
++  kWarlordsRing = 226,
+ };
+ 
+ constexpr uint32_t kArtifacts = 0xF8;
+@@ -168,6 +180,22 @@ void MendText(uint32_t artifact, std::string& text) {
+     }
+     // Arrows gain by it as much as swords do.
+     case kPotionOfStrength: return Replace(text, "melee damage", "damage");
++    // Creatures in a fight are "creatures", and with the heroes "targets". The elemental shields once
++    // said "targets" and got "creatures" in a patch, as only creatures gain by them. So it is with these.
++    case kAdamantineShield:
++    case kAxeOfLegends:
++    case kCapeOfProtection:
++    case kCrusadersMace:
++    case kDwarvenShield:
++    case kHelmOfCommand:
++    case kRingOfProtection:
++    case kSteadfastShield:
++    case kSwordOfTheGods:
++    case kWarlordsRing: return Replace(text, "riendly targets", "riendly creatures");
++    // Morale for everybody, speed for creatures.
++    case kMullichsHelm: return Replace(text, " and +1", ", and creatures get +1");
++    // And this one protects the heroes too, like all that make immune to a spell.
++    case kMindShield: return Replace(text, "riendly creatures", "riendly targets");
+     default: return;
+   }
+ }
