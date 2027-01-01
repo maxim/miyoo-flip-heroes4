@@ -23,10 +23,10 @@ index 654dc80dd598c3b2d3f1531cc9eddfb5e283c4a3..a120ea7b2dfbdce82967fd9ceae3e598
      # The in-app installer (src/install/installer.h): GOG download or the offline installer,
      # unpacked by innoextract (platforms/deps.sh builds it into the prefix).
 diff --git a/h4/lifter.manifest b/h4/lifter.manifest
-index bfea996fdd426700c897f00b6f10264c4b371789..62d82f361bc169c0ffdcc90d0c60930f43af105d 100644
+index f41153dc18e34993bfba19f6feb42065afe98c94..9838d7572b3cafe88847621c048f926a4b9e24d6 100644
 --- a/h4/lifter.manifest
 +++ b/h4/lifter.manifest
-@@ -83,6 +83,9 @@ replace 00718D60 armageddon
+@@ -87,6 +87,9 @@ replace 00718D60 armageddon
  # The second strike at a stunned target (src/second_strike.cpp).
  replace 0056F290 melee_retaliation
  

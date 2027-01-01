@@ -22,10 +22,10 @@ index 93acee6b9f3800620b7d25bed69e2e707f66d917..b490c9c02265973e4ad201a44a6610db
      # The in-app installer (src/install/installer.h): GOG download or the offline installer,
      # unpacked by innoextract (platforms/deps.sh builds it into the prefix).
 diff --git a/h4/lifter.manifest b/h4/lifter.manifest
-index 74b5a8cd9c7afe0e432812e13215cc1819b6a972..f2008830627f4911a6b782e70668807b88c6b3ab 100644
+index 1cab75842b26b482abcc4097c756f36354a4bb9a..b4ea161a5a910b03d7cc00dfd68ba7dab25c3d2f 100644
 --- a/h4/lifter.manifest
 +++ b/h4/lifter.manifest
-@@ -77,6 +77,9 @@ replace 0081F680 read_population
+@@ -81,6 +81,9 @@ replace 0081F680 read_population
  # What creatures give each other in a loaded fight (src/loaded_bonuses.cpp).
  replace 0062AB90 combat_window_loaded
  

@@ -30,6 +30,7 @@ The story behind it is in my blog post, [Old cRPGs on a Cheap Plastic Handheld](
 - It reopens where you were. Turn the Flip off, even in the middle of a battle, and the next start goes on from there. That can fail, so keep saving too. Your own saves are separate.
 - The computer players need less time to think. On two maps on my Mac it was 12% and 26% less work for the processor, with the same moves.
 - Battles run closer to the speed they should have on a slow processor. In big ones, you'll still see pauses while the computer thinks.
+- Very rarely, the original crashed or froze when a battle opened or ended, because it's made for one processor. That's mended.
 - Some of the game's rules and artifacts work as its own texts say, and not as the original did. See [Rules that differ](#rules-that-differ).
 - There are more fixes for the game and for ReHoMM4. You can use all of them without the rest: see [Only the fixes](#only-the-fixes).
 

@@ -23,10 +23,10 @@ index a08d171aaf780ea4e7b474366e266c282d8d4f57..020fbeed7677f95e60b2362e70644906
      # The in-app installer (src/install/installer.h): GOG download or the offline installer,
      # unpacked by innoextract (platforms/deps.sh builds it into the prefix).
 diff --git a/h4/lifter.manifest b/h4/lifter.manifest
-index f188eaa20e5df0c5737d9be8145fb53b83dd8a69..1639dc30ba459c4f09f43fd9e427d9a4e4afc773 100644
+index 96d848ca759a2b27ca5e695ef9e5ec544dbfd330..a90c881e0952ef3f687c543613b852868c4af0a6 100644
 --- a/h4/lifter.manifest
 +++ b/h4/lifter.manifest
-@@ -89,6 +89,9 @@ replace 00575BB0 add_action
+@@ -93,6 +93,9 @@ replace 00575BB0 add_action
  # Defense in quick combat (src/quick_defense.cpp).
  replace 00845D90 quick_damage
  

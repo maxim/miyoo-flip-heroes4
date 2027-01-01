@@ -1,0 +1,579 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Fri, 1 Jan 2027 14:32:47 -0500
+Subject: [PATCH] Count shared objects and texts atomically
+
+The game loads creatures' animations and plays sounds in threads of
+its own, and shares objects and std::strings with them. VC6 compiled
+the reference counts as if there were one thread: read, add one,
+store. On one processor that nearly always works. Here the threads
+really run at once, so two of them can read the same count, and one
+change is lost. The object is then freed while somebody uses it, and
+the game crashed in 0041B7C4 with an indirect branch to 0, or froze
+at the lock of an object that was gone.
+
+The lifter now recognises the steps, for objects and for strings, in
+all the forms that the compiler wrote them, and makes each one atomic.
+The manifest's `counts` turns it on, for programs made like this one.
+
+diff --git a/converter/src/manifest.js b/converter/src/manifest.js
+index 50b03a64a907aef4cc80b6d15f53977cd441d009..bf2912cfc3a2dfb6e852f8b060250767c604ad50 100644
+--- a/converter/src/manifest.js
++++ b/converter/src/manifest.js
+@@ -2,7 +2,7 @@
+ // native lifter. It intentionally supports only directives used by ReHoMM4;
+ // unknown directives fail conversion instead of silently dropping a hook.
+ 
+-const DIRECTIVES = new Set(['entry', 'name', 'probe', 'resume', 'replace']);
++const DIRECTIVES = new Set(['entry', 'name', 'probe', 'resume', 'replace', 'counts']);
+ 
+ function address(word, line) {
+   if (!/^[0-9a-f]{6,8}$/i.test(word)) throw new Error(`manifest line ${line}: invalid address ${word}`);
+@@ -17,6 +17,11 @@ export function parseManifest(text) {
+     if (!source) continue;
+     const [, kind, at, symbol] = /^(\S+)(?:\s+(\S+))?(?:\s+(.+))?$/.exec(source);
+     if (!DIRECTIVES.has(kind)) throw new Error(`manifest line ${line}: unsupported directive ${kind}`);
++    // Only the native lifter makes reference counts atomic. It changes no function, so there's no rule.
++    if (kind === 'counts') {
++      if (at) throw new Error(`manifest line ${line}: counts has no address`);
++      continue;
++    }
+     if (!at) throw new Error(`manifest line ${line}: ${kind} needs an address`);
+     if (kind === 'resume' && symbol) throw new Error(`manifest line ${line}: resume has no symbol`);
+     rules.push(Object.freeze({kind, address: address(at, line), symbol: symbol ?? (kind === 'probe' ? 'probe' : null)}));
+diff --git a/converter/test/validate.mjs b/converter/test/validate.mjs
+index 22fb075303d3b22d89fd284030b4bda48337a1e7..81a393e868da94c6fecf8d356c92b2af258f4abc 100644
+--- a/converter/test/validate.mjs
++++ b/converter/test/validate.mjs
+@@ -40,6 +40,8 @@ assert.equal(optionalNames.rules[1].symbol, 'probe');
+ assert.equal(optionalNames.rules[2].symbol, 'a diagnostic label');
+ assert.throws(() => parseManifest('resume 00403000 unexpected'), /resume has no symbol/);
+ assert.throws(() => parseManifest('polish 008D3750 nope'), /unsupported directive/);
++assert.equal(parseManifest('counts\nreplace 00402000').length, 1);
++assert.throws(() => parseManifest('counts 00402000'), /counts has no address/);
+ 
+ const fixture = new Uint8Array(0x400);
+ const view = new DataView(fixture.buffer);
+diff --git a/h4/lifter.manifest b/h4/lifter.manifest
+index 751f9a863bc6d9932c2863c64bc348cb98ae923a..655256ddf9489f2cf1fd8a93b583b1edf07ca66c 100644
+--- a/h4/lifter.manifest
++++ b/h4/lifter.manifest
+@@ -29,6 +29,10 @@ resume 008DF7DB
+ name   008DF9A6 TranslatorGuardHandler
+ resume 008DFA10
+ 
++# Threads of its own load the creatures' animations and play the sounds, and share objects and
++# strings with the main one. Nobody protects their reference counts.
++counts
++
+ # Models of artifacts missing from the game's own table (src/artifact_models.cpp).
+ replace 0042F930 artifact_model
+ 
+diff --git a/patches/x86recomp-zzzzzzzzzzzzzzzzzzzzzz-shared-counts.patch b/patches/x86recomp-zzzzzzzzzzzzzzzzzzzzzz-shared-counts.patch
+new file mode 100644
+index 0000000000000000000000000000000000000000..2ac28de0801403fc785a5280222835463a37cab7
+--- /dev/null
++++ b/patches/x86recomp-zzzzzzzzzzzzzzzzzzzzzz-shared-counts.patch
+@@ -0,0 +1,488 @@
++diff --git a/ARCHITECTURE.md b/ARCHITECTURE.md
++index 48c1c46..bf3723c 100644
++--- a/ARCHITECTURE.md
+++++ b/ARCHITECTURE.md
++@@ -914,6 +914,16 @@ lock would be correct on x86-64 hosts and racy on Apple Silicon.
++   `swpal`, which are fully ordered, like the x86 instructions. Built
++   for an ARMv8.0 target without LSE they would be LL/SC loops, which are
++   not full barriers for the surrounding plain accesses.
+++- Reference counts (`counts` in the manifest): VC6 programs often count
+++  the owners of an object or a std::string with plain instructions, also
+++  where threads share it. On one processor a count almost never got lost.
+++  With several it does, and then the object is freed while it's in use.
+++  FindCounts (tools/lifter/function.cpp) recognises the steps, and they
+++  become one atomic read-modify-write. A string's code decides before its
+++  step. So if the last two owners let go at the same moment, the text
+++  stays in memory. And two that take a text at the same moment can go
+++  past FEh, the most that VC6 allows, if it has 254 owners already. Then
+++  it's freed early, as it would be with plain instructions.
++ - HLE synchronisation calls are full barriers, as on Windows (a locked
++   instruction or a kernel entry there). The host mutex or condition
++   variable behind most of them gives acquire/release between threads
++diff --git a/src/runtime/lifted.h b/src/runtime/lifted.h
++index 5641814..c902d95 100644
++--- a/src/runtime/lifted.h
+++++ b/src/runtime/lifted.h
++@@ -583,6 +583,35 @@ inline T* AtomicPtr(uint8_t* b, uint64_t a) {
++   return reinterpret_cast<T*>(b + a);
++ }
++ 
+++// ---- reference counts (manifest: counts) ---------------------------------
+++// One up or down as a single step, and the count as it was before. What
+++// isn't aligned is no count, and a CPU may refuse to change it that way.
+++inline uint32_t CountUp(uint8_t* b, uint32_t a) {
+++  auto* p = AtomicPtr<uint32_t>(b, a);
+++  if (__builtin_expect(a & 3, 0)) {
+++    const uint32_t old = Rd<uint32_t>(b, a);
+++    Wr<uint32_t>(b, a, old + 1);
+++    return old;
+++  }
+++  return __atomic_fetch_add(p, 1u, __ATOMIC_RELAXED);
+++}
+++inline uint32_t CountDown(uint8_t* b, uint32_t a) {
+++  auto* p = AtomicPtr<uint32_t>(b, a);
+++  if (__builtin_expect(a & 3, 0)) {
+++    const uint32_t old = Rd<uint32_t>(b, a);
+++    Wr<uint32_t>(b, a, old - 1);
+++    return old;
+++  }
+++  return __atomic_fetch_sub(p, 1u, __ATOMIC_ACQ_REL);
+++}
+++// The same for a byte.
+++inline uint32_t TextUp(uint8_t* b, uint32_t a) {
+++  return __atomic_fetch_add(AtomicPtr<uint8_t>(b, a), uint8_t(1), __ATOMIC_RELAXED);
+++}
+++inline uint32_t TextDown(uint8_t* b, uint32_t a) {
+++  return __atomic_fetch_sub(AtomicPtr<uint8_t>(b, a), uint8_t(1), __ATOMIC_ACQ_REL);
+++}
+++
++ }  // namespace lift
++ }  // namespace recomp
++ 
++diff --git a/tools/lifter/emit.cpp b/tools/lifter/emit.cpp
++index 39f5e66..e6b171d 100644
++--- a/tools/lifter/emit.cpp
+++++ b/tools/lifter/emit.cpp
++@@ -635,6 +635,7 @@ class InsnEmitter {
++   }
++   void ZeroUpper(int i) { L(Half(i, 1) + " = ::recomp::Xmm{};"); }
++   void EmitLocked();
+++  bool EmitCount();
++   void Emit64();
++ 
++   const Program& p_;
++@@ -875,6 +876,50 @@ void InsnEmitter::EmitLocked() {
++   if (d_.mnemonic == ZYDIS_MNEMONIC_XADD) L(Write(1, "a"));
++ }
++ 
+++// A step of a reference count that several threads may change: one atomic
+++// change, so none gets lost. An object's count changes where the code reads
+++// it, and the code then goes on with the count that it really had. Whether
+++// a string has another owner was decided before, and its store only counts.
+++bool InsnEmitter::EmitCount() {
+++  auto it = f_.counts.find(in_.va);
+++  if (it == f_.counts.end() || !PrepareMem()) return false;
+++  const bool mov = d_.mnemonic == ZYDIS_MNEMONIC_MOV;
+++  const bool up = it->second == CountStep::Up || it->second == CountStep::TextUp;
+++  std::string step;
+++  switch (it->second) {
+++    case CountStep::Done:
+++      L("(void)m0;  // counted before");
+++      return true;
+++    case CountStep::Again: {
+++      auto store = std::prev(f_.insns.find(in_.va));
+++      while (store->second.next() != in_.va) --store;  // code can be decoded twice, shifted
+++      L("(void)m1;  // counted before");
+++      L(WriteReg(Op(0).reg.value, ReadReg(store->second.ops[1].reg.value)));
+++      return true;
+++    }
+++    case CountStep::Up: step = "CountUp"; break;
+++    case CountStep::Down: step = "CountDown"; break;
+++    case CountStep::TextUp: step = "TextUp"; break;
+++    case CountStep::TextDown: step = "TextDown"; break;
+++  }
+++  stats_.counts++;
+++  auto next = f_.counts.find(in_.next());
+++  if (mov && IsReg(0)) {
+++    L(WriteReg(Op(0).reg.value, "::recomp::lift::" + step + "(B, m1)"));
+++  } else if (!mov && next != f_.counts.end() &&
+++             f_.insns.at(next->first).d.mnemonic == ZYDIS_MNEMONIC_CMP) {
+++    L(Fmt("(void)::recomp::lift::Sub<4>(F, ::recomp::lift::%s(B, m0) %s 1u, %s);", step.c_str(),
+++          up ? "+" : "-", InsnEmitter(p_, f_, f_.insns.at(next->first), &out_, &refs_, &stats_)
+++                              .Read(1).c_str()));
+++  } else if (mov) {
+++    L("::recomp::lift::" + step + "(B, m0);");
+++  } else {
+++    L(Fmt("(void)::recomp::lift::%s<%d>(F, ::recomp::lift::%s(B, m0));", up ? "Inc" : "Dec",
+++          Bytes(0), step.c_str()));
+++  }
+++  return true;
+++}
+++
++ void InsnEmitter::EmitX87() {
++   const auto m = d_.mnemonic;
++   auto pop = [&]() { L("::recomp::x87::Pop(c.fpu);"); };
++@@ -2578,6 +2623,7 @@ void InsnEmitter::Emit() {
++   bool locked = (d_.attributes & ZYDIS_ATTRIB_HAS_LOCK) && Nvis() && IsMem(0);
++ 
++   if (X64()) return Emit64();
+++  if (EmitCount()) return;
++ 
++   if ((m == ZYDIS_MNEMONIC_CALL || m == ZYDIS_MNEMONIC_JMP) &&
++       p_.resume_sites.count(in_.va)) {
++diff --git a/tools/lifter/emit.h b/tools/lifter/emit.h
++index 9504820..647e0ef 100644
++--- a/tools/lifter/emit.h
+++++ b/tools/lifter/emit.h
++@@ -14,6 +14,7 @@ namespace lifter {
++ 
++ struct EmitStats {
++   uint64_t insns = 0;
+++  uint64_t counts = 0;  // steps of shared reference counts
++   std::map<std::string, uint64_t> unimplemented;  // mnemonic -> count
++ };
++ 
++diff --git a/tools/lifter/function.cpp b/tools/lifter/function.cpp
++index de4c443..242d9df 100644
++--- a/tools/lifter/function.cpp
+++++ b/tools/lifter/function.cpp
++@@ -302,6 +302,246 @@ bool RecoverJumpTable64(const Program& p, const Function& f, const Insn& jmp,
++ 
++ }  // namespace
++ 
+++namespace {
+++
+++// The register of [r + disp], if `o` is such an operand of `size` bits.
+++ZydisRegister At(const ZydisDecodedOperand& o, int size, int64_t disp) {
+++  return o.type == ZYDIS_OPERAND_TYPE_MEMORY && o.size == size &&
+++                 o.mem.segment != ZYDIS_REGISTER_FS && o.mem.index == ZYDIS_REGISTER_NONE &&
+++                 o.mem.base != ZYDIS_REGISTER_ESP && o.mem.disp.value == disp
+++             ? o.mem.base
+++             : ZYDIS_REGISTER_NONE;
+++}
+++
+++bool Is(const ZydisDecodedOperand& o, ZydisRegister r) {
+++  return o.type == ZYDIS_OPERAND_TYPE_REGISTER && o.reg.value == r;
+++}
+++
+++// True if [r] is an object's count, because r was made to point at it just
+++// before: add r, 4 or lea r, [o+4].
+++bool PointsAtCount(const Function& f, uint64_t va, ZydisRegister r) {
+++  const Insn* in = f.labels.count(va) ? nullptr : Before(f, va);
+++  if (!in || !r || !in->d.operand_count_visible || !Is(in->ops[0], r)) return false;
+++  const auto& src = in->ops[1];
+++  if (in->d.mnemonic == ZYDIS_MNEMONIC_ADD)
+++    return src.type == ZYDIS_OPERAND_TYPE_IMMEDIATE && src.imm.value.u == 4;
+++  return in->d.mnemonic == ZYDIS_MNEMONIC_LEA && src.mem.index == ZYDIS_REGISTER_NONE &&
+++         src.mem.base != ZYDIS_REGISTER_ESP && src.mem.disp.value == 4;
+++}
+++
+++// The instruction after `in`, if nothing jumps to it.
+++const Insn* After(const Function& f, const Insn& in) {
+++  auto it = f.insns.find(in.next());
+++  return it == f.insns.end() || !it->second.ok || f.labels.count(it->first) ? nullptr : &it->second;
+++}
+++
+++// True if `again` names the same memory as operand `o`.
+++bool Same(const ZydisDecodedOperand& again, const ZydisDecodedOperand& o) {
+++  return At(again, 32, o.mem.disp.value) && At(again, 32, o.mem.disp.value) == o.mem.base;
+++}
+++
+++// For a read of an object's count: where straight code stores it changed
+++// by one, or 0. Registers hold offsets from the object or from the count.
+++uint64_t CountStore(const Function& f, const Insn& load, int* change) {
+++  const ZydisRegister object = At(load.ops[1], 32, 4), c = load.ops[0].reg.value;
+++  std::map<ZydisRegister, int64_t> where, count;
+++  if (object != c) where[object] = 0;
+++  count[c] = 0;
+++  // Its address may be in a register already.
+++  if (const Insn* lea = f.labels.count(load.va) ? nullptr : Before(f, load.va))
+++    if (lea->d.mnemonic == ZYDIS_MNEMONIC_LEA && !Is(lea->ops[0], object) &&
+++        !Is(lea->ops[0], c) && PointsAtCount(f, load.va, lea->ops[0].reg.value) &&
+++        lea->ops[1].mem.base == object)
+++      where[lea->ops[0].reg.value] = 4;
+++  const Insn* i = &load;
+++  for (int n = 0; n < 12; n++) {
+++    i = After(f, *i);
+++    if (!i) return 0;
+++    const auto& ops = i->ops;
+++    const auto m = i->d.mnemonic;
+++    if (i->d.meta.branch_type != ZYDIS_BRANCH_TYPE_NONE || m == ZYDIS_MNEMONIC_CALL ||
+++        m == ZYDIS_MNEMONIC_RET)
+++      return 0;
+++    for (int o = 0; o < i->d.operand_count_visible && m != ZYDIS_MNEMONIC_LEA; o++) {
+++      if (ops[o].type != ZYDIS_OPERAND_TYPE_MEMORY) continue;
+++      auto base = where.find(ops[o].mem.base);
+++      if (base == where.end() || ops[o].mem.index != ZYDIS_REGISTER_NONE) continue;
+++      const int64_t at = base->second + ops[o].mem.disp.value;
+++      if (at >= 8 || at + ops[o].size / 8 <= 4) continue;
+++      // The count itself: the store, or else nothing we know.
+++      if (at != 4) return 0;
+++      auto v = ops[1].type == ZYDIS_OPERAND_TYPE_REGISTER ? count.find(ops[1].reg.value) : count.end();
+++      if (o || m != ZYDIS_MNEMONIC_MOV || v == count.end() || (v->second != 1 && v->second != -1))
+++        return 0;
+++      *change = int(v->second);
+++      return i->va;
+++    }
+++    if (ops[0].type != ZYDIS_OPERAND_TYPE_REGISTER) {
+++      if (i->d.operand_count_visible) continue;
+++      return 0;  // hidden operands only (cdq, pushad)
+++    }
+++    const ZydisRegister r = ops[0].reg.value;
+++    int64_t add = 0;
+++    if (m == ZYDIS_MNEMONIC_INC) add = 1;
+++    else if (m == ZYDIS_MNEMONIC_DEC) add = -1;
+++    else if (m == ZYDIS_MNEMONIC_ADD && ops[1].type == ZYDIS_OPERAND_TYPE_IMMEDIATE)
+++      add = int32_t(ops[1].imm.value.s);
+++    else if (m == ZYDIS_MNEMONIC_SUB && ops[1].type == ZYDIS_OPERAND_TYPE_IMMEDIATE)
+++      add = -int64_t(int32_t(ops[1].imm.value.s));
+++    for (auto* known : {&where, &count}) {
+++      if (add && known->count(r)) {
+++        (*known)[r] += add;
+++        continue;
+++      }
+++      int64_t v = 0;
+++      bool copied = false;
+++      if (m == ZYDIS_MNEMONIC_MOV && ops[1].type == ZYDIS_OPERAND_TYPE_REGISTER &&
+++          known->count(ops[1].reg.value)) {
+++        v = known->at(ops[1].reg.value);
+++        copied = true;
+++      } else if (m == ZYDIS_MNEMONIC_LEA && ops[1].mem.index == ZYDIS_REGISTER_NONE &&
+++                 known->count(ops[1].mem.base)) {
+++        v = known->at(ops[1].mem.base) + ops[1].mem.disp.value;
+++        copied = true;
+++      }
+++      for (auto k = known->begin(); k != known->end();)
+++        k = WritesReg(*i, k->first) ? known->erase(k) : std::next(k);
+++      if (copied) (*known)[r] = v;
+++    }
+++  }
+++  return 0;
+++}
+++
+++// True if `in` stores a std::string's count one higher (*up) or lower than
+++// it was read before, at the address that it was read from.
+++bool StoresText(const Function& f, const Insn& in, bool* up) {
+++  const ZydisRegister c = in.ops[1].reg.value;
+++  ZydisRegister q = At(in.ops[0], 8, -1);  // the store goes to [q + offset]
+++  int64_t offset = -1;
+++  if (!q) q = At(in.ops[0], 8, 0), offset = 0;
+++  if (!q) return false;
+++  // Walk back to where the byte was read. What q held there is q + offset
+++  // after all that was done to q since.
+++  bool changed = false, guarded = false;
+++  const Insn* i = &in;
+++  for (int n = 0; n < 20; n++) {
+++    if (f.labels.count(i->va)) return false;
+++    i = Before(f, i->va);
+++    if (!i || i->d.mnemonic == ZYDIS_MNEMONIC_CALL) return false;
+++    const auto m = i->d.mnemonic;
+++    if (WritesReg(*i, c)) {
+++      if (!Is(i->ops[0], c)) return false;
+++      if (!changed) {
+++        *up = m == ZYDIS_MNEMONIC_INC;
+++        if (!*up && m != ZYDIS_MNEMONIC_DEC) return false;
+++        changed = true;
+++        continue;
+++      }
+++      if (m != ZYDIS_MNEMONIC_MOV) return false;
+++      const ZydisRegister text = At(i->ops[1], 8, -1);
+++      if (!text || !(guarded || *up)) return false;
+++      if (text == q && offset == -1) return true;
+++      // Or q was made from it just before: lea q, [text-1].
+++      const Insn* lea = f.labels.count(i->va) ? nullptr : Before(f, i->va);
+++      return lea && offset == 0 && lea->d.mnemonic == ZYDIS_MNEMONIC_LEA && Is(lea->ops[0], q) &&
+++             q != text && lea->ops[1].mem.base == text && lea->ops[1].mem.disp.value == -1 &&
+++             lea->ops[1].mem.index == ZYDIS_REGISTER_NONE;
+++    }
+++    if (m == ZYDIS_MNEMONIC_CMP && Is(i->ops[0], c) &&
+++        (i->ops[1].type == ZYDIS_OPERAND_TYPE_REGISTER || uint8_t(i->ops[1].imm.value.u) == 0xFF))
+++      guarded = true;
+++    if (!WritesReg(*i, q)) continue;
+++    if (!Is(i->ops[0], q)) return false;
+++    if (m == ZYDIS_MNEMONIC_DEC) {
+++      offset--;
+++    } else if (m == ZYDIS_MNEMONIC_INC) {
+++      offset++;
+++    } else if (m == ZYDIS_MNEMONIC_LEA && i->ops[1].mem.index == ZYDIS_REGISTER_NONE &&
+++               i->ops[1].mem.base != ZYDIS_REGISTER_ESP && i->ops[1].mem.base) {
+++      offset += i->ops[1].mem.disp.value;
+++      q = i->ops[1].mem.base;
+++    } else {
+++      return false;
+++    }
+++  }
+++  return false;
+++}
+++
+++// True if `va` is right after a call of the function that returns where a
+++// std::string's count is: mov eax, [esp+4]; dec eax; ret 4.
+++bool AfterCountAddress(const Program& p, const Decoder& dec, const Function& f, uint64_t va) {
+++  const Insn* call = f.labels.count(va) ? nullptr : Before(f, va);
+++  if (!call || call->d.mnemonic != ZYDIS_MNEMONIC_CALL ||
+++      call->ops[0].type != ZYDIS_OPERAND_TYPE_IMMEDIATE)
+++    return false;
+++  static const char* const kBody[] = {"mov eax, [esp+0x04]", "dec eax", "ret 0x04"};
+++  uint64_t at = RelTarget(*call);
+++  for (const char* want : kBody) {
+++    Insn in;
+++    if (!p.InText(at) || !dec.Decode(p, at, &in) || dec.Format(in) != want) return false;
+++    at = in.next();
+++  }
+++  return true;
+++}
+++
+++// Warns if the code after a step looks at the count once more. Another
+++// thread can have changed it by then, so two of them could see 0.
+++void CheckAgain(Function& f) {
+++  for (const auto& [va, step] : f.counts) {
+++    const Insn& in = f.insns.at(va);
+++    const auto& o = in.ops[0];
+++    if (step == CountStep::TextUp || step == CountStep::TextDown ||
+++        o.type != ZYDIS_OPERAND_TYPE_MEMORY || f.counts.count(in.next()))
+++      continue;
+++    const Insn* next = After(f, in);
+++    for (int i = 0; next && i < next->d.operand_count_visible; i++) {
+++      if (!Same(next->ops[i], o)) continue;
+++      char buf[64];
+++      std::snprintf(buf, sizeof buf, "count read again at %08llX", (unsigned long long)next->va);
+++      f.warnings.push_back(buf);
+++    }
+++  }
+++}
+++
+++void FindCounts(const Program& p, const Decoder& dec, Function* out) {
+++  Function& f = *out;
+++  for (const auto& [va, in] : f.insns) {
+++    if (!in.ok || in.d.operand_count_visible == 0) continue;
+++    const auto m = in.d.mnemonic;
+++    const auto& dst = in.ops[0];
+++    if (m == ZYDIS_MNEMONIC_INC || m == ZYDIS_MNEMONIC_DEC) {
+++      const bool up = m == ZYDIS_MNEMONIC_INC;
+++      if (At(dst, 32, 4) || PointsAtCount(f, va, At(dst, 32, 0))) {
+++        f.counts[va] = up ? CountStep::Up : CountStep::Down;
+++        const Insn* cmp = After(f, in);
+++        if (cmp && cmp->d.mnemonic == ZYDIS_MNEMONIC_CMP && Same(cmp->ops[0], dst))
+++          f.counts[cmp->va] = CountStep::Done;
+++      } else if (At(dst, 8, -1) ||
+++               (At(dst, 8, 0) == ZYDIS_REGISTER_EAX && AfterCountAddress(p, dec, f, va))) {
+++        f.counts[va] = up ? CountStep::TextUp : CountStep::TextDown;
+++      }
+++    } else if (m == ZYDIS_MNEMONIC_MOV && dst.type == ZYDIS_OPERAND_TYPE_REGISTER) {
+++      int change = 0;
+++      const uint64_t store = At(in.ops[1], 32, 4) ? CountStore(f, in, &change) : 0;
+++      if (!store) continue;
+++      f.counts[va] = change > 0 ? CountStep::Up : CountStep::Down;
+++      f.counts[store] = CountStep::Done;
+++      // mov r, [count] right after it.
+++      const Insn& done = f.insns.at(store);
+++      const Insn* again = After(f, done);
+++      if (again && again->d.mnemonic == ZYDIS_MNEMONIC_MOV &&
+++          again->ops[0].type == ZYDIS_OPERAND_TYPE_REGISTER && Same(again->ops[1], done.ops[0]))
+++        f.counts[again->va] = CountStep::Again;
+++    } else if (m == ZYDIS_MNEMONIC_MOV && in.ops[1].type == ZYDIS_OPERAND_TYPE_REGISTER) {
+++      bool up = false;
+++      if (StoresText(f, in, &up)) f.counts[va] = up ? CountStep::TextUp : CountStep::TextDown;
+++    }
+++  }
+++  CheckAgain(f);
+++}
+++
+++}  // namespace
+++
++ bool RecoverJumpTable(const Program& p, const Function& f, const Insn& jmp,
++                       std::vector<uint64_t>* targets) {
++   if (p.x64) return RecoverJumpTable64(p, f, jmp, targets);
++@@ -457,6 +697,7 @@ void BuildFunction(const Program& p, const Decoder& dec, uint64_t entry,
++         break;
++     }
++   }
+++  if (p.counts) FindCounts(p, dec, &f);
++ }
++ 
++ }  // namespace lifter
++diff --git a/tools/lifter/function.h b/tools/lifter/function.h
++index 10a4b16..bc9ef61 100644
++--- a/tools/lifter/function.h
+++++ b/tools/lifter/function.h
++@@ -36,6 +36,23 @@ enum class Flow : uint8_t {
++   Stop,        // noreturn call, int3, hlt, decode failure
++ };
++ 
+++// Steps of a reference count that VC6 compiled as if there were one thread.
+++// An object's is the dword after its vtable pointer:
+++//   inc dword [r+4]
+++//   mov c, [r+4]; ...; dec c; ...; mov [r+4], c
+++// (the store's address can also come from add or lea). That of a
+++// std::string is the byte before its text, with FFh for a text that can't
+++// be shared:
+++//   mov b, [r-1]; ...; inc b; ...; mov [r-1], b
+++//   mov b, [r-1]; ...; cmp b, FFh; je; ...; dec b; ...; mov [r-1], b
+++enum class CountStep : uint8_t {
+++  Up, Down,          // of an object: inc/dec, or the read that comes first
+++  TextUp, TextDown,  // of a string: inc/dec, or the store that comes last
+++  Done,              // the store of a count that its read has changed, or a
+++                     // cmp with the count that the inc/dec before it does
+++  Again,             // another read of the count, right after that store
+++};
+++
++ struct Function {
++   uint64_t entry = 0;
++   std::map<uint64_t, Insn> insns;
++@@ -44,6 +61,7 @@ struct Function {
++   std::set<uint64_t> tail_calls;        // jmp/fallthrough to other entries
++   std::set<uint64_t> setjmp_returns;    // return addresses of setjmp calls:
++                                         // entries longjmp resumes at
+++  std::map<uint64_t, CountStep> counts;  // manifest: counts
++   std::vector<std::string> warnings;
++ };
++ 
++diff --git a/tools/lifter/main.cpp b/tools/lifter/main.cpp
++index 4893da5..0c54043 100644
++--- a/tools/lifter/main.cpp
+++++ b/tools/lifter/main.cpp
++@@ -378,6 +378,7 @@ int main(int argc, char** argv) {
++   report += "functions " + std::to_string(p.entries.size()) + "\n";
++   report += "instructions " + std::to_string(stats.insns) + "\n";
++   report += "files " + std::to_string(files.size()) + "\n";
+++  if (p.counts) report += "shared counts " + std::to_string(stats.counts) + "\n";
++   report += "unimplemented:\n";
++   uint64_t unimpl = 0;
++   for (const auto& [m, n] : stats.unimplemented) {
++diff --git a/tools/lifter/program.cpp b/tools/lifter/program.cpp
++index 7e220b1..7a31580 100644
++--- a/tools/lifter/program.cpp
+++++ b/tools/lifter/program.cpp
++@@ -147,6 +147,10 @@ bool Program::LoadManifest(const std::string& path, std::string* err) {
++     std::istringstream in(line);
++     std::string kind, va_s, name;
++     if (!(in >> kind)) continue;
+++    if (kind == "counts") {
+++      counts = true;
+++      continue;
+++    }
++     if (!(in >> va_s)) {
++       *err = path + ":" + std::to_string(no) + ": missing address";
++       return false;
++diff --git a/tools/lifter/program.h b/tools/lifter/program.h
++index 1c35e5a..9200fb5 100644
++--- a/tools/lifter/program.h
+++++ b/tools/lifter/program.h
++@@ -54,6 +54,8 @@ struct Program {
++   std::set<uint64_t> setjmps;                 // manifest: setjmp functions
++                                               // (their callers can be
++                                               // resumed by longjmp)
+++  bool counts = false;                        // manifest: reference counts
+++                                              // are shared between threads
++   // x64 functions with a language handler (their exceptions' unwinds end
++   // in them): where the prologue ends and the frame register (0: rsp) and
++   // its offset, which give the establisher frame there.
++@@ -69,7 +71,7 @@ struct Program {
++             std::string* err);
++ 
++   // Applies the manifest of the module loaded last (entry/name/probe/
++-  // resume/replace/setjmp lines, VAs at its preferred base).
+++  // resume/replace/setjmp/counts lines, VAs at its preferred base).
++   bool LoadManifest(const std::string& path, std::string* err);
++ 
++   // The module whose .text contains va, or null.
+diff --git a/tools/prepare-x86recomp.sh b/tools/prepare-x86recomp.sh
+index 15af90240ccc071b7dbf93efb6b15a0146ad1285..a3f634a2d4543ef79430774487591f8530de99f6 100755
+--- a/tools/prepare-x86recomp.sh
++++ b/tools/prepare-x86recomp.sh
+@@ -34,7 +34,8 @@ if [[ -f "$X/src/runtime/dispatch.cpp" ]]; then
+                "$cancel_patch" \
+                "$ROOT"/patches/x86recomp-zzzzzzzzzzzzzzzzzzzz-565.patch \
+                "$ROOT/patches/x86recomp-zzzzzzzzzzzzzzzzzzzz-russian-autosave-path.patch" \
+-               "$ROOT"/patches/x86recomp-zzzzzzzzzzzzzzzzzzzzz-key-order.patch; do
++               "$ROOT"/patches/x86recomp-zzzzzzzzzzzzzzzzzzzzz-key-order.patch \
++               "$ROOT"/patches/x86recomp-zzzzzzzzzzzzzzzzzzzzzz-shared-counts.patch; do
+     if [[ $drag_applied == true && $patch == *-touch-controls.patch ]]; then continue; fi
+     if [[ $cancel_applied == true && $patch == *-touch-drag.patch ]]; then continue; fi
+     # watchdog-samples rewrites what android-crashes did to watchdog.cpp, so look at the other files.

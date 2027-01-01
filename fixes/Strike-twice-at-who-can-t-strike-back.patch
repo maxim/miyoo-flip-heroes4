@@ -23,10 +23,10 @@ index b490c9c02265973e4ad201a44a6610db6844fa81..654dc80dd598c3b2d3f1531cc9eddfb5
      # The in-app installer (src/install/installer.h): GOG download or the offline installer,
      # unpacked by innoextract (platforms/deps.sh builds it into the prefix).
 diff --git a/h4/lifter.manifest b/h4/lifter.manifest
-index f2008830627f4911a6b782e70668807b88c6b3ab..bfea996fdd426700c897f00b6f10264c4b371789 100644
+index b4ea161a5a910b03d7cc00dfd68ba7dab25c3d2f..f41153dc18e34993bfba19f6feb42065afe98c94 100644
 --- a/h4/lifter.manifest
 +++ b/h4/lifter.manifest
-@@ -80,6 +80,9 @@ replace 0062AB90 combat_window_loaded
+@@ -84,6 +84,9 @@ replace 0062AB90 combat_window_loaded
  # Armageddon's 12 spell points (src/armageddon_cost.cpp).
  replace 00718D60 armageddon
  

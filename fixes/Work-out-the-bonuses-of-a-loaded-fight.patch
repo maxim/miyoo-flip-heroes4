@@ -24,10 +24,10 @@ index c33db82437b8648e4ee6a6e669d51fee8d2e58aa..93acee6b9f3800620b7d25bed69e2e70
      # The in-app installer (src/install/installer.h): GOG download or the offline installer,
      # unpacked by innoextract (platforms/deps.sh builds it into the prefix).
 diff --git a/h4/lifter.manifest b/h4/lifter.manifest
-index ab2761be2e8592ff74e5cb5ca2eaa6bd3edf3c7e..74b5a8cd9c7afe0e432812e13215cc1819b6a972 100644
+index eee01e81b952fe614f269f4b8e13f19c8b4a337b..1cab75842b26b482abcc4097c756f36354a4bb9a 100644
 --- a/h4/lifter.manifest
 +++ b/h4/lifter.manifest
-@@ -74,6 +74,9 @@ replace 007E0D50 everybody
+@@ -78,6 +78,9 @@ replace 007E0D50 everybody
  replace 0081F100 read_adjustment
  replace 0081F680 read_population
  

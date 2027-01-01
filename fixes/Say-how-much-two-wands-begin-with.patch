@@ -30,10 +30,10 @@ index 2f166e243808c494cac8994dc8fb0bcf1b55f041..ba5d7557c2fd0c3ea4b927b694ae40fd
      # The in-app installer (src/install/installer.h): GOG download or the offline installer,
      # unpacked by innoextract (platforms/deps.sh builds it into the prefix).
 diff --git a/h4/lifter.manifest b/h4/lifter.manifest
-index 4ada121abdb2a294cd9ee28e3b36164bf06fc736..dcf04785fb2a9ea7f8e1d92eead8615a423095c2 100644
+index 7786adc94b5698a08237ba94f2b7929c63e47b4a..4c4f0ac32712f722c0d498d114f5b624b05c84d6 100644
 --- a/h4/lifter.manifest
 +++ b/h4/lifter.manifest
-@@ -95,6 +95,10 @@ replace 00554450 delayed_effect
+@@ -99,6 +99,10 @@ replace 00554450 delayed_effect
  # Boosts that end with a quick combat (src/quick_boosts.cpp).
  replace 008489F0 finalize_quick_combat
  

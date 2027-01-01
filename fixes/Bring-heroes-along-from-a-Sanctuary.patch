@@ -24,10 +24,10 @@ index a3ae3252394a8822a4cca36e534b978d9c330ab1..f778b7c3cbf80c921d09013eab76669a
      # The in-app installer (src/install/installer.h): GOG download or the offline installer,
      # unpacked by innoextract (platforms/deps.sh builds it into the prefix).
 diff --git a/h4/lifter.manifest b/h4/lifter.manifest
-index cd152b5880903b2836c2850c254b6a1a8742a185..7eede86a9350da1aa9c9c69404101d5a12b2c274 100644
+index 4cbe1dac3d19c0e4f3f5b3423118cfa5dffb4298..dea67c9480ca6073027b9f1a02742efe776bc229 100644
 --- a/h4/lifter.manifest
 +++ b/h4/lifter.manifest
-@@ -67,6 +67,9 @@ replace 005EA8B0 read_coliseum_combat
+@@ -71,6 +71,9 @@ replace 005EA8B0 read_coliseum_combat
  # Dividing a group between two armies (src/split_return.cpp).
  replace 00646680 add_creatures
  

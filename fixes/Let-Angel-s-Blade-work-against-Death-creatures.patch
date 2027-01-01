@@ -27,10 +27,10 @@ index e03e2fb53ab9348e9a44c887d9ee50e2b5e7aef9..a2ddc96fbca3c3bea96b7e7e9c5962ca
      # The in-app installer (src/install/installer.h): GOG download or the offline installer,
      # unpacked by innoextract (platforms/deps.sh builds it into the prefix).
 diff --git a/h4/lifter.manifest b/h4/lifter.manifest
-index 5789351b73e352a4b7ebf8e0ee2eae2de84bef08..f6511077ad7b265b57a10d26d338eec2d87891da 100644
+index 8275c991ce6e2884b0f079d66b38283484f12411..36643e536a14393105cbe267d55807a34004dbf7 100644
 --- a/h4/lifter.manifest
 +++ b/h4/lifter.manifest
-@@ -103,6 +103,9 @@ replace 00663640 default_artifact
+@@ -107,6 +107,9 @@ replace 00663640 default_artifact
  # Artifacts that act as a Basic skill (src/artifact_skills.cpp).
  replace 00732140 skill_power
  

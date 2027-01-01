@@ -27,10 +27,10 @@ index ba5d7557c2fd0c3ea4b927b694ae40fd026eae6f..e03e2fb53ab9348e9a44c887d9ee50e2
      # The in-app installer (src/install/installer.h): GOG download or the offline installer,
      # unpacked by innoextract (platforms/deps.sh builds it into the prefix).
 diff --git a/h4/lifter.manifest b/h4/lifter.manifest
-index b6844873f08935f887cbcfbd70814b68209e15b1..5789351b73e352a4b7ebf8e0ee2eae2de84bef08 100644
+index c422399b72cf506f0bbcd0d0f66d2d8a3e32a83e..8275c991ce6e2884b0f079d66b38283484f12411 100644
 --- a/h4/lifter.manifest
 +++ b/h4/lifter.manifest
-@@ -100,6 +100,9 @@ replace 005502A0 artifact_properties
+@@ -104,6 +104,9 @@ replace 005502A0 artifact_properties
  replace 00547840 read_artifact
  replace 00663640 default_artifact
  

@@ -23,10 +23,10 @@ index 020fbeed7677f95e60b2362e7064490651e9f12c..2f166e243808c494cac8994dc8fb0bcf
      # The in-app installer (src/install/installer.h): GOG download or the offline installer,
      # unpacked by innoextract (platforms/deps.sh builds it into the prefix).
 diff --git a/h4/lifter.manifest b/h4/lifter.manifest
-index 1639dc30ba459c4f09f43fd9e427d9a4e4afc773..4ada121abdb2a294cd9ee28e3b36164bf06fc736 100644
+index a90c881e0952ef3f687c543613b852868c4af0a6..7786adc94b5698a08237ba94f2b7929c63e47b4a 100644
 --- a/h4/lifter.manifest
 +++ b/h4/lifter.manifest
-@@ -92,6 +92,9 @@ replace 00845D90 quick_damage
+@@ -96,6 +96,9 @@ replace 00845D90 quick_damage
  # Fire Shield against Chaos Ward (src/fire_shield_ward.cpp).
  replace 00554450 delayed_effect
  

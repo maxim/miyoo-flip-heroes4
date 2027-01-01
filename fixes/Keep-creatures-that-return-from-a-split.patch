@@ -23,10 +23,10 @@ index ae3d5ce8073023aa5dd3307afb48e16dc03db7e1..a3ae3252394a8822a4cca36e534b978d
      # The in-app installer (src/install/installer.h): GOG download or the offline installer,
      # unpacked by innoextract (platforms/deps.sh builds it into the prefix).
 diff --git a/h4/lifter.manifest b/h4/lifter.manifest
-index 751f9a863bc6d9932c2863c64bc348cb98ae923a..cd152b5880903b2836c2850c254b6a1a8742a185 100644
+index 655256ddf9489f2cf1fd8a93b583b1edf07ca66c..4cbe1dac3d19c0e4f3f5b3423118cfa5dffb4298 100644
 --- a/h4/lifter.manifest
 +++ b/h4/lifter.manifest
-@@ -64,6 +64,9 @@ replace 006EE9C0 save_dialog_ctor
+@@ -68,6 +68,9 @@ replace 006EE9C0 save_dialog_ctor
  # Loading a game saved during a fight in a coliseum (src/coliseum_save.cpp).
  replace 005EA8B0 read_coliseum_combat
  
