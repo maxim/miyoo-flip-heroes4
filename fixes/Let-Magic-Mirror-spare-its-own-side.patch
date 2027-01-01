@@ -1,0 +1,96 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Fri, 1 Jan 2027 11:48:36 -0500
+Subject: [PATCH] Let Magic Mirror spare its own side
+
+It "reflects any hostile spell back against its caster". Spells for
+an area didn't ask whose spell it was, so a faerie dragon burned the
+hero beside whom it fights. Spells for one target always asked.
+
+The cause was found by sushi-shi's decompilation of the game,
+https://github.com/sushi-shi/homm4-decomp (CC0-1.0). The code is ours.
+
+diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
+index 654dc80dd598c3b2d3f1531cc9eddfb5e283c4a3..a120ea7b2dfbdce82967fd9ceae3e598993b0326 100644
+--- a/h4/CMakeLists.txt
++++ b/h4/CMakeLists.txt
+@@ -73,6 +73,7 @@ if(TARGET h4_lifted)
+   list(APPEND _h4_sources src/loaded_bonuses.cpp)
+   list(APPEND _h4_sources src/armageddon_cost.cpp)
+   list(APPEND _h4_sources src/second_strike.cpp)
++  list(APPEND _h4_sources src/own_mirror.cpp)
+   if(ANDROID OR IOS OR H4_DESKTOP_APP OR H4_WINDOWS_APP OR H4_SWITCH_APP)
+     # The in-app installer (src/install/installer.h): GOG download or the offline installer,
+     # unpacked by innoextract (platforms/deps.sh builds it into the prefix).
+diff --git a/h4/lifter.manifest b/h4/lifter.manifest
+index bfea996fdd426700c897f00b6f10264c4b371789..62d82f361bc169c0ffdcc90d0c60930f43af105d 100644
+--- a/h4/lifter.manifest
++++ b/h4/lifter.manifest
+@@ -83,6 +83,9 @@ replace 00718D60 armageddon
+ # The second strike at a stunned target (src/second_strike.cpp).
+ replace 0056F290 melee_retaliation
+ 
++# Magic Mirror and the spells of its own side (src/own_mirror.cpp).
++replace 00575BB0 add_action
++
+ # Dev instrumentation (src/debug_hooks.cpp; uncomment together with
+ # H4_DEBUG_HOOKS=ON):
+ # replace 008D0F20 modal_pump
+diff --git a/h4/src/own_mirror.cpp b/h4/src/own_mirror.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..0279adc9d845a9ae2992f06b4c59d26e40714f3d
+--- /dev/null
++++ b/h4/src/own_mirror.cpp
+@@ -0,0 +1,40 @@
++// Magic Mirror "reflects any hostile spell back against its caster". Spells at a single target ask
++// whether the one with the mirror is an enemy. Fireball and the like, Fire Ring and Sparks forgot to:
++// a faerie dragon at the edge of its own hero's Fireball threw a second one at the hero.
++//
++// The cause was found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
++
++#include <cstdint>
++
++#include "runtime/runtime.h"
++
++namespace recomp::gen {
++
++void f_00575BB0_lifted(::recomp::Ctx& c);
++
++// t_battlefield::add_action(action, first), thiscall. The action is counted, and ours to let go.
++void f_00575BB0(::recomp::Ctx& c) {
++  constexpr uint32_t kMirrorSpell = 0x98B6B0;  // the methods of an action that mirrors a spell
++  constexpr uint32_t kCreature = 0x0C, kSpell = 0x14, kCaster = 0x2C;
++  constexpr uint32_t kTraits = 0x98, kSide = 0x74;
++  constexpr uint32_t kLetGo = 0x4043D0;        // counted object, in ecx
++  const uint32_t action = Rd32(c.esp + 4);
++  if (action && Rd32(action) == kMirrorSpell) {
++    const uint32_t field = c.ecx;
++    const auto side = [&c](uint32_t creature) {
++      c.ecx = creature + kTraits;
++      return uint8_t(CallGuest(c, Rd32(Rd32(c.ecx) + kSide), {}));
++    };
++    const uint32_t creature = Rd32(action + kCreature), caster = Rd32(Rd32(action + kSpell) + kCaster);
++    if (side(creature) == side(caster)) {
++      c.ecx = action;
++      CallGuest(c, kLetGo, {});
++      c.esp += 12;
++      return;
++    }
++    c.ecx = field;
++  }
++  f_00575BB0_lifted(c);
++}
++
++}  // namespace recomp::gen
+diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
+index bde83cc24dba833cc627633c2c8de2e08ee6fe51..299e371f635d6e5e3e74de3830f58c08195c6364 100644
+--- a/web/CMakeLists.txt
++++ b/web/CMakeLists.txt
+@@ -96,6 +96,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/script_signs.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/loaded_bonuses.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/armageddon_cost.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/second_strike.cpp)
++target_sources(h4 PRIVATE ${H4_SRC}/own_mirror.cpp)
+ include(${H4_ROOT}/h4/cmake/ui_text.cmake)  # the app's words (h4/src/ui_text.h)
+ h4_ui_text(h4)
+ include(${H4_ROOT}/h4/cmake/ui_fonts.cmake)  # the settings' own fonts (h4/src/app_ui/text.h)

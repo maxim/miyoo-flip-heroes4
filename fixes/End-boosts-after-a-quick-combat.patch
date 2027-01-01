@@ -1,0 +1,97 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Fri, 1 Jan 2027 11:48:36 -0500
+Subject: [PATCH] End boosts after a quick combat
+
+Fountains, springs and the Pool of Power help "until the end of the
+next combat", but only a fight on the battlefield ended that. After a
+quick one they stayed, above all for the computer's heroes.
+
+The cause was found by sushi-shi's decompilation of the game,
+https://github.com/sushi-shi/homm4-decomp (CC0-1.0). The code is ours.
+
+diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
+index 020fbeed7677f95e60b2362e7064490651e9f12c..2f166e243808c494cac8994dc8fb0bcf1b55f041 100644
+--- a/h4/CMakeLists.txt
++++ b/h4/CMakeLists.txt
+@@ -76,6 +76,7 @@ if(TARGET h4_lifted)
+   list(APPEND _h4_sources src/own_mirror.cpp)
+   list(APPEND _h4_sources src/quick_defense.cpp)
+   list(APPEND _h4_sources src/fire_shield_ward.cpp)
++  list(APPEND _h4_sources src/quick_boosts.cpp)
+   if(ANDROID OR IOS OR H4_DESKTOP_APP OR H4_WINDOWS_APP OR H4_SWITCH_APP)
+     # The in-app installer (src/install/installer.h): GOG download or the offline installer,
+     # unpacked by innoextract (platforms/deps.sh builds it into the prefix).
+diff --git a/h4/lifter.manifest b/h4/lifter.manifest
+index 1639dc30ba459c4f09f43fd9e427d9a4e4afc773..4ada121abdb2a294cd9ee28e3b36164bf06fc736 100644
+--- a/h4/lifter.manifest
++++ b/h4/lifter.manifest
+@@ -92,6 +92,9 @@ replace 00845D90 quick_damage
+ # Fire Shield against Chaos Ward (src/fire_shield_ward.cpp).
+ replace 00554450 delayed_effect
+ 
++# Boosts that end with a quick combat (src/quick_boosts.cpp).
++replace 008489F0 finalize_quick_combat
++
+ # Dev instrumentation (src/debug_hooks.cpp; uncomment together with
+ # H4_DEBUG_HOOKS=ON):
+ # replace 008D0F20 modal_pump
+diff --git a/h4/src/quick_boosts.cpp b/h4/src/quick_boosts.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..81d2ca44cded7a047471978cbe1a7a6bd1b35acc
+--- /dev/null
++++ b/h4/src/quick_boosts.cpp
+@@ -0,0 +1,41 @@
++// Boosts "until the end of the next combat", from the Fountains of Strength and Vigor, the Spring of
++// Speed and the Pool of Power. Only a fight on the battlefield ended them, so heroes whose fights were
++// all quick, like most of the computer's, kept them for good. The other temporary bonuses, of temples
++// and the like, always ended with a quick combat too.
++//
++// The cause was found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
++
++#include <cstdint>
++
++#include "runtime/runtime.h"
++
++namespace recomp::gen {
++
++void f_008489F0_lifted(::recomp::Ctx& c);
++
++// t_simulated_combat::finalize_combat(frame, real armies, new army), thiscall. Not for a fight that
++// the computer only imagines.
++void f_008489F0(::recomp::Ctx& c) {
++  constexpr uint32_t kSides = 2, kStacks = 0x10, kSlots = 7;
++  constexpr uint32_t kIsActive = 0xB8, kSetSpell = 0xE4;  // methods of a stack
++  constexpr uint32_t kSpells = 0xBC, kSpellIs = 0x864C30, kInCombat = 0x800;
++  constexpr uint32_t kGuardianAngel = 0x35;  // stays on the battlefield's side as well
++  const uint32_t combat = c.ecx;
++  for (uint32_t side = 0; side < kSides; ++side) {
++    const uint32_t army = Rd32(combat + 4 * side);
++    for (uint32_t i = 0; i < kSlots; ++i) {
++      const uint32_t stack = Rd32(army + kStacks + 4 * i);
++      for (uint32_t spell = 0; spell < kSpells; ++spell) {
++        if (spell == kGuardianAngel || !(CallGuest(c, kSpellIs, {spell, kInCombat, 1}) & 0xFF)) continue;
++        c.ecx = stack;
++        if (!(CallGuest(c, Rd32(Rd32(stack) + kIsActive), {spell}) & 0xFF)) continue;
++        c.ecx = stack;
++        CallGuest(c, Rd32(Rd32(stack) + kSetSpell), {spell, 0});
++      }
++    }
++  }
++  c.ecx = combat;
++  f_008489F0_lifted(c);
++}
++
++}  // namespace recomp::gen
+diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
+index 4dd1c6dfcee1f7aa95d7a0378c68d0765e022a45..aae0fd6d837fb949392e3d5a6b3e429e9c66a1cf 100644
+--- a/web/CMakeLists.txt
++++ b/web/CMakeLists.txt
+@@ -99,6 +99,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/second_strike.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/own_mirror.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/quick_defense.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/fire_shield_ward.cpp)
++target_sources(h4 PRIVATE ${H4_SRC}/quick_boosts.cpp)
+ include(${H4_ROOT}/h4/cmake/ui_text.cmake)  # the app's words (h4/src/ui_text.h)
+ h4_ui_text(h4)
+ include(${H4_ROOT}/h4/cmake/ui_fonts.cmake)  # the settings' own fonts (h4/src/app_ui/text.h)

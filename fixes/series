@@ -15,3 +15,13 @@ Draw-the-game-s-sprites-natively.patch after=Think-faster-before-a-creature-s-tu
 Skip-the-pause-of-a-loop-that-is-behind.patch after=Paint-a-battle-once-for-each-picture-shown.patch
 Convert-16-bit-pictures-without-a-table.patch after=Skip-the-pause-of-a-loop-that-is-behind.patch
 Load-games-saved-in-a-coliseum-s-fight.patch
+Keep-creatures-that-return-from-a-split.patch after=Load-games-saved-in-a-coliseum-s-fight.patch
+Bring-heroes-along-from-a-Sanctuary.patch after=Keep-creatures-that-return-from-a-split.patch
+Keep-the-sign-of-a-map-s-events.patch after=Bring-heroes-along-from-a-Sanctuary.patch
+Work-out-the-bonuses-of-a-loaded-fight.patch after=Keep-the-sign-of-a-map-s-events.patch
+Make-Armageddon-cost-its-spell-points.patch after=Work-out-the-bonuses-of-a-loaded-fight.patch
+Strike-twice-at-who-can-t-strike-back.patch after=Make-Armageddon-cost-its-spell-points.patch
+Let-Magic-Mirror-spare-its-own-side.patch after=Strike-twice-at-who-can-t-strike-back.patch
+Let-Defense-protect-in-quick-combat.patch after=Let-Magic-Mirror-spare-its-own-side.patch
+Halve-Fire-Shield-for-Chaos-Ward.patch after=Let-Defense-protect-in-quick-combat.patch
+End-boosts-after-a-quick-combat.patch after=Halve-Fire-Shield-for-Chaos-Ward.patch

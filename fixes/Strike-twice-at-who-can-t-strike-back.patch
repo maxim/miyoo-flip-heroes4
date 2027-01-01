@@ -1,0 +1,93 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Fri, 1 Jan 2027 11:48:36 -0500
+Subject: [PATCH] Strike twice at who can't strike back
+
+"Two Attacks allows this creature to attack twice in melee combat",
+but if the target was stunned, frozen or blinded, the second strike
+never came. Shooters always had theirs.
+
+The cause was found by sushi-shi's decompilation of the game,
+https://github.com/sushi-shi/homm4-decomp (CC0-1.0). The code is ours.
+
+diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
+index b490c9c02265973e4ad201a44a6610db6844fa81..654dc80dd598c3b2d3f1531cc9eddfb5e283c4a3 100644
+--- a/h4/CMakeLists.txt
++++ b/h4/CMakeLists.txt
+@@ -72,6 +72,7 @@ if(TARGET h4_lifted)
+   list(APPEND _h4_sources src/script_signs.cpp)
+   list(APPEND _h4_sources src/loaded_bonuses.cpp)
+   list(APPEND _h4_sources src/armageddon_cost.cpp)
++  list(APPEND _h4_sources src/second_strike.cpp)
+   if(ANDROID OR IOS OR H4_DESKTOP_APP OR H4_WINDOWS_APP OR H4_SWITCH_APP)
+     # The in-app installer (src/install/installer.h): GOG download or the offline installer,
+     # unpacked by innoextract (platforms/deps.sh builds it into the prefix).
+diff --git a/h4/lifter.manifest b/h4/lifter.manifest
+index f2008830627f4911a6b782e70668807b88c6b3ab..bfea996fdd426700c897f00b6f10264c4b371789 100644
+--- a/h4/lifter.manifest
++++ b/h4/lifter.manifest
+@@ -80,6 +80,9 @@ replace 0062AB90 combat_window_loaded
+ # Armageddon's 12 spell points (src/armageddon_cost.cpp).
+ replace 00718D60 armageddon
+ 
++# The second strike at a stunned target (src/second_strike.cpp).
++replace 0056F290 melee_retaliation
++
+ # Dev instrumentation (src/debug_hooks.cpp; uncomment together with
+ # H4_DEBUG_HOOKS=ON):
+ # replace 008D0F20 modal_pump
+diff --git a/h4/src/second_strike.cpp b/h4/src/second_strike.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..3a7269d8b616d1ced34f6c11b0a57d6841ae26e7
+--- /dev/null
++++ b/h4/src/second_strike.cpp
+@@ -0,0 +1,37 @@
++// The second strike at somebody who can't strike back. "Two Attacks allows this creature to attack
++// twice in melee combat", but after the first strike the game waits for an answer, and if a stunned,
++// frozen or blinded target can't give one, it forgot the rest of the attack. Shooters always went on.
++// Berserk, which should end with an attack, stayed for the same reason.
++//
++// The cause was found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
++
++#include <cstdint>
++
++#include "runtime/runtime.h"
++
++namespace recomp::gen {
++
++void f_0056F290_lifted(::recomp::Ctx& c);
++
++// t_battlefield::begin_melee_retaliation(returns), thiscall.
++void f_0056F290(::recomp::Ctx& c) {
++  constexpr uint32_t kActor = 0x28, kTarget = 0x504;
++  constexpr uint32_t kAttackable = 0x24;       // method of the target: itself, as one to attack
++  constexpr uint32_t kIsAwake = 0x5560F0, kGetAttacks = 0x5F2160, kEndAttack = 0x56EBC0;
++  const uint32_t field = c.ecx, returns = Rd32(c.esp + 4);
++  c.ecx = Rd32(field + kTarget);
++  c.ecx = uint32_t(CallGuest(c, Rd32(Rd32(c.ecx) + kAttackable), {}));
++  const bool awake = CallGuest(c, kIsAwake, {}) & 0xFF;
++  if (awake) {
++    c.ecx = field;
++    return f_0056F290_lifted(c);
++  }
++  // What the answer would have been followed by.
++  c.ecx = Rd32(field + kActor);
++  const uint32_t attacks = uint32_t(CallGuest(c, kGetAttacks, {0}));
++  c.ecx = field;
++  CallGuest(c, kEndAttack, {attacks - 1, returns});
++  c.esp += 8;
++}
++
++}  // namespace recomp::gen
+diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
+index 6cf15a12e988a2fd62b65ca6729e6050bddd4a5a..bde83cc24dba833cc627633c2c8de2e08ee6fe51 100644
+--- a/web/CMakeLists.txt
++++ b/web/CMakeLists.txt
+@@ -95,6 +95,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/sanctuary_heroes.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/script_signs.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/loaded_bonuses.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/armageddon_cost.cpp)
++target_sources(h4 PRIVATE ${H4_SRC}/second_strike.cpp)
+ include(${H4_ROOT}/h4/cmake/ui_text.cmake)  # the app's words (h4/src/ui_text.h)
+ h4_ui_text(h4)
+ include(${H4_ROOT}/h4/cmake/ui_fonts.cmake)  # the settings' own fonts (h4/src/app_ui/text.h)

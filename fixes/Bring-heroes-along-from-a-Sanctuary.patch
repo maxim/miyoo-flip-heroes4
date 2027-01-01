@@ -1,0 +1,101 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Fri, 1 Jan 2027 11:48:36 -0500
+Subject: [PATCH] Bring heroes along from a Sanctuary
+
+When a campaign's map is won, the game collects the heroes for the
+next one from armies, graves, towns, garrisons and caravans, but not
+from Sanctuaries. They were lost with all they carried, and the next
+map began with a stranger. The final score did count them.
+
+The cause was found by sushi-shi's decompilation of the game,
+https://github.com/sushi-shi/homm4-decomp (CC0-1.0). The code is ours.
+
+diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
+index a3ae3252394a8822a4cca36e534b978d9c330ab1..f778b7c3cbf80c921d09013eab76669a4c63b50d 100644
+--- a/h4/CMakeLists.txt
++++ b/h4/CMakeLists.txt
+@@ -68,6 +68,7 @@ if(TARGET h4_lifted)
+   option(H4_SWITCH_APP "Nintendo Switch homebrew build (platforms/build.sh switch)" OFF)
+   list(APPEND _h4_sources src/coliseum_save.cpp)
+   list(APPEND _h4_sources src/split_return.cpp)
++  list(APPEND _h4_sources src/sanctuary_heroes.cpp)
+   if(ANDROID OR IOS OR H4_DESKTOP_APP OR H4_WINDOWS_APP OR H4_SWITCH_APP)
+     # The in-app installer (src/install/installer.h): GOG download or the offline installer,
+     # unpacked by innoextract (platforms/deps.sh builds it into the prefix).
+diff --git a/h4/lifter.manifest b/h4/lifter.manifest
+index cd152b5880903b2836c2850c254b6a1a8742a185..7eede86a9350da1aa9c9c69404101d5a12b2c274 100644
+--- a/h4/lifter.manifest
++++ b/h4/lifter.manifest
+@@ -67,6 +67,9 @@ replace 005EA8B0 read_coliseum_combat
+ # Dividing a group between two armies (src/split_return.cpp).
+ replace 00646680 add_creatures
+ 
++# Heroes in a Sanctuary when a campaign's map is won (src/sanctuary_heroes.cpp).
++replace 007E0D50 everybody
++
+ # Dev instrumentation (src/debug_hooks.cpp; uncomment together with
+ # H4_DEBUG_HOOKS=ON):
+ # replace 008D0F20 modal_pump
+diff --git a/h4/src/sanctuary_heroes.cpp b/h4/src/sanctuary_heroes.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..f14ba2f00c09f675e67d10b3e16a21c976cda1e6
+--- /dev/null
++++ b/h4/src/sanctuary_heroes.cpp
+@@ -0,0 +1,44 @@
++// Heroes who rest in a Sanctuary when a campaign's map is won. The game collects everybody who can go
++// on to the next map: armies, graves, towns, garrisons, mines and caravans. It forgets the
++// Sanctuaries, though the final score counts them, so those heroes were gone with their artifacts.
++//
++// The cause was found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
++
++#include <cstdint>
++
++#include "runtime/runtime.h"
++
++namespace recomp::gen {
++
++void f_007E0D50_lifted(::recomp::Ctx& c);
++
++// set<creature stack*> t_player::everybody(), thiscall. The result's address is the argument.
++void f_007E0D50(::recomp::Ctx& c) {
++  constexpr uint32_t kSanctuaries = 0x2A8;  // the head of a list
++  constexpr uint32_t kArmy = 0x54, kStacks = 0x10, kSlots = 7;
++  constexpr uint32_t kCounted = 8, kCount = 0x40;  // the stack's base with the number in it
++  constexpr uint32_t kInsert = 0x787740;           // set::insert(result*, value*)
++  const uint32_t player = c.ecx, set = Rd32(c.esp + 4);
++  f_007E0D50_lifted(c);
++
++  const uint32_t result = c.eax, esp = c.esp;
++  const uint32_t value = esp - 4, inserted = esp - 12;  // below the stack, which starts lower now
++  c.esp = esp - 16;
++  const uint32_t head = Rd32(player + kSanctuaries);
++  for (uint32_t node = Rd32(head); node != head; node = Rd32(node)) {
++    const uint32_t sanctuary = Rd32(node + 8);
++    if (!sanctuary) continue;
++    for (uint32_t i = 0; i < kSlots; ++i) {
++      const uint32_t stack = Rd32(sanctuary + kArmy + kStacks + 4 * i);
++      c.ecx = stack + kCounted;
++      if (int32_t(CallGuest(c, Rd32(Rd32(c.ecx) + kCount), {})) <= 0) continue;
++      Wr32(value, stack);
++      c.ecx = set;
++      CallGuest(c, kInsert, {inserted, value});
++    }
++  }
++  c.esp = esp;
++  c.eax = result;
++}
++
++}  // namespace recomp::gen
+diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
+index 41a35c4de9ef2ca50cbc54a6db62d7caa755ec87..eec9060664e5e47dbb94b85c87e7130c31732623 100644
+--- a/web/CMakeLists.txt
++++ b/web/CMakeLists.txt
+@@ -91,6 +91,7 @@ set_target_properties(h4 PROPERTIES OUTPUT_NAME heroes4 SUFFIX ".js")
+ target_include_directories(h4 PRIVATE ${H4_SRC} src ${H4_INNOEXTRACT_INCLUDE})
+ target_sources(h4 PRIVATE ${H4_SRC}/coliseum_save.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/split_return.cpp)
++target_sources(h4 PRIVATE ${H4_SRC}/sanctuary_heroes.cpp)
+ include(${H4_ROOT}/h4/cmake/ui_text.cmake)  # the app's words (h4/src/ui_text.h)
+ h4_ui_text(h4)
+ include(${H4_ROOT}/h4/cmake/ui_fonts.cmake)  # the settings' own fonts (h4/src/app_ui/text.h)

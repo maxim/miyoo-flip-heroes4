@@ -1,0 +1,79 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Fri, 1 Jan 2027 11:48:36 -0500
+Subject: [PATCH] Make Armageddon cost its spell points
+
+The spell book asks for 12 and refuses it to whoever has fewer, but
+they were never taken. Every other spell for an area pays.
+
+The cause was found by sushi-shi's decompilation of the game,
+https://github.com/sushi-shi/homm4-decomp (CC0-1.0). The code is ours.
+
+diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
+index 93acee6b9f3800620b7d25bed69e2e707f66d917..b490c9c02265973e4ad201a44a6610db6844fa81 100644
+--- a/h4/CMakeLists.txt
++++ b/h4/CMakeLists.txt
+@@ -71,6 +71,7 @@ if(TARGET h4_lifted)
+   list(APPEND _h4_sources src/sanctuary_heroes.cpp)
+   list(APPEND _h4_sources src/script_signs.cpp)
+   list(APPEND _h4_sources src/loaded_bonuses.cpp)
++  list(APPEND _h4_sources src/armageddon_cost.cpp)
+   if(ANDROID OR IOS OR H4_DESKTOP_APP OR H4_WINDOWS_APP OR H4_SWITCH_APP)
+     # The in-app installer (src/install/installer.h): GOG download or the offline installer,
+     # unpacked by innoextract (platforms/deps.sh builds it into the prefix).
+diff --git a/h4/lifter.manifest b/h4/lifter.manifest
+index 74b5a8cd9c7afe0e432812e13215cc1819b6a972..f2008830627f4911a6b782e70668807b88c6b3ab 100644
+--- a/h4/lifter.manifest
++++ b/h4/lifter.manifest
+@@ -77,6 +77,9 @@ replace 0081F680 read_population
+ # What creatures give each other in a loaded fight (src/loaded_bonuses.cpp).
+ replace 0062AB90 combat_window_loaded
+ 
++# Armageddon's 12 spell points (src/armageddon_cost.cpp).
++replace 00718D60 armageddon
++
+ # Dev instrumentation (src/debug_hooks.cpp; uncomment together with
+ # H4_DEBUG_HOOKS=ON):
+ # replace 008D0F20 modal_pump
+diff --git a/h4/src/armageddon_cost.cpp b/h4/src/armageddon_cost.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..2345f90fc7b3e334bb767098418905f1cd720be9
+--- /dev/null
++++ b/h4/src/armageddon_cost.cpp
+@@ -0,0 +1,24 @@
++// Armageddon cost nothing. The spell book asks 12 spell points for it, and nobody can cast it with
++// less, but it's the only damage spell for an area that forgets to take them. So whoever had 12 once
++// could cast it every turn. It pays at the same moment as the others now.
++//
++// The cause was found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
++
++#include <cstdint>
++
++#include "runtime/runtime.h"
++
++namespace recomp::gen {
++
++void f_00718D60_lifted(::recomp::Ctx& c);
++
++// t_armageddon::execute(caster), thiscall.
++void f_00718D60(::recomp::Ctx& c) {
++  constexpr uint32_t kPayCost = 0x612290;
++  const uint32_t spell = c.ecx;
++  CallGuest(c, kPayCost, {});
++  c.ecx = spell;
++  f_00718D60_lifted(c);
++}
++
++}  // namespace recomp::gen
+diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
+index 445d5b2c06235698570d4ad67a4d96c3b9091381..6cf15a12e988a2fd62b65ca6729e6050bddd4a5a 100644
+--- a/web/CMakeLists.txt
++++ b/web/CMakeLists.txt
+@@ -94,6 +94,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/split_return.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/sanctuary_heroes.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/script_signs.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/loaded_bonuses.cpp)
++target_sources(h4 PRIVATE ${H4_SRC}/armageddon_cost.cpp)
+ include(${H4_ROOT}/h4/cmake/ui_text.cmake)  # the app's words (h4/src/ui_text.h)
+ h4_ui_text(h4)
+ include(${H4_ROOT}/h4/cmake/ui_fonts.cmake)  # the settings' own fonts (h4/src/app_ui/text.h)

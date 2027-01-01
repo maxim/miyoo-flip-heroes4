@@ -1,0 +1,88 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Fri, 1 Jan 2027 11:48:36 -0500
+Subject: [PATCH] Halve Fire Shield for Chaos Ward
+
+"Chaos Ward makes this creature 50% resistant to Chaos spells." The
+game looked for it on the owner of the shield, who isn't burned, and
+not on the one who strikes and is.
+
+The cause was found by sushi-shi's decompilation of the game,
+https://github.com/sushi-shi/homm4-decomp (CC0-1.0). The code is ours.
+
+diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
+index a08d171aaf780ea4e7b474366e266c282d8d4f57..020fbeed7677f95e60b2362e7064490651e9f12c 100644
+--- a/h4/CMakeLists.txt
++++ b/h4/CMakeLists.txt
+@@ -75,6 +75,7 @@ if(TARGET h4_lifted)
+   list(APPEND _h4_sources src/second_strike.cpp)
+   list(APPEND _h4_sources src/own_mirror.cpp)
+   list(APPEND _h4_sources src/quick_defense.cpp)
++  list(APPEND _h4_sources src/fire_shield_ward.cpp)
+   if(ANDROID OR IOS OR H4_DESKTOP_APP OR H4_WINDOWS_APP OR H4_SWITCH_APP)
+     # The in-app installer (src/install/installer.h): GOG download or the offline installer,
+     # unpacked by innoextract (platforms/deps.sh builds it into the prefix).
+diff --git a/h4/lifter.manifest b/h4/lifter.manifest
+index f188eaa20e5df0c5737d9be8145fb53b83dd8a69..1639dc30ba459c4f09f43fd9e427d9a4e4afc773 100644
+--- a/h4/lifter.manifest
++++ b/h4/lifter.manifest
+@@ -89,6 +89,9 @@ replace 00575BB0 add_action
+ # Defense in quick combat (src/quick_defense.cpp).
+ replace 00845D90 quick_damage
+ 
++# Fire Shield against Chaos Ward (src/fire_shield_ward.cpp).
++replace 00554450 delayed_effect
++
+ # Dev instrumentation (src/debug_hooks.cpp; uncomment together with
+ # H4_DEBUG_HOOKS=ON):
+ # replace 008D0F20 modal_pump
+diff --git a/h4/src/fire_shield_ward.cpp b/h4/src/fire_shield_ward.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..ad386205705b7acdef69753107c27f36672211a9
+--- /dev/null
++++ b/h4/src/fire_shield_ward.cpp
+@@ -0,0 +1,32 @@
++// Fire Shield and Chaos Ward. Whoever strikes a creature with a fire shield takes a quarter of the
++// damage, and Chaos Ward makes one "50% resistant to Chaos spells". The game looked for the ward on
++// the owner of the shield, who isn't burned, and not on the one who is.
++//
++// The cause was found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
++
++#include <cstdint>
++
++#include "runtime/runtime.h"
++
++namespace recomp::gen {
++
++void f_00554450_lifted(::recomp::Ctx& c);
++
++// The start of every delayed effect, thiscall. Only the fire shield's in t_attack::resolve matters.
++void f_00554450(::recomp::Ctx& c) {
++  constexpr uint32_t kFireShield = 0x55357E;   // returns into 0x553440
++  constexpr uint32_t kBurn = 4 + 0x18;         // that one's variable, still to be handed over
++  constexpr uint32_t kAttacker = 0, kDamage = 8;  // of the attack
++  constexpr uint32_t kTraits = 0x98, kHasAbility = 0x68, kChaosWard = 10;
++  if (Rd32(c.esp) == kFireShield) {
++    const uint32_t effect = c.ecx, attack = c.ebp;
++    int32_t burn = (int32_t(Rd32(attack + kDamage)) + 3) >> 2;
++    c.ecx = Rd32(attack + kAttacker) + kTraits;
++    if (CallGuest(c, Rd32(Rd32(c.ecx) + kHasAbility), {kChaosWard}) & 0xFF) burn = (burn + 1) >> 1;
++    Wr32(c.esp + kBurn, uint32_t(burn));
++    c.ecx = effect;
++  }
++  f_00554450_lifted(c);
++}
++
++}  // namespace recomp::gen
+diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
+index eb2df40f2c8fc506e9168cca2a2cc98fd349dffb..4dd1c6dfcee1f7aa95d7a0378c68d0765e022a45 100644
+--- a/web/CMakeLists.txt
++++ b/web/CMakeLists.txt
+@@ -98,6 +98,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/armageddon_cost.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/second_strike.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/own_mirror.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/quick_defense.cpp)
++target_sources(h4 PRIVATE ${H4_SRC}/fire_shield_ward.cpp)
+ include(${H4_ROOT}/h4/cmake/ui_text.cmake)  # the app's words (h4/src/ui_text.h)
+ h4_ui_text(h4)
+ include(${H4_ROOT}/h4/cmake/ui_fonts.cmake)  # the settings' own fonts (h4/src/app_ui/text.h)

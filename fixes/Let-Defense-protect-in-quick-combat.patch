@@ -1,0 +1,93 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Fri, 1 Jan 2027 11:48:36 -0500
+Subject: [PATCH] Let Defense protect in quick combat
+
+Damage was divided by the defense of whoever strikes. So the skill,
+which "increases the Melee and Ranged Defense of all friendly
+creatures", made them weaker and protected nobody, and a town's walls
+cancelled themselves out. Spells in the same fight already ask the
+target.
+
+The computer imagines fights this way too. It now respects walls and
+Defense, and so does the forecast that a fight is hopeless.
+
+The cause was found by sushi-shi's decompilation of the game,
+https://github.com/sushi-shi/homm4-decomp (CC0-1.0). The code is ours.
+
+diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
+index a120ea7b2dfbdce82967fd9ceae3e598993b0326..a08d171aaf780ea4e7b474366e266c282d8d4f57 100644
+--- a/h4/CMakeLists.txt
++++ b/h4/CMakeLists.txt
+@@ -74,6 +74,7 @@ if(TARGET h4_lifted)
+   list(APPEND _h4_sources src/armageddon_cost.cpp)
+   list(APPEND _h4_sources src/second_strike.cpp)
+   list(APPEND _h4_sources src/own_mirror.cpp)
++  list(APPEND _h4_sources src/quick_defense.cpp)
+   if(ANDROID OR IOS OR H4_DESKTOP_APP OR H4_WINDOWS_APP OR H4_SWITCH_APP)
+     # The in-app installer (src/install/installer.h): GOG download or the offline installer,
+     # unpacked by innoextract (platforms/deps.sh builds it into the prefix).
+diff --git a/h4/lifter.manifest b/h4/lifter.manifest
+index 62d82f361bc169c0ffdcc90d0c60930f43af105d..f188eaa20e5df0c5737d9be8145fb53b83dd8a69 100644
+--- a/h4/lifter.manifest
++++ b/h4/lifter.manifest
+@@ -86,6 +86,9 @@ replace 0056F290 melee_retaliation
+ # Magic Mirror and the spells of its own side (src/own_mirror.cpp).
+ replace 00575BB0 add_action
+ 
++# Defense in quick combat (src/quick_defense.cpp).
++replace 00845D90 quick_damage
++
+ # Dev instrumentation (src/debug_hooks.cpp; uncomment together with
+ # H4_DEBUG_HOOKS=ON):
+ # replace 008D0F20 modal_pump
+diff --git a/h4/src/quick_defense.cpp b/h4/src/quick_defense.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..3cbc00798be8f6a7187c71f5553cc1438a3a231c
+--- /dev/null
++++ b/h4/src/quick_defense.cpp
+@@ -0,0 +1,32 @@
++// Defense in quick combat, and in the fights that the computer only imagines. Every creature has a
++// factor for it there, from the skill, from spells and from the walls of a town. A blow was divided by
++// the factor of whoever strikes, and the target's wasn't read. So Grandmaster Defense, which
++// "increases the Melee and Ranged Defense of all friendly creatures", made them do a third less damage
++// and protected nobody, and a castle's walls were worth nothing. Spells, a few functions further on,
++// always asked the target. Blows do too now.
++//
++// The cause was found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
++
++#include <cstdint>
++
++#include "runtime/runtime.h"
++
++namespace recomp::gen {
++
++void f_00845D90_lifted(::recomp::Ctx& c);
++
++// int t_simulated_combat_creature::get_damage(target), thiscall.
++void f_00845D90(::recomp::Ctx& c) {
++  constexpr uint32_t kDefense = 0x928;  // a double
++  const uint32_t creature = c.ecx, target = Rd32(c.esp + 4);
++  // Its own comes back in any case, also if an exception of the game passes through.
++  struct Own {
++    uint32_t place;
++    uint64_t factor;
++    ~Own() { Wr64(place, factor); }
++  } own{creature + kDefense, Rd64(creature + kDefense)};
++  Wr64(creature + kDefense, Rd64(target + kDefense));
++  f_00845D90_lifted(c);
++}
++
++}  // namespace recomp::gen
+diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
+index 299e371f635d6e5e3e74de3830f58c08195c6364..eb2df40f2c8fc506e9168cca2a2cc98fd349dffb 100644
+--- a/web/CMakeLists.txt
++++ b/web/CMakeLists.txt
+@@ -97,6 +97,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/loaded_bonuses.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/armageddon_cost.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/second_strike.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/own_mirror.cpp)
++target_sources(h4 PRIVATE ${H4_SRC}/quick_defense.cpp)
+ include(${H4_ROOT}/h4/cmake/ui_text.cmake)  # the app's words (h4/src/ui_text.h)
+ h4_ui_text(h4)
+ include(${H4_ROOT}/h4/cmake/ui_fonts.cmake)  # the settings' own fonts (h4/src/app_ui/text.h)

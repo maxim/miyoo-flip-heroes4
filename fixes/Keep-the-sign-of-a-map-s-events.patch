@@ -1,0 +1,97 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Fri, 1 Jan 2027 11:48:36 -0500
+Subject: [PATCH] Keep the sign of a map's events
+
+Events that take luck, morale or creatures away are saved as one or
+two bytes, without what makes them negative. After loading, a loss of
+1 morale was a gain of 255. The sign is still in the event, so games
+saved before this are read right too.
+
+Found by lisu188's rewrite of the game, which has no license:
+https://github.com/lisu188/heroes4k. The code is ours.
+
+diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
+index f778b7c3cbf80c921d09013eab76669a4c63b50d..c33db82437b8648e4ee6a6e669d51fee8d2e58aa 100644
+--- a/h4/CMakeLists.txt
++++ b/h4/CMakeLists.txt
+@@ -69,6 +69,7 @@ if(TARGET h4_lifted)
+   list(APPEND _h4_sources src/coliseum_save.cpp)
+   list(APPEND _h4_sources src/split_return.cpp)
+   list(APPEND _h4_sources src/sanctuary_heroes.cpp)
++  list(APPEND _h4_sources src/script_signs.cpp)
+   if(ANDROID OR IOS OR H4_DESKTOP_APP OR H4_WINDOWS_APP OR H4_SWITCH_APP)
+     # The in-app installer (src/install/installer.h): GOG download or the offline installer,
+     # unpacked by innoextract (platforms/deps.sh builds it into the prefix).
+diff --git a/h4/lifter.manifest b/h4/lifter.manifest
+index 7eede86a9350da1aa9c9c69404101d5a12b2c274..ab2761be2e8592ff74e5cb5ca2eaa6bd3edf3c7e 100644
+--- a/h4/lifter.manifest
++++ b/h4/lifter.manifest
+@@ -70,6 +70,10 @@ replace 00646680 add_creatures
+ # Heroes in a Sanctuary when a campaign's map is won (src/sanctuary_heroes.cpp).
+ replace 007E0D50 everybody
+ 
++# Events that take luck, morale or creatures, after loading (src/script_signs.cpp).
++replace 0081F100 read_adjustment
++replace 0081F680 read_population
++
+ # Dev instrumentation (src/debug_hooks.cpp; uncomment together with
+ # H4_DEBUG_HOOKS=ON):
+ # replace 008D0F20 modal_pump
+diff --git a/h4/src/script_signs.cpp b/h4/src/script_signs.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..1930d5a84f5a414af492f9029ffe42b494a01fba
+--- /dev/null
++++ b/h4/src/script_signs.cpp
+@@ -0,0 +1,39 @@
++// Events of a map that take away luck, morale or creatures. A saved game keeps only how much, as one
++// byte or two, and the reader forgets that it was less than nothing: after loading, an event that
++// should take 2 morale gave 254, and one that should take 10 creatures from a dwelling added 65,526.
++// The event's own sign is still there, so saves made before this are read right as well.
++//
++// The causes were found by https://github.com/lisu188/heroes4k. None of its code is here.
++
++#include <cstdint>
++
++#include "runtime/runtime.h"
++
++namespace recomp::gen {
++
++void f_0081F100_lifted(::recomp::Ctx& c);
++void f_0081F680_lifted(::recomp::Ctx& c);
++
++// bool read(stream, version) of any event that changes something by a byte, thiscall.
++void f_0081F100(::recomp::Ctx& c) {
++  constexpr uint32_t kReadFromMap = 0x10;           // in the table of methods
++  constexpr uint32_t kOfLuckAndMorale = 0x81ED00;   // only those two have a sign
++  constexpr uint32_t kAmount = 0x0C, kSign = 0x14;
++  const uint32_t event = c.ecx;
++  f_0081F100_lifted(c);
++  if (!(c.eax & 0xFF) || Rd32(Rd32(event) + kReadFromMap) != kOfLuckAndMorale) return;
++  const uint32_t amount = Rd32(event + kAmount);
++  if (int32_t(Rd32(event + kSign)) < 0 && amount) Wr32(event + kAmount, amount | 0xFFFFFF00);
++}
++
++// The same for the creatures in a dwelling, with two bytes.
++void f_0081F680(::recomp::Ctx& c) {
++  constexpr uint32_t kAmount = 0x0C, kSign = 0x10;
++  const uint32_t event = c.ecx;
++  f_0081F680_lifted(c);
++  if (!(c.eax & 0xFF)) return;
++  const uint32_t amount = Rd32(event + kAmount);
++  if (int32_t(Rd32(event + kSign)) < 0 && amount) Wr32(event + kAmount, amount | 0xFFFF0000);
++}
++
++}  // namespace recomp::gen
+diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
+index eec9060664e5e47dbb94b85c87e7130c31732623..14a9d6ca1db57ba1ecd85c14fe867cd37fa8aa25 100644
+--- a/web/CMakeLists.txt
++++ b/web/CMakeLists.txt
+@@ -92,6 +92,7 @@ target_include_directories(h4 PRIVATE ${H4_SRC} src ${H4_INNOEXTRACT_INCLUDE})
+ target_sources(h4 PRIVATE ${H4_SRC}/coliseum_save.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/split_return.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/sanctuary_heroes.cpp)
++target_sources(h4 PRIVATE ${H4_SRC}/script_signs.cpp)
+ include(${H4_ROOT}/h4/cmake/ui_text.cmake)  # the app's words (h4/src/ui_text.h)
+ h4_ui_text(h4)
+ include(${H4_ROOT}/h4/cmake/ui_fonts.cmake)  # the settings' own fonts (h4/src/app_ui/text.h)

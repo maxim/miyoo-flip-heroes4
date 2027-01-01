@@ -1,0 +1,84 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Fri, 1 Jan 2027 11:48:36 -0500
+Subject: [PATCH] Work out the bonuses of a loaded fight
+
+A save has the sums of what creatures give each other, but not who
+gives what. After loading, a dead hero's Tactics and Leadership went
+on, and water and brush didn't count. Ask everybody again, as when a
+fight begins.
+
+The cause was found by sushi-shi's decompilation of the game,
+https://github.com/sushi-shi/homm4-decomp (CC0-1.0). The code is ours.
+
+diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
+index c33db82437b8648e4ee6a6e669d51fee8d2e58aa..93acee6b9f3800620b7d25bed69e2e707f66d917 100644
+--- a/h4/CMakeLists.txt
++++ b/h4/CMakeLists.txt
+@@ -70,6 +70,7 @@ if(TARGET h4_lifted)
+   list(APPEND _h4_sources src/split_return.cpp)
+   list(APPEND _h4_sources src/sanctuary_heroes.cpp)
+   list(APPEND _h4_sources src/script_signs.cpp)
++  list(APPEND _h4_sources src/loaded_bonuses.cpp)
+   if(ANDROID OR IOS OR H4_DESKTOP_APP OR H4_WINDOWS_APP OR H4_SWITCH_APP)
+     # The in-app installer (src/install/installer.h): GOG download or the offline installer,
+     # unpacked by innoextract (platforms/deps.sh builds it into the prefix).
+diff --git a/h4/lifter.manifest b/h4/lifter.manifest
+index ab2761be2e8592ff74e5cb5ca2eaa6bd3edf3c7e..74b5a8cd9c7afe0e432812e13215cc1819b6a972 100644
+--- a/h4/lifter.manifest
++++ b/h4/lifter.manifest
+@@ -74,6 +74,9 @@ replace 007E0D50 everybody
+ replace 0081F100 read_adjustment
+ replace 0081F680 read_population
+ 
++# What creatures give each other in a loaded fight (src/loaded_bonuses.cpp).
++replace 0062AB90 combat_window_loaded
++
+ # Dev instrumentation (src/debug_hooks.cpp; uncomment together with
+ # H4_DEBUG_HOOKS=ON):
+ # replace 008D0F20 modal_pump
+diff --git a/h4/src/loaded_bonuses.cpp b/h4/src/loaded_bonuses.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..af2772fbf0fab02be966fa89e20b95084939917a
+--- /dev/null
++++ b/h4/src/loaded_bonuses.cpp
+@@ -0,0 +1,27 @@
++// What creatures give each other in a fight that was loaded: Tactics, Leadership, artifacts, and the
++// water or brush under them. The save has the sums, but not who gives what, and nobody asks again
++// before they move. So a dead hero's bonuses stayed, one hero's step took away what another gave,
++// and water and brush didn't count. Everything is worked out once more, as when a fight begins.
++//
++// The cause was found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
++
++#include <cstdint>
++
++#include "runtime/runtime.h"
++
++namespace recomp::gen {
++
++void f_0062AB90_lifted(::recomp::Ctx& c);
++
++// t_combat_window(saved combat, parent), thiscall.
++void f_0062AB90(::recomp::Ctx& c) {
++  constexpr uint32_t kBattlefield = 0x104;
++  constexpr uint32_t kSetInfluences = 0x575B90;  // leaves out those who have been asked already
++  f_0062AB90_lifted(c);
++  const uint32_t window = c.eax;
++  c.ecx = Rd32(window + kBattlefield);
++  CallGuest(c, kSetInfluences, {});
++  c.eax = window;
++}
++
++}  // namespace recomp::gen
+diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
+index 14a9d6ca1db57ba1ecd85c14fe867cd37fa8aa25..445d5b2c06235698570d4ad67a4d96c3b9091381 100644
+--- a/web/CMakeLists.txt
++++ b/web/CMakeLists.txt
+@@ -93,6 +93,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/coliseum_save.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/split_return.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/sanctuary_heroes.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/script_signs.cpp)
++target_sources(h4 PRIVATE ${H4_SRC}/loaded_bonuses.cpp)
+ include(${H4_ROOT}/h4/cmake/ui_text.cmake)  # the app's words (h4/src/ui_text.h)
+ h4_ui_text(h4)
+ include(${H4_ROOT}/h4/cmake/ui_fonts.cmake)  # the settings' own fonts (h4/src/app_ui/text.h)

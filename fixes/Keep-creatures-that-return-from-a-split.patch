@@ -1,0 +1,81 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Fri, 1 Jan 2027 11:48:36 -0500
+Subject: [PATCH] Keep creatures that return from a split
+
+Divide a group between two armies, then take some back: they went to
+the slot opposite instead of the one they came from. Whoever stood
+there was overwritten, or the creatures were gone.
+
+The cause was found by sushi-shi's decompilation of the game,
+https://github.com/sushi-shi/homm4-decomp (CC0-1.0). The code is ours.
+
+diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
+index ae3d5ce8073023aa5dd3307afb48e16dc03db7e1..a3ae3252394a8822a4cca36e534b978d9c330ab1 100644
+--- a/h4/CMakeLists.txt
++++ b/h4/CMakeLists.txt
+@@ -67,6 +67,7 @@ if(TARGET h4_lifted)
+   # .nro by platforms/switch/package.sh; the soft gfx device (no SDL_GPU there).
+   option(H4_SWITCH_APP "Nintendo Switch homebrew build (platforms/build.sh switch)" OFF)
+   list(APPEND _h4_sources src/coliseum_save.cpp)
++  list(APPEND _h4_sources src/split_return.cpp)
+   if(ANDROID OR IOS OR H4_DESKTOP_APP OR H4_WINDOWS_APP OR H4_SWITCH_APP)
+     # The in-app installer (src/install/installer.h): GOG download or the offline installer,
+     # unpacked by innoextract (platforms/deps.sh builds it into the prefix).
+diff --git a/h4/lifter.manifest b/h4/lifter.manifest
+index 751f9a863bc6d9932c2863c64bc348cb98ae923a..cd152b5880903b2836c2850c254b6a1a8742a185 100644
+--- a/h4/lifter.manifest
++++ b/h4/lifter.manifest
+@@ -64,6 +64,9 @@ replace 006EE9C0 save_dialog_ctor
+ # Loading a game saved during a fight in a coliseum (src/coliseum_save.cpp).
+ replace 005EA8B0 read_coliseum_combat
+ 
++# Dividing a group between two armies (src/split_return.cpp).
++replace 00646680 add_creatures
++
+ # Dev instrumentation (src/debug_hooks.cpp; uncomment together with
+ # H4_DEBUG_HOOKS=ON):
+ # replace 008D0F20 modal_pump
+diff --git a/h4/src/split_return.cpp b/h4/src/split_return.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..8bea8cf3aa446d1ea1366e0b478bc8e672ed1c4d
+--- /dev/null
++++ b/h4/src/split_return.cpp
+@@ -0,0 +1,25 @@
++// Creatures vanished when a group was divided between two armies and some of them had to go back.
++// The dialog takes them out of the group that gets smaller, and 0x6467F0 should then put them back
++// where the dragged ones came from. It uses the slot they leave instead, in the other army: whoever
++// stood there was overwritten. Within one army they went straight back and nothing changed.
++//
++// The cause was found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
++
++#include <cstdint>
++
++#include "runtime/runtime.h"
++
++namespace recomp::gen {
++
++void f_00646680_lifted(::recomp::Ctx& c);
++
++// t_creature_array_window::add(stack, slot, cost, charge), thiscall.
++void f_00646680(::recomp::Ctx& c) {
++  constexpr uint32_t kGoBack = 0x646BB6;  // returns into 0x6467F0, where some go back
++  constexpr uint32_t kSlot = 8;           // from esp, the second argument
++  constexpr uint32_t kOriginSlot = 0x14 + 0x28;  // above the arguments, in the dialog's own frame
++  if (Rd32(c.esp) == kGoBack) Wr32(c.esp + kSlot, Rd32(c.esp + kOriginSlot));
++  f_00646680_lifted(c);
++}
++
++}  // namespace recomp::gen
+diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
+index 28cd0d847413d34d1175adae531b31235f4679d1..41a35c4de9ef2ca50cbc54a6db62d7caa755ec87 100644
+--- a/web/CMakeLists.txt
++++ b/web/CMakeLists.txt
+@@ -90,6 +90,7 @@ add_executable(h4
+ set_target_properties(h4 PROPERTIES OUTPUT_NAME heroes4 SUFFIX ".js")
+ target_include_directories(h4 PRIVATE ${H4_SRC} src ${H4_INNOEXTRACT_INCLUDE})
+ target_sources(h4 PRIVATE ${H4_SRC}/coliseum_save.cpp)
++target_sources(h4 PRIVATE ${H4_SRC}/split_return.cpp)
+ include(${H4_ROOT}/h4/cmake/ui_text.cmake)  # the app's words (h4/src/ui_text.h)
+ h4_ui_text(h4)
+ include(${H4_ROOT}/h4/cmake/ui_fonts.cmake)  # the settings' own fonts (h4/src/app_ui/text.h)

@@ -30,7 +30,8 @@ The story behind it is in my blog post, [Old cRPGs on a Cheap Plastic Handheld](
 - It reopens where you were. Turn the Flip off, even in the middle of a battle, and the next start goes on from there. That can fail, so keep saving too. Your own saves are separate.
 - The computer players need less time to think. On two maps on my Mac it was 12% and 26% less work for the processor, with the same moves.
 - Battles run closer to the speed they should have on a slow processor. In big ones, you'll still see pauses while the computer thinks.
-- There are fixes for the game and for ReHoMM4. You can use those without the rest: see [Only the fixes](#only-the-fixes).
+- Some of the game's rules work as its own texts say, and not as the original did. See [Rules that differ](#rules-that-differ).
+- There are more fixes for the game and for ReHoMM4. You can use all of them without the rest: see [Only the fixes](#only-the-fixes).
 
 ## What you need
 
@@ -141,6 +142,24 @@ Select with another button: L1 opens the world map, R2 saves, L2 loads.
 | Start | Done |
 
 In a town, Y builds, L1 recruits, R1 moves everyone to the other army, and Select lists everything there.
+
+## Rules that differ
+
+The original makes some mistakes with its own rules. I mend one only if the game shows what was meant, in its texts, its tables or the rest of its code. Balance stays as it is. These rules play differently from the original:
+
+- **Armageddon** costs the 12 spell points that the spell book asks for. It was free.
+- **Creatures with two attacks** also strike twice at somebody who can't strike back, such as a stunned or frozen enemy.
+- **Magic Mirror** no longer throws your own side's Inferno or Fireball back at you.
+- **Chaos Ward** halves the burn of a Fire Shield.
+- **In quick combat**, the skill Defense and the walls of a town protect. They used to do nothing, or even harm. The computer counts on them too, so it picks other fights, and its turns can take longer.
+- **Fountains, springs and the Pool of Power** help until the end of the next combat, also if that's a quick one. They used to stay for good.
+- **After loading a battle**, a hero's bonuses end when the hero dies, and the ground under a creature counts.
+- **Events on a map** that take morale, luck or creatures still take them after you load a game. They used to give a lot instead.
+- **Dividing a group between two armies** no longer loses creatures, and **heroes in a Sanctuary** come along to a campaign's next map.
+
+The saves are the same. You can load old ones, and go back to an older engine with new ones.
+
+[sushi-shi](https://github.com/sushi-shi/homm4-decomp) found most of these mistakes, and [lisu188](https://github.com/lisu188/heroes4k) the one with the events. To play by the original's rules, delete the lines from `Keep-creatures-that-return-from-a-split.patch` on in `fixes/series` before you build.
 
 ## Saves, updates and going back
 
