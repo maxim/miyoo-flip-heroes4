@@ -1,0 +1,90 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Fri, 1 Jan 2027 03:39:20 -0500
+Subject: [PATCH] Load games saved in a coliseum's fight
+
+The game lets you save during the fight in a Coliseum of Might or
+Magic, but its reader leaves the attacker and the defender empty.
+Loading such a save ended the program. Fill them in the way the
+original does when a hero walks in. The saves were always complete,
+so older ones load as well.
+
+The cause was found by https://github.com/sushi-shi/homm4-decomp.
+None of its code is used here.
+
+diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
+index f581fc9e2d73ed764682bf11bace538f81f05ce9..ae3d5ce8073023aa5dd3307afb48e16dc03db7e1 100644
+--- a/h4/CMakeLists.txt
++++ b/h4/CMakeLists.txt
+@@ -66,6 +66,7 @@ if(TARGET h4_lifted)
+   # H4_SWITCH_APP: Nintendo Switch homebrew (platforms/build.sh switch): heroes4.elf, packed into an
+   # .nro by platforms/switch/package.sh; the soft gfx device (no SDL_GPU there).
+   option(H4_SWITCH_APP "Nintendo Switch homebrew build (platforms/build.sh switch)" OFF)
++  list(APPEND _h4_sources src/coliseum_save.cpp)
+   if(ANDROID OR IOS OR H4_DESKTOP_APP OR H4_WINDOWS_APP OR H4_SWITCH_APP)
+     # The in-app installer (src/install/installer.h): GOG download or the offline installer,
+     # unpacked by innoextract (platforms/deps.sh builds it into the prefix).
+diff --git a/h4/lifter.manifest b/h4/lifter.manifest
+index 4736d5aa6b50bf24a1ca6442a203ef461bd4ca1e..751f9a863bc6d9932c2863c64bc348cb98ae923a 100644
+--- a/h4/lifter.manifest
++++ b/h4/lifter.manifest
+@@ -61,6 +61,9 @@ replace 007B58A0 read_map_folder
+ # Prefill an unused name when the manual Save dialog opens (src/save_name.cpp).
+ replace 006EE9C0 save_dialog_ctor
+ 
++# Loading a game saved during a fight in a coliseum (src/coliseum_save.cpp).
++replace 005EA8B0 read_coliseum_combat
++
+ # Dev instrumentation (src/debug_hooks.cpp; uncomment together with
+ # H4_DEBUG_HOOKS=ON):
+ # replace 008D0F20 modal_pump
+diff --git a/h4/src/coliseum_save.cpp b/h4/src/coliseum_save.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..c4069947f1ef25c97d34e57e45e16cee247ed958
+--- /dev/null
++++ b/h4/src/coliseum_save.cpp
+@@ -0,0 +1,32 @@
++// Games saved during a fight in a coliseum. The save is complete, but the reader forgets to say
++// who fights whom: 0x5EA8B0 reads both armies and leaves the combat's attacker and defender at 0.
++// The battlefield is then set up with nobody on either side, and loading ends the program. Here
++// they are filled in the way 0x5E9AF0 does it when a hero walks in, so older saves load as well.
++//
++// The cause was found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
++
++#include <cstdint>
++
++#include "runtime/runtime.h"
++
++namespace recomp::gen {
++
++void f_005EA8B0_lifted(::recomp::Ctx& c);
++
++// bool t_combat_context_coliseum::read(stream, map, saved combat), thiscall.
++void f_005EA8B0(::recomp::Ctx& c) {
++  constexpr uint32_t kAttacker = 0x08, kDefender = 0x0C;      // plain pointers, not counted
++  constexpr uint32_t kOpponents = 0xD0, kHeroArmy = 0xD4;     // counted, so they point at the
++  constexpr uint32_t kCounted = 0x48;                         // counted base inside the army
++  const uint32_t context = c.ecx;
++  f_005EA8B0_lifted(c);
++  if (!(c.eax & 0xFF)) return;
++  const auto army = [&](uint32_t field) {
++    const uint32_t counted = Rd32(context + field);
++    return counted ? counted - kCounted : 0;
++  };
++  Wr32(context + kAttacker, army(kHeroArmy));
++  Wr32(context + kDefender, army(kOpponents));
++}
++
++}  // namespace recomp::gen
+diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
+index c68048b34682ead0adec82a8c67db064f37fdb49..28cd0d847413d34d1175adae531b31235f4679d1 100644
+--- a/web/CMakeLists.txt
++++ b/web/CMakeLists.txt
+@@ -89,6 +89,7 @@ add_executable(h4
+   ${H4_GAME_CODE})
+ set_target_properties(h4 PROPERTIES OUTPUT_NAME heroes4 SUFFIX ".js")
+ target_include_directories(h4 PRIVATE ${H4_SRC} src ${H4_INNOEXTRACT_INCLUDE})
++target_sources(h4 PRIVATE ${H4_SRC}/coliseum_save.cpp)
+ include(${H4_ROOT}/h4/cmake/ui_text.cmake)  # the app's words (h4/src/ui_text.h)
+ h4_ui_text(h4)
+ include(${H4_ROOT}/h4/cmake/ui_fonts.cmake)  # the settings' own fonts (h4/src/app_ui/text.h)

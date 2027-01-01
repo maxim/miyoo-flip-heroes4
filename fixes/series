@@ -14,3 +14,4 @@ Think-faster-before-a-creature-s-turn.patch after=Open-the-castle-of-a-town-with
 Draw-the-game-s-sprites-natively.patch after=Think-faster-before-a-creature-s-turn.patch
 Skip-the-pause-of-a-loop-that-is-behind.patch after=Paint-a-battle-once-for-each-picture-shown.patch
 Convert-16-bit-pictures-without-a-table.patch after=Skip-the-pause-of-a-loop-that-is-behind.patch
+Load-games-saved-in-a-coliseum-s-fight.patch
