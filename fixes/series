@@ -1,5 +1,5 @@
 # In the order they go on. "after=" names a fix that has to go on first.
-Name-the-models-of-18-random-artifacts.patch
+Name-the-models-of-18-random-artifacts.patch https://github.com/evilHazzarD/ReHoMM4/pull/49
 Open-the-castle-of-a-town-with-six-dwellings.patch
 Keep-Mark-of-the-Tiger-winnable.patch
 Survive-losing-the-game-in-the-middle-of-a-step.patch
