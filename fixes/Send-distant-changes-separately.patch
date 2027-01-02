@@ -1,0 +1,159 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Sat, 2 Jan 2027 13:45:28 -0500
+Subject: [PATCH] Send distant changes separately
+
+A single front blit can cover a mostly unchanged map. Compare
+blocks while expanding 565 pixels and bound the changes in up to
+four regions. Keep the usual copy for likely scrolls and use one
+upload when extra calls would save little.
+
+On failure retry the union, then a full frame at the next refresh
+rather than presenting a partially updated texture.
+
+diff --git a/patches/x86recomp-zzzzzzzzzzzzzzzzzzzz-sparse-upload.patch b/patches/x86recomp-zzzzzzzzzzzzzzzzzzzz-sparse-upload.patch
+new file mode 100644
+index 0000000000000000000000000000000000000000..bb77bd181c5ba0242cd3a06f37f39dd67252da11
+--- /dev/null
++++ b/patches/x86recomp-zzzzzzzzzzzzzzzzzzzz-sparse-upload.patch
+@@ -0,0 +1,128 @@
++diff --git a/src/runtime/gfx/soft_device.cpp b/src/runtime/gfx/soft_device.cpp
++--- a/src/runtime/gfx/soft_device.cpp
+++++ b/src/runtime/gfx/soft_device.cpp
++@@ -204,6 +204,16 @@
++
++   // ---- front buffer
++   void BlitFront(const void* src, uint32_t pitch, Format fmt, const Rect& sr, const Rect& dr) override {
+++    // Games can give us one big blit for changes far apart. Compare during
+++    // conversion only for large, in-bounds 1:1 updates of a clean front.
+++    // A second blit before Show folds both back into the ordinary dirty_.
+++    split_ = false;
+++    constexpr int kMinPixels = 128 * 128;
+++    if (src && fmt == Format::R5G6B5 && dirty_.right == 0 &&
+++        sr.left == dr.left && sr.top == dr.top && sr.right == dr.right && sr.bottom == dr.bottom &&
+++        dr.left >= 0 && dr.top >= 0 && dr.right <= w_ && dr.bottom <= h_ && dr.right > dr.left &&
+++        dr.bottom > dr.top && Area(dr) >= kMinPixels && Area(dr) < int64_t(w_) * h_ &&
+++        CopyChanges(static_cast<const uint8_t*>(src), pitch, dr)) return;
++     Copy(static_cast<const uint8_t*>(src), pitch, fmt, sr, front_, dr, false, 0);
++     Mark(dr);
++   }
++@@ -355,6 +365,54 @@
++     *x = p.x;
++     *y = p.y;
++     return p.shown && pic_tex_[i];
+++  }
+++
+++  static int64_t Area(Rect r) { return int64_t(r.right - r.left) * (r.bottom - r.top); }
+++
+++  // Return false for likely scrolls. Sampling can only select a normal
+++  // copy, never skip a pixel. Do it before changing anything.
+++  bool CopyChanges(const uint8_t* src, uint32_t pitch, Rect r) {
+++    const auto row = [&](int y) { return reinterpret_cast<const uint16_t*>(src + size_t(y) * pitch); };
+++    const int mx = r.left + (r.right - r.left) / 2, my = r.top + (r.bottom - r.top) / 2;
+++    const auto differs = [&](int x, int y) {
+++      uint32_t value;
+++      Expand565(row(y) + x, &value, 1);
+++      return value != front_.px[size_t(y) * w_ + x];
+++    };
+++    if (differs(mx, my) && differs(r.left, my) && differs(mx, r.top)) return false;
+++
+++    // Tight bounds per quadrant; a short row at a time keeps the ordinary
+++    // vectorized conversion and needs no copy of the last frame.
+++    for (auto& box : parts_) box = {};
+++    constexpr int kBlock = 64;
+++    uint32_t pixels[kBlock];
+++    for (int y = r.top; y < r.bottom; ++y) {
+++      for (int x = r.left; x < r.right;) {
+++        const int n = std::min(kBlock, r.right - x);
+++        Expand565(row(y) + x, pixels, n);
+++        uint32_t* out = front_.px.data() + size_t(y) * w_ + x;
+++        if (std::memcmp(out, pixels, n * 4)) {
+++          std::memcpy(out, pixels, n * 4);
+++          Rect& b = parts_[2 * (y >= my) + (x >= mx)];
+++          if (!b.right) b = {x, y, x + n, y + 1};
+++          b.left = std::min(b.left, x);
+++          b.right = std::max(b.right, x + n);
+++          b.bottom = y + 1;
+++        }
+++        x += n;
+++      }
+++    }
+++    // One call for nearby changes. Charge each extra call a minimum
+++    // saving, including any repacking the renderer has to do.
+++    constexpr int kCallPixels = 8192;
+++    int64_t cost = 0;
+++    for (Rect box : parts_) {
+++      if (!box.right) continue;
+++      Mark(box);
+++      cost += Area(box) + kCallPixels;
+++    }
+++    split_ = cost < Area(dirty_);
+++    return true;
++   }
++
++   // Marks rect r of the front buffer as changed (clipped).
++@@ -368,8 +426,16 @@
++     dirty_ = {std::min(dirty_.left, c.left), std::min(dirty_.top, c.top), std::max(dirty_.right, c.right),
++               std::max(dirty_.bottom, c.bottom)};
++   }
++-  void MarkAll() { dirty_ = {0, 0, w_, h_}; }
+++  void MarkAll() {
+++    split_ = false;
+++    dirty_ = {0, 0, w_, h_};
+++  }
++
+++  bool Upload(Rect r) {
+++    const SDL_Rect d{r.left, r.top, r.right - r.left, r.bottom - r.top};
+++    return SDL_UpdateTexture(frame_, &d, front_.px.data() + size_t(d.y) * w_ + d.x, w_ * 4);
+++  }
+++
++   void ShowIfDue() {
++     const uint64_t now = SDL_GetTicksNS();
++     if (next_show_ns_ && now < next_show_ns_) return;
++@@ -396,10 +462,21 @@
++     }
++     // Only what changed since the last frame (the texture keeps the rest).
++     if (dirty_.right > dirty_.left && dirty_.bottom > dirty_.top) {
++-      const SDL_Rect d{dirty_.left, dirty_.top, dirty_.right - dirty_.left, dirty_.bottom - dirty_.top};
++-      SDL_UpdateTexture(frame_, &d, front_.px.data() + size_t(d.y) * w_ + d.x, w_ * 4);
+++      if (split_) {
+++        for (Rect box : parts_) {
+++          if (box.right && !Upload(box)) {
+++            split_ = false;  // retry the whole region
+++            break;
+++          }
+++        }
+++      }
+++      if (!split_ && !Upload(dirty_)) {
+++        MarkAll();  // even one successful part can leave a torn texture
+++        pending_ = true;
+++        return;  // retry next refresh, without showing or counting this one
+++      }
+++      dirty_ = {};
++     }
++-    dirty_ = {};
++     int ow = 0, oh = 0;
++     SDL_GetRenderOutputSize(r_, &ow, &oh);
++     const Rect fr = FitRect(w_, h_, ow, oh);
++@@ -451,7 +528,8 @@
++   bool pending_ = false;
++   int max_show_hz_ = 0;
++   uint64_t show_period_ns_ = 16666667, next_show_ns_ = 0;
++-  Rect dirty_{};
+++  Rect dirty_{}, parts_[4]{};
+++  bool split_ = false;
++ };
++
++ }  // namespace
+diff --git a/tools/prepare-x86recomp.sh b/tools/prepare-x86recomp.sh
+index e0d2f085e469a569f84f1be92f5c8ea7e88023dc..8af4bea1e2bfc56287058a15d620411f116d949f 100755
+--- a/tools/prepare-x86recomp.sh
++++ b/tools/prepare-x86recomp.sh
+@@ -21,6 +21,7 @@ if [[ -f "$X/src/runtime/dispatch.cpp" ]]; then
+   drag_applied=$cancel_applied
+   if git -C "$X" apply --reverse --check "$drag_patch" 2>/dev/null; then drag_applied=true; fi
+   for patch in "$ROOT"/patches/x86recomp-zzzzzzzzzzzzz-guest-message-pump.patch \
++               "$ROOT"/patches/x86recomp-zzzzzzzzzzzzzzzzzzzz-sparse-upload.patch \
+                "$ROOT"/patches/x86recomp-zzzzzzzzzzzzzz-android-crashes.patch \
+                "$ROOT"/patches/x86recomp-zzzzzzzzzzzzzzz-pad-double-click.patch \
+                "$ROOT"/patches/x86recomp-zzzzzzzzzzzzzzzz-windows-arm64.patch \

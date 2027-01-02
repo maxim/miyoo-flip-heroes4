@@ -38,15 +38,16 @@ index c4445ab..2e0b04e 100644
      if (r_) SDL_DestroyRenderer(r_);
    }
  
-@@ -378,6 +383,7 @@ class SoftDevice final : public Device {
+@@ -378,6 +383,8 @@ class SoftDevice final : public Device {
                                                                             : now + show_period_ns_;
      pending_ = false;
++    const uint64_t before = shown_;  // Flip: a failed upload waits for another refresh
      Show();
-+    flip::pace::Shown(SDL_GetTicksNS() - now);  // Flip: the driver and the screen can hold us up here
++    if (shown_ != before) flip::pace::Shown(SDL_GetTicksNS() - now);
    }
  
    void Show() {
-@@ -419,6 +425,7 @@ class SoftDevice final : public Device {
+@@ -419,6 +426,7 @@ class SoftDevice final : public Device {
        const SDL_FRect pr{zr.l + float(x) * kx, zr.t + float(y) * ky, float(pic_w_[i]) * kx, float(pic_h_[i]) * ky};
        SDL_RenderTexture(r_, pic_tex_[i], nullptr, &pr);
      }

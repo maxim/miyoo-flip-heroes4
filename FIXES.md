@@ -74,6 +74,7 @@ Saves work with and without either level, and in the original game. What the ori
 | Drawing creatures took most of the time in big battles. | It's faster, and the picture is the same. <!-- Draw-the-game-s-sprites-natively --> |
 | A slow processor also rested when it was already late. | It only rests when it's early. <!-- Skip-the-pause-of-a-loop-that-is-behind --> |
 | Preparing each picture for the screen pushed the game out of a small processor's memory. | It hardly takes any. The colors are the same. <!-- Convert-16-bit-pictures-without-a-table --> |
+| When two things moved far apart, the game sent the picture between them to the graphics chip again. | Where the processor draws the game, it can send the changes separately. The picture stays the same. <!-- Send-distant-changes-separately --> |
 | The computer's players took long to find their ways on the map. | They take 12 to 26% less work, with the same moves. This comes with the Flip's part. |
 | Building ReHoMM4 took four minutes longer than it had to. | That step takes four seconds. <!-- Translate-the-game-in-seconds-not-minutes --> |
 
