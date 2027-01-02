@@ -37,6 +37,7 @@ Survive-a-full-disk.patch after=Keep-an-army-that-left-by-Town-Gate.patch
 Ask-before-a-campaign-victory-is-thrown-away.patch after=Survive-a-full-disk.patch
 Go-on-after-smoke-that-finds-no-room.patch after=Ask-before-a-campaign-victory-is-thrown-away.patch
 Sync-saves-once-all-settings-are-made.patch after=Go-on-after-smoke-that-finds-no-room.patch
+Enlarge-the-picture-with-a-bicubic-filter.patch after=Count-shared-objects-and-texts-atomically.patch
 
 # Restoration: rules, numbers and texts as they were meant. RESTORATION=no ./build leaves these out.
 Keep-creatures-that-return-from-a-split.patch after=Sync-saves-once-all-settings-are-made.patch

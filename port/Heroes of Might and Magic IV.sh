@@ -22,4 +22,6 @@ unset SDL_GAMECONTROLLERCONFIG_FILE
 SDL_GAMECONTROLLERCONFIG="$(cat defaults/flip.txt)"
 export SDL_GAMECONTROLLERCONFIG
 export H4_GFX=soft H4_DIRECTPLAY=0 H4_GPU_CURSOR=0 H4_SKIP_INTRO=1
+# Without it the zoomed picture is blurry.
+export H4_FILTER=bicubic-sharp
 exec ./ReHoMM4

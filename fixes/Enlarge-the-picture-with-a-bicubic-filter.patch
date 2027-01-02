@@ -1,0 +1,370 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Sat, 2 Jan 2027 03:04:36 -0500
+Subject: [PATCH] Enlarge the picture with a bicubic filter
+
+Where the processor draws the game (H4_GFX=soft), SDL_Renderer
+enlarges the picture, and it only knows nearest and bilinear. So a
+zoomed or stretched picture was blurry, whatever filter was chosen.
+
+Now "bicubic" and "bicubic-sharp" work there too, from H4_FILTER and
+from the scaling menu. A shader draws the frame between SDL's own
+commands, if those go to OpenGL ES 2, as on handhelds. Anywhere else,
+and where the shader fails, it stays bilinear. The browser version
+draws in its own way, and its patch only got its context refreshed.
+
+Five reads of the texture do for the kernel's sixteen. On a Mali-G52 a
+picture of 640x480 takes 4.5 ms, where a bilinear one takes 3.1. FSR,
+the default where the GPU draws, looked much the same but took 20 ms.
+
+Two ideas are from others, without any of their code. Reading four
+pixels at once: Christian Sigg and Markus Hadwiger, GPU Gems 2,
+chapter 20, https://developer.nvidia.com/gpugems/gpugems2
+Leaving out the corners: Jorge Jimenez, Filmic SMAA, SIGGRAPH 2016,
+https://advances.realtimerendering.com/s2016/
+
+diff --git a/README.md b/README.md
+index ce6b4664276a4096ae3e38c6a63a1203d0e4e6bc..f0f9bf459f3022207f267640b8f795616d6fc9c4 100644
+--- a/README.md
++++ b/README.md
+@@ -543,7 +543,8 @@ starts with it next time (it is kept in the file `filter` in the player folder,
+ On a laptop on battery, Bilinear saves the most. The Switch and the browser version draw the picture
+ without the GPU and have one filter, so F10 does nothing there. Start the game with the environment
+ variable `H4_FILTER=<name>` (`nearest`, `bilinear`, `sharp`, `bicubic`, `lanczos`, `bicubic-sharp`,
+-`fsr`) to set it regardless of what was chosen.
++`fsr`) to set it regardless of what was chosen. Without the GPU, `bicubic` and `bicubic-sharp` work too
++if SDL shows the picture with OpenGL ES 2, as on handhelds. Every other name is Bilinear there.
+ 
+ ## Continue Game
+ 
+diff --git a/patches/x86recomp-zzzzzzzzzzzzzzzzzzzzzzz-soft-bicubic.patch b/patches/x86recomp-zzzzzzzzzzzzzzzzzzzzzzz-soft-bicubic.patch
+new file mode 100644
+index 0000000000000000000000000000000000000000..c592470e65263110c77d51f9b46e390f7aacdabb
+--- /dev/null
++++ b/patches/x86recomp-zzzzzzzzzzzzzzzzzzzzzzz-soft-bicubic.patch
+@@ -0,0 +1,294 @@
++diff --git a/CMakeLists.txt b/CMakeLists.txt
++index 58f0941..f16fd78 100644
++--- a/CMakeLists.txt
+++++ b/CMakeLists.txt
++@@ -218,7 +218,8 @@ option(RECOMP_GPU "SDL_GPU backend (Vulkan/Metal; glslang)" ON)
++ add_library(recomp_gfx ${RECOMP_LIB_TYPE}
++   src/runtime/gfx/format.cpp
++   src/runtime/gfx/device.cpp
++-  src/runtime/gfx/soft_device.cpp)
+++  src/runtime/gfx/soft_device.cpp
+++  src/runtime/gfx/soft_bicubic.cpp)
++ target_include_directories(recomp_gfx PUBLIC src)
++ target_compile_features(recomp_gfx PUBLIC cxx_std_20)
++ target_link_libraries(recomp_gfx PUBLIC SDL3::SDL3 recomp_hlsl PRIVATE recomp_image)
++diff --git a/src/runtime/gfx/soft_bicubic.cpp b/src/runtime/gfx/soft_bicubic.cpp
++new file mode 100644
++index 0000000..9a48ae8
++--- /dev/null
+++++ b/src/runtime/gfx/soft_bicubic.cpp
++@@ -0,0 +1,187 @@
+++// soft_bicubic.h, in OpenGL ES 2.
+++#include "runtime/gfx/soft_bicubic.h"
+++
+++#define SDL_USE_BUILTIN_OPENGL_DEFINITIONS  // not every system has the headers
+++#include <SDL3/SDL_opengles2.h>
+++
+++#include <cmath>
+++
+++namespace recomp::gfx {
+++
+++namespace {
+++
+++// SDL_FlushRenderer makes SDL forget what it knows of OpenGL's state, so that
+++// it sets again whatever we change after that.
+++#define SOFT_BICUBIC_GL(X)                                            \
+++  X(PFNGLATTACHSHADERPROC, glAttachShader)                            \
+++  X(PFNGLBINDATTRIBLOCATIONPROC, glBindAttribLocation)                \
+++  X(PFNGLBINDBUFFERPROC, glBindBuffer)                                \
+++  X(PFNGLBINDTEXTUREPROC, glBindTexture)                              \
+++  X(PFNGLBUFFERDATAPROC, glBufferData)                                \
+++  X(PFNGLCOMPILESHADERPROC, glCompileShader)                          \
+++  X(PFNGLCREATEPROGRAMPROC, glCreateProgram)                          \
+++  X(PFNGLCREATESHADERPROC, glCreateShader)                            \
+++  X(PFNGLDELETESHADERPROC, glDeleteShader)                            \
+++  X(PFNGLDISABLEPROC, glDisable)                                      \
+++  X(PFNGLDISABLEVERTEXATTRIBARRAYPROC, glDisableVertexAttribArray)    \
+++  X(PFNGLDRAWARRAYSPROC, glDrawArrays)                                \
+++  X(PFNGLENABLEVERTEXATTRIBARRAYPROC, glEnableVertexAttribArray)      \
+++  X(PFNGLGENBUFFERSPROC, glGenBuffers)                                \
+++  X(PFNGLGETERRORPROC, glGetError)                                    \
+++  X(PFNGLGETPROGRAMIVPROC, glGetProgramiv)                            \
+++  X(PFNGLGETSHADERINFOLOGPROC, glGetShaderInfoLog)                    \
+++  X(PFNGLGETSHADERIVPROC, glGetShaderiv)                              \
+++  X(PFNGLGETUNIFORMLOCATIONPROC, glGetUniformLocation)                \
+++  X(PFNGLLINKPROGRAMPROC, glLinkProgram)                              \
+++  X(PFNGLSHADERSOURCEPROC, glShaderSource)                            \
+++  X(PFNGLUNIFORM1FPROC, glUniform1f)                                  \
+++  X(PFNGLUNIFORM2FPROC, glUniform2f)                                  \
+++  X(PFNGLUNIFORM4FPROC, glUniform4f)                                  \
+++  X(PFNGLUSEPROGRAMPROC, glUseProgram)                                \
+++  X(PFNGLVERTEXATTRIBPOINTERPROC, glVertexAttribPointer)              \
+++  X(PFNGLVIEWPORTPROC, glViewport)
+++
+++struct {
+++#define X(type, name) type name;
+++  SOFT_BICUBIC_GL(X)
+++#undef X
+++  bool Load() {
+++    bool all = true;
+++#define X(type, name) all &= (name = reinterpret_cast<type>(SDL_GL_GetProcAddress(#name))) != nullptr;
+++    SOFT_BICUBIC_GL(X)
+++#undef X
+++    return all;
+++  }
+++} gl;
+++
+++constexpr GLuint kPosition = 0;  // SDL's own, always enabled
+++
+++constexpr const char* kVertex = R"(
+++attribute vec2 corner;
+++void main() { gl_Position = vec4(corner, 0.0, 1.0); }
+++)";
+++
+++// The kernel takes 4x4 pixels, and the linear filter reads 4 of them at once
+++// (Christian Sigg and Markus Hadwiger, GPU Gems 2, chapter 20). The corners hardly
+++// count, so 5 reads do: the middle, left, right, above and below (Jorge Jimenez,
+++// Filmic SMAA, SIGGRAPH 2016). On a Mali-G52, FSR 1.0 took 4 times as long and
+++// looked much the same.
+++// size: 1/w, 1/h of the frame; area: the centres of the first and the last pixel
+++// to read; place: the frame's pixel at the output's 0, 0, and its step.
+++constexpr const char* kFragment = R"(
+++#ifndef GL_FRAGMENT_PRECISION_HIGH
+++#error mediump is too coarse for places in the frame
+++#endif
+++precision mediump float;
+++uniform sampler2D frame;
+++uniform highp vec2 size;
+++uniform highp vec4 area;
+++uniform highp vec4 place;
+++uniform float a;
+++
+++vec4 Read(highp float x, highp float y) { return vec4(texture2D(frame, vec2(x, y) * size).rgb, 1.0); }
+++
+++void main() {
+++  highp vec2 at = place.xy + gl_FragCoord.xy * place.zw;
+++  highp vec2 first = floor(at - 0.5) + 0.5;
+++  vec2 f = at - first, g = 1.0 - f;
+++  vec2 before = a * f * g * g, after = a * g * f * f;
+++  vec2 second = f * ((2.0 * a + 3.0 - (a + 2.0) * f) * f - a);
+++  vec2 both = 1.0 - before - after;
+++  highp vec2 mid = clamp(first + second / both, area.xy, area.zw);
+++  highp vec2 low = max(first - 1.0, area.xy), high = min(first + 2.0, area.zw);
+++  vec4 sum = Read(mid.x, mid.y) * (both.x * both.y) +
+++             Read(low.x, mid.y) * (before.x * both.y) + Read(high.x, mid.y) * (after.x * both.y) +
+++             Read(mid.x, low.y) * (both.x * before.y) + Read(mid.x, high.y) * (both.x * after.y);
+++  // SDL keeps XRGB8888 with red and blue swapped, and swaps them in its shaders.
+++  gl_FragColor = vec4(sum.bgr / sum.a, 1.0);
+++}
+++)";
+++
+++GLuint Shader(GLenum kind, const char* source) {
+++  const GLuint s = gl.glCreateShader(kind);
+++  gl.glShaderSource(s, 1, &source, nullptr);
+++  gl.glCompileShader(s);
+++  GLint good = 0;
+++  gl.glGetShaderiv(s, GL_COMPILE_STATUS, &good);
+++  if (good) return s;
+++  char why[512] = {};
+++  gl.glGetShaderInfoLog(s, sizeof why, nullptr, why);
+++  SDL_Log("gfx: soft: bicubic shader: %s", why);
+++  gl.glDeleteShader(s);
+++  return 0;
+++}
+++
+++}  // namespace
+++
+++bool SoftBicubic::Prepare(SDL_Renderer* r) {
+++  const char* name = SDL_GetRendererName(r);
+++  if (!name || SDL_strcmp(name, "opengles2") != 0) return false;
+++  if (!gl.Load()) return false;
+++  const GLuint vs = Shader(GL_VERTEX_SHADER, kVertex), fs = Shader(GL_FRAGMENT_SHADER, kFragment);
+++  if (!vs || !fs) return false;
+++  program_ = gl.glCreateProgram();
+++  gl.glAttachShader(program_, vs);
+++  gl.glAttachShader(program_, fs);
+++  gl.glBindAttribLocation(program_, kPosition, "corner");
+++  gl.glLinkProgram(program_);
+++  gl.glDeleteShader(vs);
+++  gl.glDeleteShader(fs);
+++  GLint good = 0;
+++  gl.glGetProgramiv(program_, GL_LINK_STATUS, &good);
+++  if (!good) return false;
+++  size_ = gl.glGetUniformLocation(program_, "size");
+++  area_ = gl.glGetUniformLocation(program_, "area");
+++  place_ = gl.glGetUniformLocation(program_, "place");
+++  slope_ = gl.glGetUniformLocation(program_, "a");
+++  for (int i = 0; i < 8 && gl.glGetError() != GL_NO_ERROR; i++) {}  // from before us
+++  static constexpr GLfloat kCorners[] = {-1, -1, 3, -1, -1, 3};  // one triangle around it all
+++  gl.glGenBuffers(1, &corners_);
+++  gl.glBindBuffer(GL_ARRAY_BUFFER, corners_);
+++  gl.glBufferData(GL_ARRAY_BUFFER, sizeof kCorners, kCorners, GL_STATIC_DRAW);
+++  gl.glBindBuffer(GL_ARRAY_BUFFER, 0);  // on most systems SDL gives its vertices by address, and doesn't look
+++  return gl.glGetError() == GL_NO_ERROR;
+++}
+++
+++bool SoftBicubic::Draw(SDL_Renderer* r, SDL_Texture* frame, const SDL_FRect& seen, const SDL_Rect& to, float a) {
+++  int width = 0, height = 0;
+++  if (state_ == kUnable || !SDL_GetRenderOutputSize(r, &width, &height)) return false;
+++  if (!SDL_FlushRenderer(r)) return false;  // if it worked, r's context is the current one
+++  const bool first = state_ == kUntried;
+++  if (first && !Prepare(r)) {
+++    state_ = kUnable;
+++    SDL_Log("gfx: soft: no bicubic filter here");
+++    return false;
+++  }
+++  gl.glUseProgram(program_);
+++  gl.glBindTexture(GL_TEXTURE_2D, GLuint(SDL_GetNumberProperty(SDL_GetTextureProperties(frame),
+++                                                              SDL_PROP_TEXTURE_OPENGLES2_TEXTURE_NUMBER, 0)));
+++  gl.glUniform2f(size_, 1.0f / float(frame->w), 1.0f / float(frame->h));
+++  // Never the pixels beside the part that's seen, which may be of something else.
+++  constexpr float kRounding = 1.0f / 64;
+++  gl.glUniform4f(area_, std::floor(seen.x + kRounding) + 0.5f, std::floor(seen.y + kRounding) + 0.5f,
+++                 std::ceil(seen.x + seen.w - kRounding) - 0.5f, std::ceil(seen.y + seen.h - kRounding) - 0.5f);
+++  const float sx = seen.w / float(to.w), sy = seen.h / float(to.h);  // (OpenGL counts rows from the bottom)
+++  gl.glUniform4f(place_, seen.x - float(to.x) * sx, seen.y + float(height - to.y) * sy, sx, -sy);
+++  gl.glUniform1f(slope_, a);
+++  gl.glDisable(GL_BLEND);
+++  gl.glDisable(GL_SCISSOR_TEST);
+++  gl.glViewport(to.x, height - to.y - to.h, to.w, to.h);
+++  // SDL's colours (attribute 1) and texture coordinates (2) can be gone by now, so
+++  // the driver mustn't read them. SDL enables 2 again when it needs it, but expects
+++  // 1 to be on always.
+++  gl.glBindBuffer(GL_ARRAY_BUFFER, corners_);
+++  gl.glVertexAttribPointer(kPosition, 2, GL_FLOAT, GL_FALSE, 0, nullptr);
+++  gl.glDisableVertexAttribArray(1);
+++  gl.glDisableVertexAttribArray(2);
+++  gl.glDrawArrays(GL_TRIANGLES, 0, 3);
+++  gl.glEnableVertexAttribArray(1);
+++  gl.glBindBuffer(GL_ARRAY_BUFFER, 0);
+++  if (first) {
+++    state_ = gl.glGetError() == GL_NO_ERROR ? kReady : kUnable;
+++    SDL_Log("gfx: soft: %s", state_ == kReady ? "enlarging with a bicubic filter" : "the bicubic filter failed");
+++  }
+++  return state_ == kReady;
+++}
+++
+++}  // namespace recomp::gfx
++diff --git a/src/runtime/gfx/soft_bicubic.h b/src/runtime/gfx/soft_bicubic.h
++new file mode 100644
++index 0000000..9b40527
++--- /dev/null
+++++ b/src/runtime/gfx/soft_bicubic.h
++@@ -0,0 +1,24 @@
+++// A sharper enlargement for the soft device than SDL_Renderer's own bilinear
+++// one. It has no shaders of its own, so this draws between its commands, and
+++// only when they go to OpenGL ES 2 (handhelds, phones, the Switch).
+++#pragma once
+++#include <SDL3/SDL.h>
+++
+++namespace recomp::gfx {
+++
+++class SoftBicubic {
+++ public:
+++  // Draws `seen` (pixels of `frame`, an XRGB8888 texture with linear filtering)
+++  // over `to` in the window. False, and nothing drawn, if it can't be done here.
+++  // `a` is the slope of the bicubic kernel: -0.5 is Catmull-Rom, less is sharper.
+++  bool Draw(SDL_Renderer* r, SDL_Texture* frame, const SDL_FRect& seen, const SDL_Rect& to, float a);
+++
+++ private:
+++  bool Prepare(SDL_Renderer* r);
+++
+++  enum { kUntried, kReady, kUnable } state_ = kUntried;
+++  unsigned program_ = 0, corners_ = 0;
+++  int size_ = -1, area_ = -1, place_ = -1, slope_ = -1;  // uniforms
+++};
+++
+++}  // namespace recomp::gfx
++diff --git a/src/runtime/gfx/soft_device.cpp b/src/runtime/gfx/soft_device.cpp
++index fca60d7..47d7cbf 100644
++--- a/src/runtime/gfx/soft_device.cpp
+++++ b/src/runtime/gfx/soft_device.cpp
++@@ -14,6 +14,7 @@
++ #include <vector>
++ 
++ #include "runtime/gfx/device.h"
+++#include "runtime/gfx/soft_bicubic.h"
++ 
++ namespace recomp::gfx {
++ 
++@@ -93,6 +94,10 @@ class SoftDevice final : public Device {
++   }
++ 
++   void SetMaxShowRate(int hz) override { max_show_hz_ = std::max(hz, 0); }
+++  // "bicubic" and "bicubic-sharp" are soft_bicubic.h's, all others bilinear.
+++  void SetPresentFilter(const char* name) override {
+++    slope_ = !std::strcmp(name, "bicubic") ? -0.5f : !std::strcmp(name, "bicubic-sharp") ? -0.75f : 0.0f;
+++  }
++ 
++   // ---- resources
++   TextureId CreateTexture(int w, int h, int, Format fmt, bool) override {
++@@ -376,6 +381,10 @@ class SoftDevice final : public Device {
++ 
++   void Show() {
++     if (!r_ || w_ <= 0 || h_ <= 0) return;
+++    if (const std::string want = TakePresentFilterRequest(); !want.empty()) {
+++      SetPresentFilter(want.c_str());
+++      if (PresentFilterHook hook = GetPresentFilterHook()) hook(want.c_str());
+++    }
++     if (!frame_ || frame_w_ != w_ || frame_h_ != h_) {
++       if (frame_) SDL_DestroyTexture(frame_);
++       frame_ = SDL_CreateTexture(r_, SDL_PIXELFORMAT_XRGB8888, SDL_TEXTUREACCESS_STREAMING, w_, h_);
++@@ -401,8 +410,12 @@ class SoftDevice final : public Device {
++     const SDL_Rect clip{fr.left, fr.top, fr.right - fr.left, fr.bottom - fr.top};
++     SDL_SetRenderClipRect(r_, &clip);
++     const SDL_FRect dst{zr.l, zr.t, zr.r - zr.l, zr.b - zr.t};
++-    SDL_RenderTexture(r_, frame_, nullptr, &dst);
++     const float kx = (zr.r - zr.l) / float(w_), ky = (zr.b - zr.t) / float(h_);
+++    const SDL_FRect seen{(float(clip.x) - dst.x) / kx, (float(clip.y) - dst.y) / ky, float(clip.w) / kx,
+++                         float(clip.h) / ky};
+++    const bool larger = kx > 1.01f && ky > 1.01f;
+++    if (!slope_ || !larger || !bicubic_.Draw(r_, frame_, seen, clip, slope_))
+++      SDL_RenderTexture(r_, frame_, nullptr, &dst);
++     for (int i : {1, 0}) {  // the badge, then the pointer over it
++       int x, y;
++       if (!Picture(i, &x, &y)) continue;
++@@ -418,6 +431,8 @@ class SoftDevice final : public Device {
++   SDL_Renderer* r_ = nullptr;
++   SDL_Texture* frame_ = nullptr;
++   int frame_w_ = 0, frame_h_ = 0;
+++  SoftBicubic bicubic_;
+++  float slope_ = 0.0f;  // of the bicubic filter, 0 for the bilinear one
++   int w_ = 0, h_ = 0;
++   Surface front_;
++   std::vector<Surface> tex_;
+diff --git a/tools/prepare-x86recomp.sh b/tools/prepare-x86recomp.sh
+index a3f634a2d4543ef79430774487591f8530de99f6..e0d2f085e469a569f84f1be92f5c8ea7e88023dc 100755
+--- a/tools/prepare-x86recomp.sh
++++ b/tools/prepare-x86recomp.sh
+@@ -35,7 +35,8 @@ if [[ -f "$X/src/runtime/dispatch.cpp" ]]; then
+                "$ROOT"/patches/x86recomp-zzzzzzzzzzzzzzzzzzzz-565.patch \
+                "$ROOT/patches/x86recomp-zzzzzzzzzzzzzzzzzzzz-russian-autosave-path.patch" \
+                "$ROOT"/patches/x86recomp-zzzzzzzzzzzzzzzzzzzzz-key-order.patch \
+-               "$ROOT"/patches/x86recomp-zzzzzzzzzzzzzzzzzzzzzz-shared-counts.patch; do
++               "$ROOT"/patches/x86recomp-zzzzzzzzzzzzzzzzzzzzzz-shared-counts.patch \
++               "$ROOT"/patches/x86recomp-zzzzzzzzzzzzzzzzzzzzzzz-soft-bicubic.patch; do
+     if [[ $drag_applied == true && $patch == *-touch-controls.patch ]]; then continue; fi
+     if [[ $cancel_applied == true && $patch == *-touch-drag.patch ]]; then continue; fi
+     # watchdog-samples rewrites what android-crashes did to watchdog.cpp, so look at the other files.
+diff --git a/web/patches/x86recomp-web.patch b/web/patches/x86recomp-web.patch
+index e602a1001384b0787cd40f28a4970e61be84bff3..c056b978e492d408f29f84b0549b9b25dcdb527c 100644
+--- a/web/patches/x86recomp-web.patch
++++ b/web/patches/x86recomp-web.patch
+@@ -231,10 +231,10 @@
+  #include <cstdint>
+  #include <cstring>
+  #include <map>
+-@@ -14,6 +23,10 @@
+- #include <vector>
++@@ -15,6 +24,10 @@
+  
+  #include "runtime/gfx/device.h"
++ #include "runtime/gfx/soft_bicubic.h"
+ +
+ +#if defined(__EMSCRIPTEN__)
+ +#include <emscripten/emscripten.h>

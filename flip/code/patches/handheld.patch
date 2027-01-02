@@ -16,12 +16,12 @@ index c4ba5ed..1ebef9e 100644
    const CodeRange* r = &g_exe;
    if (target - r->lo >= r->size) {
 diff --git a/src/runtime/gfx/soft_device.cpp b/src/runtime/gfx/soft_device.cpp
-index fca60d7..33368de 100644
+index c4445ab..2e0b04e 100644
 --- a/src/runtime/gfx/soft_device.cpp
 +++ b/src/runtime/gfx/soft_device.cpp
-@@ -15,6 +15,10 @@
- 
+@@ -18,6 +18,10 @@
  #include "runtime/gfx/device.h"
+ #include "runtime/gfx/soft_bicubic.h"
  
 +// Flip: also notify the owner of cached textures before destroying the renderer.
 +namespace flip { void Overlay(SDL_Renderer*); }
@@ -30,7 +30,7 @@ index fca60d7..33368de 100644
  namespace recomp::gfx {
  
  namespace {
-@@ -65,6 +69,7 @@ class SoftDevice final : public Device {
+@@ -68,6 +72,7 @@ class SoftDevice final : public Device {
      for (SDL_Texture* t : pic_tex_)
        if (t) SDL_DestroyTexture(t);
      if (frame_) SDL_DestroyTexture(frame_);
@@ -38,7 +38,7 @@ index fca60d7..33368de 100644
      if (r_) SDL_DestroyRenderer(r_);
    }
  
-@@ -372,6 +377,7 @@ class SoftDevice final : public Device {
+@@ -378,6 +383,7 @@ class SoftDevice final : public Device {
                                                                             : now + show_period_ns_;
      pending_ = false;
      Show();
@@ -46,7 +46,7 @@ index fca60d7..33368de 100644
    }
  
    void Show() {
-@@ -409,6 +415,7 @@ class SoftDevice final : public Device {
+@@ -419,6 +425,7 @@ class SoftDevice final : public Device {
        const SDL_FRect pr{zr.l + float(x) * kx, zr.t + float(y) * ky, float(pic_w_[i]) * kx, float(pic_h_[i]) * ky};
        SDL_RenderTexture(r_, pic_tex_[i], nullptr, &pr);
      }
@@ -55,10 +55,10 @@ index fca60d7..33368de 100644
      NotePresentation({w_, h_, ow, oh, fr});
      shown_++;
 diff --git a/src/runtime/hle/user32_window.cpp b/src/runtime/hle/user32_window.cpp
-index 4226737..6f1bfb5 100644
+index 0adca05..3e494b9 100644
 --- a/src/runtime/hle/user32_window.cpp
 +++ b/src/runtime/hle/user32_window.cpp
-@@ -1891,7 +1891,7 @@ void PumpHostEvents() {
+@@ -2029,7 +2029,7 @@ void PumpHostEvents() {
    InjectTestFocus();
    InjectTestInput();
    touch::Tick();

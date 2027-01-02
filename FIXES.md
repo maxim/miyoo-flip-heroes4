@@ -63,6 +63,7 @@ Saves work with and without either level, and in the original game. What the ori
 |---|---|
 | The list of new games could mark one map and start another. | It starts the one that's marked. <!-- New-game-list-mark-the-map-that-will-start --> |
 | On a busy computer, a quick Alt+S did nothing, and a quickly typed name lost its last letter. | Keys are read in the order you press them. <!-- Read-keys-in-the-order-Windows-does --> |
+| Where the processor draws the game, as on handhelds, ReHoMM4 enlarged its picture in the blurriest way, even if you had chosen another. | Bicubic and Sharp bicubic work there as well. <!-- Enlarge-the-picture-with-a-bicubic-filter --> |
 
 ### Speed
 

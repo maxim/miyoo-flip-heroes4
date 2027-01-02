@@ -506,6 +506,8 @@ void Battle::Draw() {
   }
   auto view = CurrentView();
   PlaceBadges(view);
+  // Marks grow with the creatures, but don't get too small to see.
+  auto larger = [&](int size) { return std::max(size,view.Zoomed(size)); };
   if (auto target = Find(army,preview.target); target && Display.Contains(view.ToScreen(target->feet))) {
     auto p = view.ToScreen(target->feet);
     if (preview.direction >= 0) {
@@ -514,14 +516,15 @@ void Battle::Draw() {
       arrow.Show();
     } else {
       // Flank the sprite rather than drawing over its face or weapon.
-      targetMark.Paint({p.x-44,p.y-26,88,24},[] {
+      int gap = larger(32), center = gap+12;
+      targetMark.Paint({p.x-center,p.y-larger(13)-13,2*center,24},[&] {
         for (int side : {-1,1}) {
           for (int n=0; n<10; ++n) {
-            int x = 44+side*(32+n);
+            int x = center+side*(gap+n);
             Fill({x-1,10-n,3,6+n*2},Colors::Ink);
           }
           for (int n=0; n<10; ++n)
-            Fill({44+side*(32+n),12-n,1,2+n*2},Colors::Gold);
+            Fill({center+side*(gap+n),12-n,1,2+n*2},Colors::Gold);
         }
       });
       targetMark.Show();
@@ -529,9 +532,10 @@ void Battle::Draw() {
   }
   if (preview.action == Action::Attack) {
     auto p = view.ToScreen(preview.stand);
-    stand.Paint({p.x-15,p.y-5,30,12},[] {
-      Plate({0,0,30,12},6,Colors::Ink,Colors::Gold);
-      Plate({3,3,24,6},3,Colors::Gold);
+    int w = larger(30), h = larger(12);
+    stand.Paint({p.x-w/2,p.y-h/2+1,w,h},[&] {
+      Plate({0,0,w,h},h/2,Colors::Ink,Colors::Gold);
+      Plate({3,3,w-6,h-6},h/2-3,Colors::Gold);
     });
     stand.Show();
   }

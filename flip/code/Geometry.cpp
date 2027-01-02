@@ -16,6 +16,7 @@ Point View::ToScreen(Point p) const {
 Point View::ToGame(Point p) const {
   return {source.x+Scale(p.x, Display.w, source.w), source.y+Scale(p.y, Display.h, source.h)};
 }
+int View::Zoomed(int n) const { return (2*n*Display.w+source.w)/(2*source.w); }
 
 namespace view {
 Rect MapSize(int step) {

@@ -554,25 +554,28 @@ class Adventure final : public Layer {
 
     auto view = CurrentView();
     auto offset = turn.Screen({});
+    int r = view.Zoomed(6);
     for (auto& step : route.steps) {
       auto p = view.ToScreen(step.pixel+offset);
       if (!Display.Contains(p)) continue;
       auto& dot = dots[step.guarded ? 2 : step.today ? 1 : 0];
-      dot.Paint({p.x-6,p.y-6,12,12},[&] {
-        Plate({0,0,12,12},6,Colors::Ink);
-        Plate({2,2,8,8},4,step.guarded ? Colors::Fair : step.today ? Colors::Good : Colors::Poor);
+      dot.Paint({p.x-r,p.y-r,2*r,2*r},[&] {
+        Plate({0,0,2*r,2*r},r,Colors::Ink);
+        Plate({2,2,2*r-4,2*r-4},r-2,step.guarded ? Colors::Fair : step.today ? Colors::Good : Colors::Poor);
       });
       dot.Show();
     }
     auto p = view.ToScreen(aim+offset);
-    marker.Paint({p.x-26,p.y-16,53,33},[] {
-      for (int x = -24; x <= 24; ++x) {
-        int h = 12-std::abs(x)/2;
-        for (int sign : {-1,1}) Fill({x+25,sign*h+13,3,7},Colors::Ink);
-      }
-      for (int x = -24; x <= 24; ++x) {
-        int h = 12-std::abs(x)/2;
-        for (int sign : {-1,1}) Fill({x+26,sign*h+15,1,3},{255,229,109});
+    // A tile is 64x32 of the game's pixels. Stay just inside it at every zoom.
+    int half = view.Zoomed(24), line = view.Zoomed(2)+1;
+    Point center{half+2,half/2+line/2+3};
+    marker.Paint({p.x-center.x,p.y-center.y,2*center.x+1,2*center.y+1},[&] {
+      for (int edge : {2,0}) { // dark around the line, then the line itself
+        for (int x = -half; x <= half; ++x) {
+          int h = half/2-std::abs(x)/2;
+          for (int sign : {-1,1})
+            Fill({center.x+x-edge/2,center.y+sign*h-line/2-edge,1+edge,line+2*edge},edge ? Colors::Ink : Color{255,229,109});
+        }
       }
     });
     marker.Show();

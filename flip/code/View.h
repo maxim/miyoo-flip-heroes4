@@ -12,6 +12,7 @@ struct View {
   bool operator==(const View&) const = default;
   Point ToScreen(Point p) const;
   Point ToGame(Point p) const;
+  int Zoomed(int gamePixels) const; // how many of the screen's they take
 };
 
 const View& CurrentView(); // displayed guest pixels, not tiles
