@@ -15,10 +15,10 @@ calls it Basic.
 Found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
 
 diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
-index dceac4b00e8ecb1de0bce3816e2386ede26252fa..6413f7db06798aec7136c23bb6928db4c50df808 100644
+index 9f816a62c1168d04f94ba8100832dc56f70b2475..1d9af1b8d23a3331bd6e7963ea170fab7018803f 100644
 --- a/h4/CMakeLists.txt
 +++ b/h4/CMakeLists.txt
-@@ -79,6 +79,7 @@ if(TARGET h4_lifted)
+@@ -82,6 +82,7 @@ if(TARGET h4_lifted)
    list(APPEND _h4_sources src/fire_shield_ward.cpp)
    list(APPEND _h4_sources src/quick_boosts.cpp)
    list(APPEND _h4_sources src/artifact_mending.cpp)
@@ -27,10 +27,10 @@ index dceac4b00e8ecb1de0bce3816e2386ede26252fa..6413f7db06798aec7136c23bb6928db4
      # The in-app installer (src/install/installer.h): GOG download or the offline installer,
      # unpacked by innoextract (platforms/deps.sh builds it into the prefix).
 diff --git a/h4/lifter.manifest b/h4/lifter.manifest
-index 25538ce156f7c217e7c5adb7f375b969e37ad7eb..6732807c49754825a636b339d79363450baf93af 100644
+index 60395e85c8ff52cb6ab6fcac6ed4dbd701619e91..55c0d8bbb1c285b562a3b72fef0ea1a9497e89bf 100644
 --- a/h4/lifter.manifest
 +++ b/h4/lifter.manifest
-@@ -106,6 +106,9 @@ replace 005502A0 artifact_properties
+@@ -117,6 +117,9 @@ replace 005502A0 artifact_properties
  replace 00547840 read_artifact
  replace 00663640 default_artifact
  
@@ -111,10 +111,10 @@ index 0000000000000000000000000000000000000000..f7ec3d0005328aa508d8740f6a242a0a
 +
 +}  // namespace recomp::gen
 diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
-index 2ef6094ef0e9dd4616979511d755c144f94a9e41..7645136c5c2613bb6af91294f9221251724c48f0 100644
+index 033ed7601c31f64ed7efeea23d68a2817f8ac461..14a202720c62a4521e03b479fc189651db4e6e56 100644
 --- a/web/CMakeLists.txt
 +++ b/web/CMakeLists.txt
-@@ -102,6 +102,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/quick_defense.cpp)
+@@ -105,6 +105,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/quick_defense.cpp)
  target_sources(h4 PRIVATE ${H4_SRC}/fire_shield_ward.cpp)
  target_sources(h4 PRIVATE ${H4_SRC}/quick_boosts.cpp)
  target_sources(h4 PRIVATE ${H4_SRC}/artifact_mending.cpp)

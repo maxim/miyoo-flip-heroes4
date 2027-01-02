@@ -1,0 +1,44 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Fri, 1 Jan 2027 19:18:54 -0500
+Subject: [PATCH] Say that the Buoy gives morale only
+
+It promised luck and morale, and gives 1 morale. Its picture and the
+computer's players agree with the rule, so nothing shows which was
+meant. The effect stays, and only the English words change.
+
+The cause was found by sushi-shi's decompilation of the game,
+https://github.com/sushi-shi/homm4-decomp (CC0-1.0). The code is ours.
+
+diff --git a/h4/src/place_texts.cpp b/h4/src/place_texts.cpp
+index 1abbec62b40fea030eb8cdd300a59f58749cbfcd..16004b35f078f4e375b253e829fdee4ee308a4c7 100644
+--- a/h4/src/place_texts.cpp
++++ b/h4/src/place_texts.cpp
+@@ -5,6 +5,8 @@
+ // was made: a kind of its own with a draw, next to another for what gives both, and the computer's
+ // players count half of it.
+ //
++// Buoy: "luck and morale" too, and it gives morale. Nothing shows which was meant.
++//
+ // Sea Sanctuary: it takes 200 gold a day, as the one on land does. That one says so.
+ //
+ // The cause was found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
+@@ -22,12 +24,16 @@ void f_00450420_lifted(::recomp::Ctx& c);
+ // t_major_type_strings::add(minor, subtype, key, text), thiscall: a row of the table of places. The
+ // text is a copy, which is stored.
+ void f_00450420(::recomp::Ctx& c) {
+-  constexpr uint32_t kIdol = 35, kSeaSanctuary = 55;
++  constexpr uint32_t kBuoy = 11, kIdol = 35, kSeaSanctuary = 55;
+   const uint32_t place = Rd32(c.ecx), string = Rd32(c.esp + 16);
+-  if (place == kIdol || place == kSeaSanctuary) {
++  if (place == kBuoy || place == kIdol || place == kSeaSanctuary) {
+     const std::string text = ReadString(string);
+     std::string mended = text;
+     if (place == kIdol) Replace(mended, "luck and morale", "luck or morale");
++    if (place == kBuoy) {
++      Replace(mended, "luck and morale", "morale");
++      Replace(mended, "luck and courage", "courage");
++    }
+     if (place == kSeaSanctuary && mended.find("safe from the dangers") != std::string::npos) {
+       while (!mended.empty() && mended.back() == ' ') mended.pop_back();
+       mended += "  The shelter costs 200 gold per day.";

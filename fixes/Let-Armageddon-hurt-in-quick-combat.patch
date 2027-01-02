@@ -1,0 +1,174 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Fri, 1 Jan 2027 19:16:57 -0500
+Subject: [PATCH] Let Armageddon hurt in quick combat
+
+Armageddon, Plague, Holy Shout and Life Drain paid their spell points
+there and took the turn, and nobody was hurt. The choice of a spell
+adds up the damage that they will do, so they were meant to do it.
+Casting treated them as a blessing of everybody.
+
+The computer's casters chose them for that damage too, in fights among
+themselves and in those that they only imagine.
+
+The cause was found by sushi-shi's decompilation of the game,
+https://github.com/sushi-shi/homm4-decomp (CC0-1.0). The code is ours.
+
+diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
+index 7133a1be986423d40db2a957a93cedeee6d72cd9..0f6644380fc7d3b89503f2e601db717776be3a8a 100644
+--- a/h4/CMakeLists.txt
++++ b/h4/CMakeLists.txt
+@@ -82,6 +82,7 @@ if(TARGET h4_lifted)
+   list(APPEND _h4_sources src/quick_defense.cpp)
+   list(APPEND _h4_sources src/fire_shield_ward.cpp)
+   list(APPEND _h4_sources src/quick_boosts.cpp)
++  list(APPEND _h4_sources src/quick_mass_damage.cpp)
+   list(APPEND _h4_sources src/artifact_mending.cpp)
+   list(APPEND _h4_sources src/artifact_skills.cpp)
+   list(APPEND _h4_sources src/angels_blade.cpp)
+diff --git a/h4/lifter.manifest b/h4/lifter.manifest
+index 241538930c964de4f972e8c820c53a43a8cd7272..e05f12b88ba889567ffe3675fefcea3604789a44 100644
+--- a/h4/lifter.manifest
++++ b/h4/lifter.manifest
+@@ -116,6 +116,9 @@ replace 00554450 delayed_effect
+ # Boosts that end with a quick combat (src/quick_boosts.cpp).
+ replace 008489F0 finalize_quick_combat
+ 
++# Spells that hurt everybody, in quick combat (src/quick_mass_damage.cpp).
++replace 00846F30 quick_cast_spell
++
+ # Artifacts that do something else than they say (src/artifact_mending.cpp).
+ replace 005502A0 artifact_properties
+ replace 00547840 read_artifact
+diff --git a/h4/src/quick_fighters.h b/h4/src/quick_fighters.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..736b4bba76e6039834e438e31999c40d911be96d
+--- /dev/null
++++ b/h4/src/quick_fighters.h
+@@ -0,0 +1,69 @@
++// Who takes part in a quick combat, for the files that mend it. The computer's imagined fights work the
++// same way.
++#pragma once
++
++#include <cstdint>
++#include <initializer_list>
++
++#include "runtime/runtime.h"
++
++namespace quick {
++
++using recomp::CallGuest;
++using recomp::Ctx;
++using recomp::Rd32;
++
++// Of a fight.
++constexpr uint32_t kFighters = 0x1C;  // the head of a list
++constexpr uint32_t kTurn = 0x12C;
++
++// Of a fighter, which is a hero or a group of creatures.
++constexpr uint32_t kCreature = 0x08;  // what the game's functions for both kinds of combat know
++constexpr uint32_t kSide = 0x10;      // a byte, 1 for the defender
++constexpr uint32_t kStack = 0x14;     // the one in the army
++constexpr uint32_t kHasMoved = 0x18;  // a byte
++constexpr uint32_t kNumber = 0x20;    // of those alive
++constexpr uint32_t kSpellPoints = 0x40;
++
++// Methods of a creature.
++constexpr uint32_t kHitPoints = 0x30, kSpeed = 0x54, kSpellCost = 0x58, kHasAbility = 0x68;
++
++// What a spell is good for in the eyes of the computer.
++enum Worth { kBlessing, kCurse, kDamage, kHandOfDeath, kHealing, kResurrection };
++
++inline uint32_t Ask(Ctx& c, uint32_t fighter, uint32_t method, std::initializer_list<uint64_t> words = {}) {
++  c.ecx = fighter + kCreature;
++  return CallGuest(c, Rd32(Rd32(c.ecx) + method), words);
++}
++
++inline int32_t WorthOf(Ctx& c, uint32_t spell) { return int32_t(CallGuest(c, 0x865540, {spell})); }
++
++inline bool IsForAll(Ctx& c, uint32_t spell) { return CallGuest(c, 0x864C30, {spell, 0x100000, 0}) & 0xFF; }
++
++inline bool CanAffect(Ctx& c, uint32_t caster, uint32_t spell, uint32_t target) {
++  return CallGuest(c, 0x5B5F00, {caster + kCreature, spell, target + kCreature}) & 0xFF;
++}
++
++inline uint32_t SpellPower(Ctx& c, uint32_t caster, uint32_t spell) {
++  c.ecx = caster + kCreature;
++  return CallGuest(c, 0x40CCD0, {spell, uint32_t(-1)});
++}
++
++// After resistance, and never more than the target has.
++inline int32_t SpellDamage(Ctx& c, uint32_t caster, uint32_t spell, uint32_t target, uint32_t power) {
++  return int32_t(CallGuest(c, 0x846E90, {caster, spell, target, power}));
++}
++
++inline void Hurt(Ctx& c, uint32_t fight, uint32_t target, int32_t damage) {
++  c.ecx = target;
++  CallGuest(c, 0x845B60, {uint32_t(damage), Rd32(fight + kTurn)});
++}
++
++// Calls use(fighter) for everybody, also for the dead.
++template <typename Use>
++void ForEach(uint32_t fight, Use use) {
++  const uint32_t head = Rd32(fight + kFighters);
++  for (uint32_t node = Rd32(head); node != head; node = Rd32(node)) use(Rd32(node + 8));
++}
++
++}  // namespace quick
+diff --git a/h4/src/quick_mass_damage.cpp b/h4/src/quick_mass_damage.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..67159d9100b8f3025c3512049914a5436a46f43a
+--- /dev/null
++++ b/h4/src/quick_mass_damage.cpp
+@@ -0,0 +1,39 @@
++// Armageddon, Plague, Holy Shout and Life Drain in quick combat. The choice of a spell adds up the
++// damage that they will do to each side, but casting took them for a blessing of everybody: it paid the
++// spell points, marked all as being under the spell, and hurt nobody. They do the damage now that the
++// choice has counted.
++//
++// The cause was found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
++
++#include "quick_fighters.h"
++
++namespace recomp::gen {
++
++void f_00846F30_lifted(::recomp::Ctx& c);
++
++// t_simulated_combat::cast_spell(caster, spell, target, second target), thiscall.
++void f_00846F30(::recomp::Ctx& c) {
++  using namespace quick;
++  constexpr uint32_t kPlague = 0x6E;
++  const uint32_t fight = c.ecx, caster = Rd32(c.esp + 4), spell = Rd32(c.esp + 8);
++  if (!IsForAll(c, spell) || WorthOf(c, spell) != kDamage) {
++    c.ecx = fight;
++    f_00846F30_lifted(c);
++    return;
++  }
++  const uint32_t cost = Ask(c, caster, kSpellCost, {spell}), power = SpellPower(c, caster, spell);
++  ForEach(fight, [&](uint32_t target) {
++    if (Rd32(target + kNumber) && CanAffect(c, caster, spell, target))
++      Hurt(c, fight, target, SpellDamage(c, caster, spell, target, power));
++  });
++  if (spell == kPlague) {
++    // Nobody can have it twice, so the mark stays right for this one.
++    c.ecx = fight;
++    f_00846F30_lifted(c);
++    return;
++  }
++  Wr32(caster + kSpellPoints, Rd32(caster + kSpellPoints) - cost);
++  c.esp += 4 + 16;
++}
++
++}  // namespace recomp::gen
+diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
+index 9d402e14ac51a1ffbd6374c663768f652e5eab03..4c48ae11b646d50c0e9f6216db3b45bbd02d6937 100644
+--- a/web/CMakeLists.txt
++++ b/web/CMakeLists.txt
+@@ -105,6 +105,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/own_mirror.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/quick_defense.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/fire_shield_ward.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/quick_boosts.cpp)
++target_sources(h4 PRIVATE ${H4_SRC}/quick_mass_damage.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/artifact_mending.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/artifact_skills.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/angels_blade.cpp)

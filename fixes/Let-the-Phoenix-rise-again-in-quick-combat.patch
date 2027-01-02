@@ -1,0 +1,83 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Fri, 1 Jan 2027 19:16:58 -0500
+Subject: [PATCH] Let the Phoenix rise again in quick combat
+
+Its ability promises that a part of them is reborn by itself when all
+are killed before they have used it. In quick combat they stayed dead.
+Now the last one's death casts the game's own Rebirth, as in other
+combats: a fifth of them, for the spell's price, and so only once.
+
+The cause was found by sushi-shi's decompilation of the game,
+https://github.com/sushi-shi/homm4-decomp (CC0-1.0). The code is ours.
+
+diff --git a/h4/src/quick_second_life.cpp b/h4/src/quick_second_life.cpp
+index d975a7dc11d211bb100cca3325e7bccf8ab2476d..1b9a32416758430d365dd9c826b760bfec1a917c 100644
+--- a/h4/src/quick_second_life.cpp
++++ b/h4/src/quick_second_life.cpp
+@@ -2,8 +2,15 @@
+ // back to life at once, a single time. On the battlefield that happens, with all hit points. Quick combat
+ // never looked for the potion, so the hero died, still under its spell.
+ //
++// And the Phoenix, whose ability promises that a part of them is reborn by itself when all are killed. On
++// the battlefield the last one's death casts Rebirth, if there are enough spell points. In quick combat
++// they only used it while some were alive. The game's own spell does the rest, so it brings back the same
++// fifth of them, for the same price, and only once.
++//
+ // The cause was found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
+ 
++#include <array>
++
+ #include "quick_fighters.h"
+ 
+ namespace {
+@@ -14,6 +21,8 @@ using recomp::Wr32;
+ using recomp::Wr8;
+ 
+ constexpr uint32_t kGuardianAngel = 0x35, kImmortality = 0x74;
++constexpr uint32_t kRebirth = 0x81, kCanBeReborn = 0x37;  // the spell, and the ability
++constexpr uint32_t kCastSpell = 0x846F30;
+ constexpr uint32_t kIsActive = 0xB8, kSetSpell = 0xE4;  // methods of a stack
+ 
+ // What works on a fighter has a place for each spell. That of Immortality itself is free: the game keeps
+@@ -26,12 +35,18 @@ bool HasPotion(recomp::Ctx& c, uint32_t fighter) {
+   return CallGuest(c, Rd32(Rd32(stack) + kIsActive), {kGuardianAngel}) & 0xFF;
+ }
+ 
+-void Return(recomp::Ctx& c, uint32_t fighter) {
++void Return(recomp::Ctx& c, uint32_t fight, uint32_t fighter) {
+   if (Rd32(fighter + kNumber)) return;
+   if (!Rd8(WasUsed(fighter)) && HasPotion(c, fighter)) {
+     Wr8(WasUsed(fighter), 1);
+     Wr32(fighter + kNumber, 1);  // the wounds went when the hero fell
++    return;
+   }
++  if (!(Ask(c, fighter, kHasAbility, {kCanBeReborn}) & 0xFF)) return;
++  if (int32_t(Rd32(fighter + kSpellPoints)) < int32_t(Ask(c, fighter, kSpellCost, {kRebirth}))) return;
++  if (!CanAffect(c, fighter, kRebirth, fighter)) return;
++  c.ecx = fight;
++  CallGuest(c, kCastSpell, {fighter, kRebirth, fighter, 0});
+ }
+ 
+ }  // namespace
+@@ -41,12 +56,18 @@ namespace recomp::gen {
+ void f_00847410_lifted(::recomp::Ctx& c);
+ void f_008488E0_lifted(::recomp::Ctx& c);
+ 
+-// bool t_simulated_combat::choose_action(fighter), thiscall: one turn.
++// bool t_simulated_combat::choose_action(fighter), thiscall: one turn. Only who falls in it can return, and
++// not a hero who came here dead.
+ void f_00847410(::recomp::Ctx& c) {
+   const uint32_t fight = c.ecx;
++  std::array<uint32_t, 32> alive;
++  size_t count = 0;
++  ForEach(fight, [&](uint32_t fighter) {
++    if (Rd32(fighter + kNumber) && count < alive.size()) alive[count++] = fighter;
++  });
+   f_00847410_lifted(c);
+   const auto result = c.eax;
+-  ForEach(fight, [&](uint32_t fighter) { Return(c, fighter); });
++  for (size_t i = 0; i < count; ++i) Return(c, fight, alive[i]);
+   c.eax = result;
+ }
+ 

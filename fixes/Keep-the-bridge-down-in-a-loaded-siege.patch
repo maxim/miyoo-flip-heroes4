@@ -1,0 +1,47 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Fri, 1 Jan 2027 19:47:51 -0500
+Subject: [PATCH] Keep the bridge down in a loaded siege
+
+Somebody who stands in a town's gate keeps it open, and its bridge
+covers the moat. A save keeps the gate, but not the marks of the
+bridge. After loading, paths and the computer's plans took it for
+water again. Mark it, as the game does when a gate opens.
+
+A review of the fix for creatures on the bridge led to it.
+
+diff --git a/h4/src/loaded_bonuses.cpp b/h4/src/loaded_bonuses.cpp
+index af2772fbf0fab02be966fa89e20b95084939917a..e0bb6595fd41048df3bb38c73d26bf3d5084fce4 100644
+--- a/h4/src/loaded_bonuses.cpp
++++ b/h4/src/loaded_bonuses.cpp
+@@ -3,6 +3,9 @@
+ // before they move. So a dead hero's bonuses stayed, one hero's step took away what another gave,
+ // and water and brush didn't count. Everything is worked out once more, as when a fight begins.
+ //
++// In a siege, somebody may stand in the open gate. The gate is saved, but not that its bridge covers the
++// moat. So the game took the bridge for water from then on. That's marked first.
++//
+ // The cause was found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
+ 
+ #include <cstdint>
+@@ -17,9 +20,18 @@ void f_0062AB90_lifted(::recomp::Ctx& c);
+ void f_0062AB90(::recomp::Ctx& c) {
+   constexpr uint32_t kBattlefield = 0x104;
+   constexpr uint32_t kSetInfluences = 0x575B90;  // leaves out those who have been asked already
++  constexpr uint32_t kHasGate = 0x577CD0, kGateIsOpen = 0x577AD0, kMarkGate = 0x577B00;
+   f_0062AB90_lifted(c);
+-  const uint32_t window = c.eax;
+-  c.ecx = Rd32(window + kBattlefield);
++  const uint32_t window = c.eax, field = Rd32(window + kBattlefield);
++  const auto is = [&](uint32_t method) {
++    c.ecx = field;
++    return (CallGuest(c, method, {}) & 0xFF) != 0;
++  };
++  if (is(kHasGate) && is(kGateIsOpen)) {
++    c.ecx = field;
++    CallGuest(c, kMarkGate, {1});
++  }
++  c.ecx = field;
+   CallGuest(c, kSetInfluences, {});
+   c.eax = window;
+ }

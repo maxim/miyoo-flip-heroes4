@@ -1,0 +1,99 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Fri, 1 Jan 2027 19:18:52 -0500
+Subject: [PATCH] Say what the fountains really give
+
+The signs of Fountain of Strength, Fountain of Vigor, Pool of Power
+and Spring of Speed promised 20%, 20% and 2. They cast Strength,
+Health Boost and Speed, which give 25%, 25% and 3, and say so. What
+the fountains do stays as it was.
+
+The cause was found by sushi-shi's decompilation of the game,
+https://github.com/sushi-shi/homm4-decomp (CC0-1.0). The code is ours.
+
+diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
+index 892f078cec8c47121885e26c4cecab36326e8cc6..258d2538c64240fb3b3a902b4f61068cbe910786 100644
+--- a/h4/CMakeLists.txt
++++ b/h4/CMakeLists.txt
+@@ -86,6 +86,7 @@ if(TARGET h4_lifted)
+   list(APPEND _h4_sources src/artifact_skills.cpp)
+   list(APPEND _h4_sources src/angels_blade.cpp)
+   list(APPEND _h4_sources src/giantslayer_text.cpp)
++  list(APPEND _h4_sources src/fountain_numbers.cpp)
+   if(ANDROID OR IOS OR H4_DESKTOP_APP OR H4_WINDOWS_APP OR H4_SWITCH_APP)
+     # The in-app installer (src/install/installer.h): GOG download or the offline installer,
+     # unpacked by innoextract (platforms/deps.sh builds it into the prefix).
+diff --git a/h4/lifter.manifest b/h4/lifter.manifest
+index 05a16e63c91d34713627ce9871759aacf3f2ba18..028a0dfa809a23b088508c1bc0f27ee84d449a9a 100644
+--- a/h4/lifter.manifest
++++ b/h4/lifter.manifest
+@@ -131,6 +131,11 @@ replace 005EE380 attack_damage
+ replace 0063EC70 ability_table
+ replace 006564C0 creature_properties
+ 
++# What fountains say that they give (src/fountain_numbers.cpp).
++replace 0055B530 add_damage
++replace 0055C200 add_hit_points
++replace 0055B220 add_speed
++
+ # === The end of the restorations ===
+ 
+ # Dev instrumentation (src/debug_hooks.cpp; uncomment together with
+diff --git a/h4/src/fountain_numbers.cpp b/h4/src/fountain_numbers.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..227c91562a771a0378b70bdf8c486d1b595609a6
+--- /dev/null
++++ b/h4/src/fountain_numbers.cpp
+@@ -0,0 +1,40 @@
++// What four fountains say on their signs. Fountain of Strength, Fountain of Vigor, Pool of Power and
++// Spring of Speed cast Strength, Health Boost and Speed on your heroes. These give 25%, 25% and 3, as
++// their descriptions say, and the potions' too. The signs had 20%, 20% and 2. They are numbers on
++// pictures, so this is for every language. What the fountains do doesn't change.
++//
++// The cause was found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
++
++#include <cstdint>
++
++#include "runtime/runtime.h"
++
++namespace recomp::gen {
++
++void f_0055B220_lifted(::recomp::Ctx& c);
++void f_0055B530_lifted(::recomp::Ctx& c);
++void f_0055C200_lifted(::recomp::Ctx& c);
++
++// These add a picture with a number to a dialog, thiscall. Only the fountains ask for the first two.
++
++// add_damage(low, high, percent)
++void f_0055B530(::recomp::Ctx& c) {
++  if (Rd32(c.esp + 4) == 20) Wr32(c.esp + 4, 25);
++  if (Rd32(c.esp + 8) == 20) Wr32(c.esp + 8, 25);
++  f_0055B530_lifted(c);
++}
++
++// add_hit_points(amount, percent)
++void f_0055C200(::recomp::Ctx& c) {
++  if (Rd32(c.esp + 4) == 20) Wr32(c.esp + 4, 25);
++  f_0055C200_lifted(c);
++}
++
++// add_speed(amount)
++void f_0055B220(::recomp::Ctx& c) {
++  constexpr uint32_t kSpring = 0x441B06;  // returns to the Spring of Speed
++  if (Rd32(c.esp) == kSpring) Wr32(c.esp + 4, 3);
++  f_0055B220_lifted(c);
++}
++
++}  // namespace recomp::gen
+diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
+index 3b6ce58550ac26aaa4e5f5e355ebb2d6d4eec3a3..ae8f476a742d9a1354be9b6970b7c19bbd6f4d8c 100644
+--- a/web/CMakeLists.txt
++++ b/web/CMakeLists.txt
+@@ -109,6 +109,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/artifact_mending.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/artifact_skills.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/angels_blade.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/giantslayer_text.cpp)
++target_sources(h4 PRIVATE ${H4_SRC}/fountain_numbers.cpp)
+ include(${H4_ROOT}/h4/cmake/ui_text.cmake)  # the app's words (h4/src/ui_text.h)
+ h4_ui_text(h4)
+ include(${H4_ROOT}/h4/cmake/ui_fonts.cmake)  # the settings' own fonts (h4/src/app_ui/text.h)

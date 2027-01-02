@@ -1,0 +1,91 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Fri, 1 Jan 2027 19:16:58 -0500
+Subject: [PATCH] Take turns when equally fast in quick combat
+
+In other combats the two sides take turns among the equally fast, and
+the attacker begins. Quick combat remembers in the same way which side
+moved last, but asked the question the wrong way round. All of one
+side went before the first of the other, and the defender began.
+
+The cause was found by sushi-shi's decompilation of the game,
+https://github.com/sushi-shi/homm4-decomp (CC0-1.0). The code is ours.
+
+diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
+index ec5569b8349d82e11b5f43af2e24b1e86675e55b..2b999e72f46702f0697a2d9f99070457137b7ddd 100644
+--- a/h4/CMakeLists.txt
++++ b/h4/CMakeLists.txt
+@@ -87,6 +87,7 @@ if(TARGET h4_lifted)
+   list(APPEND _h4_sources src/quick_lasting_harm.cpp)
+   list(APPEND _h4_sources src/quick_rebirth.cpp)
+   list(APPEND _h4_sources src/quick_second_life.cpp)
++  list(APPEND _h4_sources src/quick_turn_order.cpp)
+   list(APPEND _h4_sources src/artifact_mending.cpp)
+   list(APPEND _h4_sources src/artifact_skills.cpp)
+   list(APPEND _h4_sources src/angels_blade.cpp)
+diff --git a/h4/lifter.manifest b/h4/lifter.manifest
+index a1a283fe6b895a5bbe7025dd1ad1b40b1ef74c99..7055e98dd6ce8a50b2d7c69ba5b13bfd17e8dea0 100644
+--- a/h4/lifter.manifest
++++ b/h4/lifter.manifest
+@@ -133,6 +133,9 @@ replace 00847E10 quick_spell_target
+ replace 00847410 quick_turn
+ replace 008488E0 record_quick_combat
+ 
++# Whose turn it is in quick combat (src/quick_turn_order.cpp).
++replace 00848A80 quick_next_fighter
++
+ # Artifacts that do something else than they say (src/artifact_mending.cpp).
+ replace 005502A0 artifact_properties
+ replace 00547840 read_artifact
+diff --git a/h4/src/quick_turn_order.cpp b/h4/src/quick_turn_order.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..a17307df36fa2b71f465278399e3cca70a6bb321
+--- /dev/null
++++ b/h4/src/quick_turn_order.cpp
+@@ -0,0 +1,34 @@
++// Whose turn it is in quick combat, if several are equally fast. On the battlefield the sides take
++// turns then, and the attacker begins. Quick combat remembers in the same way who moved last, but asked
++// the question the wrong way round: all of one side went before the first of the other, and the
++// defender began. Now both kinds of combat give the same answer.
++//
++// The cause was found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
++
++#include "quick_fighters.h"
++
++namespace recomp::gen {
++
++// t_simulated_combat_creature* t_simulated_combat::select_next_creature(last side), thiscall. As
++// t_combat_creature::moves_before (5F3180) chooses, without the morale that quick combat doesn't have.
++void f_00848A80(::recomp::Ctx& c) {
++  using namespace quick;
++  const uint32_t fight = c.ecx, last = Rd8(c.esp + 4);
++  uint32_t next = 0;
++  int32_t fastest = 0;
++  ForEach(fight, [&](uint32_t fighter) {
++    if (!Rd32(fighter + kNumber) || Rd8(fighter + kHasMoved)) return;
++    const int32_t speed = int32_t(Ask(c, fighter, kSpeed));
++    if (next) {
++      const uint32_t side = Rd8(fighter + kSide);
++      const bool its_turn = side != Rd8(next + kSide) && side != last;
++      if (speed < fastest || (speed == fastest && !its_turn)) return;
++    }
++    next = fighter;
++    fastest = speed;
++  });
++  c.eax = next;
++  c.esp += 4 + 4;
++}
++
++}  // namespace recomp::gen
+diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
+index 495e9a59c63971d9d24993a1cf169ae97d17885d..bfbdb8e3a86b17a2e90827a952faffeb8d3d8afe 100644
+--- a/web/CMakeLists.txt
++++ b/web/CMakeLists.txt
+@@ -110,6 +110,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/quick_mass_spells.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/quick_lasting_harm.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/quick_rebirth.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/quick_second_life.cpp)
++target_sources(h4 PRIVATE ${H4_SRC}/quick_turn_order.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/artifact_mending.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/artifact_skills.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/angels_blade.cpp)

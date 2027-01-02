@@ -1,0 +1,127 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Fri, 1 Jan 2027 19:16:57 -0500
+Subject: [PATCH] Poison one enemy at a time in quick combat
+
+Poison and Retribution have one target, and struck three enemies. The
+table of spells has a 3 for them, as it has for Inferno. For Inferno
+it's how many it hits, and for these how many turns they go on. In
+other combats the computer multiplies the damage by that number.
+
+So one enemy now gets three turns of it at once. Altogether they can
+do as much damage as before.
+
+The cause was found by sushi-shi's decompilation of the game,
+https://github.com/sushi-shi/homm4-decomp (CC0-1.0). The code is ours.
+
+diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
+index ea0c67e034bdad118cf4fea66c8a9ede1586df12..5c48b5866b088d165eb1ed47e18bdcaac4d0f7bf 100644
+--- a/h4/CMakeLists.txt
++++ b/h4/CMakeLists.txt
+@@ -84,6 +84,7 @@ if(TARGET h4_lifted)
+   list(APPEND _h4_sources src/quick_boosts.cpp)
+   list(APPEND _h4_sources src/quick_mass_damage.cpp)
+   list(APPEND _h4_sources src/quick_mass_spells.cpp)
++  list(APPEND _h4_sources src/quick_lasting_harm.cpp)
+   list(APPEND _h4_sources src/artifact_mending.cpp)
+   list(APPEND _h4_sources src/artifact_skills.cpp)
+   list(APPEND _h4_sources src/angels_blade.cpp)
+diff --git a/h4/lifter.manifest b/h4/lifter.manifest
+index 6168e5a5eba7d2cab4e4ed46701dfbaa1adc6d7c..bb2b45e2d15ce180f1ffd53ff6919f940d9b1b79 100644
+--- a/h4/lifter.manifest
++++ b/h4/lifter.manifest
+@@ -122,6 +122,10 @@ replace 00846F30 quick_cast_spell
+ # Spells for all of one side, in quick combat (src/quick_mass_spells.cpp).
+ replace 00847F00 quick_mass_spell_value
+ 
++# Poison and Retribution in quick combat (src/quick_lasting_harm.cpp).
++replace 008477C0 quick_damage_target
++replace 00846CF0 quick_cast_damage
++
+ # Artifacts that do something else than they say (src/artifact_mending.cpp).
+ replace 005502A0 artifact_properties
+ replace 00547840 read_artifact
+diff --git a/h4/src/quick_lasting_harm.cpp b/h4/src/quick_lasting_harm.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..e0d9edba617c182a1b45f9135368cd61ec5d4726
+--- /dev/null
++++ b/h4/src/quick_lasting_harm.cpp
+@@ -0,0 +1,66 @@
++// Poison and Retribution in quick combat. Each has one target, but they struck three enemies at once.
++// The table of spells has a number for the computer that says how many times a spell does its damage: 3
++// for Inferno, which hits about three targets, and 3 for these, which go on turn after turn. Quick
++// combat took it for a number of targets each time. In other combats, the computer multiplies the
++// damage by it. So one enemy gets three turns of it here as well.
++//
++// The cause was found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
++
++#include "quick_fighters.h"
++
++namespace {
++
++constexpr uint32_t kRetribution = 0x3B, kPoison = 0x6F;
++
++bool GoesOn(uint32_t spell) { return spell == kRetribution || spell == kPoison; }
++
++// In all its turns together.
++int32_t Harm(recomp::Ctx& c, uint32_t caster, uint32_t spell, uint32_t target) {
++  constexpr uint32_t kTimes = 0x865560;
++  const uint32_t power = quick::SpellPower(c, caster, spell) * recomp::CallGuest(c, kTimes, {spell});
++  return quick::SpellDamage(c, caster, spell, target, power);
++}
++
++}  // namespace
++
++namespace recomp::gen {
++
++void f_008477C0_lifted(::recomp::Ctx& c);
++void f_00846CF0_lifted(::recomp::Ctx& c);
++
++// int t_simulated_combat::choose_damage_target(caster, spell, &target), thiscall. The damage.
++void f_008477C0(::recomp::Ctx& c) {
++  using namespace quick;
++  const uint32_t fight = c.ecx, caster = Rd32(c.esp + 4), spell = Rd32(c.esp + 8), result = Rd32(c.esp + 12);
++  if (!GoesOn(spell)) {
++    f_008477C0_lifted(c);
++    return;
++  }
++  uint32_t target = 0;
++  int32_t most = 0;
++  ForEach(fight, [&](uint32_t enemy) {
++    if (!Rd32(enemy + kNumber) || Rd8(enemy + kSide) == Rd8(caster + kSide)) return;
++    if (!CanAffect(c, caster, spell, enemy)) return;
++    const int32_t harm = Harm(c, caster, spell, enemy);
++    if (harm > most) {
++      most = harm;
++      target = enemy;
++    }
++  });
++  Wr32(result, target);
++  c.eax = uint32_t(most);
++  c.esp += 4 + 12;
++}
++
++// t_simulated_combat::cast_damage(caster, spell, target), thiscall.
++void f_00846CF0(::recomp::Ctx& c) {
++  const uint32_t fight = c.ecx, caster = Rd32(c.esp + 4), spell = Rd32(c.esp + 8), target = Rd32(c.esp + 12);
++  if (!GoesOn(spell)) {
++    f_00846CF0_lifted(c);
++    return;
++  }
++  quick::Hurt(c, fight, target, Harm(c, caster, spell, target));
++  c.esp += 4 + 12;
++}
++
++}  // namespace recomp::gen
+diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
+index e939979b5a0be494e882e77c79624cf8fefa4fef..165cf5d2191e7fcc19901a477eafeecb056a674f 100644
+--- a/web/CMakeLists.txt
++++ b/web/CMakeLists.txt
+@@ -107,6 +107,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/fire_shield_ward.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/quick_boosts.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/quick_mass_damage.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/quick_mass_spells.cpp)
++target_sources(h4 PRIVATE ${H4_SRC}/quick_lasting_harm.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/artifact_mending.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/artifact_skills.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/angels_blade.cpp)

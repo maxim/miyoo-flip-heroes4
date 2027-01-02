@@ -1,0 +1,102 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Fri, 1 Jan 2027 19:18:53 -0500
+Subject: [PATCH] Refuse Visions when it's already cast
+
+Visions lasts for the day, and a second one by the same hero added
+nothing but took its spell points. Endurance and Pathfinding say that
+they're already cast, and take nothing. Visions uses the same words
+now. Another hero can still cast it.
+
+The cause was found by sushi-shi's decompilation of the game,
+https://github.com/sushi-shi/homm4-decomp (CC0-1.0). The code is ours.
+
+diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
+index ffce7eccd22cfded5a5a4eac5550ab829e97c60b..f686bab72ff7597c04c490321328d06e4a5a35d2 100644
+--- a/h4/CMakeLists.txt
++++ b/h4/CMakeLists.txt
+@@ -88,6 +88,7 @@ if(TARGET h4_lifted)
+   list(APPEND _h4_sources src/giantslayer_text.cpp)
+   list(APPEND _h4_sources src/fountain_numbers.cpp)
+   list(APPEND _h4_sources src/hut_class.cpp)
++  list(APPEND _h4_sources src/visions_once.cpp)
+   if(ANDROID OR IOS OR H4_DESKTOP_APP OR H4_WINDOWS_APP OR H4_SWITCH_APP)
+     # The in-app installer (src/install/installer.h): GOG download or the offline installer,
+     # unpacked by innoextract (platforms/deps.sh builds it into the prefix).
+diff --git a/h4/lifter.manifest b/h4/lifter.manifest
+index f0ceed5d616c7bbea62ebc4cc54512849da19198..2565c5900cd3e1049baed22af41b783871c27e62 100644
+--- a/h4/lifter.manifest
++++ b/h4/lifter.manifest
+@@ -139,6 +139,9 @@ replace 0055B220 add_speed
+ # A class from a hut that teaches (src/hut_class.cpp).
+ replace 0058AE80 hut_trigger
+ 
++# Visions when it's already cast (src/visions_once.cpp).
++replace 00508FD0 cast_adventure_spell
++
+ # === The end of the restorations ===
+ 
+ # Dev instrumentation (src/debug_hooks.cpp; uncomment together with
+diff --git a/h4/src/visions_once.cpp b/h4/src/visions_once.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..9637f2e08a86d2b1aed0bf47e89ffe9b50060eb4
+--- /dev/null
++++ b/h4/src/visions_once.cpp
+@@ -0,0 +1,45 @@
++// Visions lasts for the day, and casting it again adds nothing. The hero paid for it all the same.
++// Endurance and Pathfinding say that they're already cast, and take nothing. So does this now.
++//
++// The cause was found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
++
++#include <cstdint>
++#include <initializer_list>
++
++#include "runtime/runtime.h"
++
++namespace recomp::gen {
++
++void f_00508FD0_lifted(::recomp::Ctx& c);
++
++// t_adventure_frame::cast_adventure_spell(creatures, caster, data, town), thiscall. It says whether
++// the spell was cast, and then the caster pays.
++void f_00508FD0(::recomp::Ctx& c) {
++  constexpr uint32_t kVisions = 183;
++  constexpr uint32_t kStacks = 0x10, kSpell = 0x10;     // in the creatures, and in the data
++  constexpr uint32_t kIsDead = 0xB0, kIsActive = 0xB8;  // methods of a stack
++  constexpr uint32_t kRefuse = 0x5055C0;                // (message, data), as Pathfinding does it
++  constexpr uint32_t kAlreadyCast = 0xA99A40, kLoaded = 0x10, kLoad = 0x713BF0;  // the message
++  const uint32_t frame = c.ecx, data = Rd32(c.esp + 12);
++  if (Rd32(data + kSpell) == kVisions) {
++    const uint32_t caster = Rd32(Rd32(c.esp + 4) + kStacks + 4 * Rd32(c.esp + 8));
++    const auto is = [&c, caster](uint32_t method, std::initializer_list<uint64_t> arguments) {
++      c.ecx = caster;
++      return uint8_t(CallGuest(c, Rd32(Rd32(caster) + method), arguments)) != 0;
++    };
++    if (!is(kIsDead, {}) && is(kIsActive, {kVisions})) {
++      if (!Rd8(kAlreadyCast + kLoaded)) {
++        c.ecx = kAlreadyCast;
++        CallGuest(c, kLoad, {});
++      }
++      CallGuest(c, kRefuse, {kAlreadyCast, data});
++      c.eax = 0;
++      c.esp += 4 + 16;
++      return;
++    }
++    c.ecx = frame;
++  }
++  f_00508FD0_lifted(c);
++}
++
++}  // namespace recomp::gen
+diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
+index 64733538659247ccab8d54f020254e141060f3ea..097c3ef73088e36b4aaf6fd3dee74e5680d41e15 100644
+--- a/web/CMakeLists.txt
++++ b/web/CMakeLists.txt
+@@ -111,6 +111,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/angels_blade.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/giantslayer_text.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/fountain_numbers.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/hut_class.cpp)
++target_sources(h4 PRIVATE ${H4_SRC}/visions_once.cpp)
+ include(${H4_ROOT}/h4/cmake/ui_text.cmake)  # the app's words (h4/src/ui_text.h)
+ h4_ui_text(h4)
+ include(${H4_ROOT}/h4/cmake/ui_fonts.cmake)  # the settings' own fonts (h4/src/app_ui/text.h)

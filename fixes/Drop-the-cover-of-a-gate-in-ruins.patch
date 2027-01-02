@@ -1,0 +1,81 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Fri, 1 Jan 2027 19:25:36 -0500
+Subject: [PATCH] Drop the cover of a gate in ruins
+
+Obstacles halve the shots that cross them. When one is taken away, the
+game looks at its place again, but it never dropped the note about
+cover. So a gate that was broken down went on protecting who stood
+behind it, until the fight was saved and loaded. The ruins themselves
+aren't cover. The computer and the forecast use the same note.
+
+The cause was found by sushi-shi's decompilation of the game,
+https://github.com/sushi-shi/homm4-decomp (CC0-1.0). The code is ours.
+
+diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
+index 8a5df31099739d3d85d3dee7437ce981e0a7cc4c..b8ec0b2946e42875988f7d5b7f62132808354344 100644
+--- a/h4/CMakeLists.txt
++++ b/h4/CMakeLists.txt
+@@ -92,6 +92,7 @@ if(TARGET h4_lifted)
+   list(APPEND _h4_sources src/divided_spells.cpp)
+   list(APPEND _h4_sources src/place_texts.cpp)
+   list(APPEND _h4_sources src/strength_text.cpp)
++  list(APPEND _h4_sources src/gone_cover.cpp)
+   if(ANDROID OR IOS OR H4_DESKTOP_APP OR H4_WINDOWS_APP OR H4_SWITCH_APP)
+     # The in-app installer (src/install/installer.h): GOG download or the offline installer,
+     # unpacked by innoextract (platforms/deps.sh builds it into the prefix).
+diff --git a/h4/lifter.manifest b/h4/lifter.manifest
+index ad0eb86eee4039e642b0665c05dfe434a31e8266..9e88edd6291e642c968bae8c4d0196529e63949d 100644
+--- a/h4/lifter.manifest
++++ b/h4/lifter.manifest
+@@ -150,6 +150,8 @@ replace 00450420 add_place_text
+ 
+ # What the spell Strength says (src/strength_text.cpp).
+ replace 00864C70 get_spell_help
++# Cover where nothing stands any more (src/gone_cover.cpp).
++replace 00583A40 update_obstacles
+ 
+ # === The end of the restorations ===
+ 
+diff --git a/h4/src/gone_cover.cpp b/h4/src/gone_cover.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..158bc6b4de93758c172867a8a168967183cdc6e9
+--- /dev/null
++++ b/h4/src/gone_cover.cpp
+@@ -0,0 +1,24 @@
++// Cover that is gone. Obstacles halve the shots that cross them, and each place on the battlefield
++// keeps note of what lies there: quicksand, bushes, cover. When something is taken away, the game
++// looks again, but it forgot to drop the note about cover first. So a gate in ruins protected on,
++// although the ruins themselves aren't cover, and the same fight, saved and loaded, had none there.
++//
++// The cause was found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
++
++#include <cstdint>
++
++#include "runtime/runtime.h"
++
++namespace recomp::gen {
++
++void f_00583A40_lifted(::recomp::Ctx& c);
++
++// t_battlefield_cell::update_obstacles(), thiscall. It drops the other two notes by itself.
++void f_00583A40(::recomp::Ctx& c) {
++  constexpr uint32_t kNotes = 1;
++  constexpr uint8_t kCover = 0x20;
++  Wr8(c.ecx + kNotes, uint8_t(Rd8(c.ecx + kNotes) & ~kCover));
++  f_00583A40_lifted(c);
++}
++
++}  // namespace recomp::gen
+diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
+index b86e6b4bfecf0cf4b1170ecd285307772cafc4ec..51a2a93dda900c8de89cdca701f38fe7bcada5ec 100644
+--- a/web/CMakeLists.txt
++++ b/web/CMakeLists.txt
+@@ -115,6 +115,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/visions_once.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/divided_spells.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/place_texts.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/strength_text.cpp)
++target_sources(h4 PRIVATE ${H4_SRC}/gone_cover.cpp)
+ include(${H4_ROOT}/h4/cmake/ui_text.cmake)  # the app's words (h4/src/ui_text.h)
+ h4_ui_text(h4)
+ include(${H4_ROOT}/h4/cmake/ui_fonts.cmake)  # the settings' own fonts (h4/src/app_ui/text.h)

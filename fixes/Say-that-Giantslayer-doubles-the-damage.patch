@@ -9,10 +9,10 @@ says, and the spells Slayer and Mass Slayer with their 50% are
 something else. Only the English words change.
 
 diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
-index b2f0ffae6693a6d31ff6aaed273cf9139672384f..157eb0f648d6dfbcede682529d0e208dcc744fc4 100644
+index 19821e617631a38538cf2184f1508e60e45fc99f..d372528e4b7b40c23f18dedd7b05e61c927e5ea6 100644
 --- a/h4/CMakeLists.txt
 +++ b/h4/CMakeLists.txt
-@@ -81,6 +81,7 @@ if(TARGET h4_lifted)
+@@ -84,6 +84,7 @@ if(TARGET h4_lifted)
    list(APPEND _h4_sources src/artifact_mending.cpp)
    list(APPEND _h4_sources src/artifact_skills.cpp)
    list(APPEND _h4_sources src/angels_blade.cpp)
@@ -21,10 +21,10 @@ index b2f0ffae6693a6d31ff6aaed273cf9139672384f..157eb0f648d6dfbcede682529d0e208d
      # The in-app installer (src/install/installer.h): GOG download or the offline installer,
      # unpacked by innoextract (platforms/deps.sh builds it into the prefix).
 diff --git a/h4/lifter.manifest b/h4/lifter.manifest
-index 03f88f31d9c978c91c90c11e9a64532c295cfca1..6b5a89b31fa9855d5e5673984370a4c1f34effd5 100644
+index 5b7f924211e932d69cda77a4bfca3ea47d7e3837..6bc322b3e65db45159ce819a451317251cc4d741 100644
 --- a/h4/lifter.manifest
 +++ b/h4/lifter.manifest
-@@ -112,6 +112,10 @@ replace 00732140 skill_power
+@@ -123,6 +123,10 @@ replace 00732140 skill_power
  # Angel's Blade against Death creatures (src/angels_blade.cpp).
  replace 005EE380 attack_damage
  
@@ -87,10 +87,10 @@ index 0000000000000000000000000000000000000000..7f4eb321db4cac7d581aa94f7414ab3e
 +
 +}  // namespace recomp::gen
 diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
-index 093733fdad57869c2d51198cb3830c2da60d2681..70bd4f4c7147e9b2194f816feb0ef9a831f7c9fd 100644
+index 8ecb5150fe8b450bc751d99dde8c9faa68a73404..ce855b57063cdbb9bc9d7ed1ea2c73e9270b56d1 100644
 --- a/web/CMakeLists.txt
 +++ b/web/CMakeLists.txt
-@@ -104,6 +104,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/quick_boosts.cpp)
+@@ -107,6 +107,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/quick_boosts.cpp)
  target_sources(h4 PRIVATE ${H4_SRC}/artifact_mending.cpp)
  target_sources(h4 PRIVATE ${H4_SRC}/artifact_skills.cpp)
  target_sources(h4 PRIVATE ${H4_SRC}/angels_blade.cpp)

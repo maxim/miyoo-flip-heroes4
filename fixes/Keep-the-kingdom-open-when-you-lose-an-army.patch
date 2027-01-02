@@ -1,0 +1,108 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Fri, 1 Jan 2027 19:10:05 -0500
+Subject: [PATCH] Keep the kingdom open when you lose an army
+
+The overview builds its lists again when somebody else's turn makes
+your armies or heroes fewer, and picks the same numbers as before. A
+number past the end read whatever was left in memory. An army that was
+scrolled out of sight has no row to mark, and ended the game.
+
+The cause was found by sushi-shi's decompilation of the game,
+https://github.com/sushi-shi/homm4-decomp (CC0-1.0). The code is ours.
+
+diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
+index 0720b98dc744999efa7cfd0e88d3747c5e6e6b5d..0b33eeac7275e28f8f6a7353cf84e412b08b3fb0 100644
+--- a/h4/CMakeLists.txt
++++ b/h4/CMakeLists.txt
+@@ -70,6 +70,7 @@ if(TARGET h4_lifted)
+   list(APPEND _h4_sources src/script_signs.cpp)
+   list(APPEND _h4_sources src/loaded_bonuses.cpp)
+   list(APPEND _h4_sources src/town_arrow.cpp)
++  list(APPEND _h4_sources src/overview_selection.cpp)
+   if(ANDROID OR IOS OR H4_DESKTOP_APP OR H4_WINDOWS_APP OR H4_SWITCH_APP)
+     # The in-app installer (src/install/installer.h): GOG download or the offline installer,
+     # unpacked by innoextract (platforms/deps.sh builds it into the prefix).
+diff --git a/h4/lifter.manifest b/h4/lifter.manifest
+index f533b72548c6bfa33c405a3c9b74443514262d97..7d23f5bd925b58ea00ef6a1ad5ab12aa5cdd1eab 100644
+--- a/h4/lifter.manifest
++++ b/h4/lifter.manifest
+@@ -78,6 +78,10 @@ replace 0062AB90 combat_window_loaded
+ # The arrow down in a town without an army (src/town_arrow.cpp).
+ replace 008B0F80 town_move_down
+ 
++# The kingdom overview when armies or heroes get fewer (src/overview_selection.cpp).
++replace 0075A8B0 overview_pick_army
++replace 0075AB10 overview_pick_hero
++
+ # Dev instrumentation (src/debug_hooks.cpp; uncomment together with
+ # H4_DEBUG_HOOKS=ON):
+ # replace 008D0F20 modal_pump
+diff --git a/h4/src/overview_selection.cpp b/h4/src/overview_selection.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..f8ef780ed3efeb57fa8920f5c5fd96eb451abf62
+--- /dev/null
++++ b/h4/src/overview_selection.cpp
+@@ -0,0 +1,50 @@
++// The kingdom overview, when somebody else's turn makes your armies or heroes fewer. It builds its lists
++// again and picks the same numbers as before. A number past the end read whatever was left in memory, and
++// an army that was scrolled out of sight ended the game, because it has no row to mark.
++//
++// The cause was found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
++
++#include <algorithm>
++#include <cstdint>
++
++#include "runtime/runtime.h"
++
++namespace recomp::gen {
++
++void f_0075A8B0_lifted(::recomp::Ctx& c);
++void f_0075AB10_lifted(::recomp::Ctx& c);
++
++// t_kingdom_overview_window::army_leader_clicked(button, army, index), thiscall.
++void f_0075A8B0(::recomp::Ctx& c) {
++  constexpr uint32_t kPlayer = 0x1B0, kFirstRow = 0xE0, kRows = 5;
++  constexpr uint32_t kArmies = 0x68, kBegin = 0x10, kEnd = 0x14;  // the player's list of counted pointers
++  constexpr uint32_t kCounted = 0xC;                              // where those point, in the army
++  const bool clicked = Rd32(c.esp + 4);
++  if (!clicked) {
++    const uint32_t armies = Rd32(Rd32(c.ecx + kPlayer) + kArmies), begin = Rd32(armies + kBegin);
++    const uint32_t count = (Rd32(armies + kEnd) - begin) / 4, first = Rd32(c.ecx + kFirstRow);
++    const uint32_t end = std::min(first + kRows, count);
++    if (first >= end) {
++      c.esp += 16;
++      return;
++    }
++    const uint32_t index = std::clamp(Rd32(c.esp + 12), first, end - 1);
++    Wr32(c.esp + 8, Rd32(begin + 4 * index) - kCounted);
++    Wr32(c.esp + 12, index);
++  }
++  f_0075A8B0_lifted(c);
++}
++
++// t_kingdom_overview_window::hero_portrait_clicked(button, index), thiscall.
++void f_0075AB10(::recomp::Ctx& c) {
++  constexpr uint32_t kBegin = 0x164, kEnd = 0x168;  // the heroes in the list
++  const uint32_t count = (Rd32(c.ecx + kEnd) - Rd32(c.ecx + kBegin)) / 4;
++  if (!count) {
++    c.esp += 12;
++    return;
++  }
++  Wr32(c.esp + 8, std::min(Rd32(c.esp + 8), count - 1));
++  f_0075AB10_lifted(c);
++}
++
++}  // namespace recomp::gen
+diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
+index efd387508d8466347808effa0c625ac4d8ec666b..6f735d9a2446637cbb97b5e1ca33ec992f7c11bf 100644
+--- a/web/CMakeLists.txt
++++ b/web/CMakeLists.txt
+@@ -93,6 +93,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/coliseum_save.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/script_signs.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/loaded_bonuses.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/town_arrow.cpp)
++target_sources(h4 PRIVATE ${H4_SRC}/overview_selection.cpp)
+ include(${H4_ROOT}/h4/cmake/ui_text.cmake)  # the app's words (h4/src/ui_text.h)
+ h4_ui_text(h4)
+ include(${H4_ROOT}/h4/cmake/ui_fonts.cmake)  # the settings' own fonts (h4/src/app_ui/text.h)

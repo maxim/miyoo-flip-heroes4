@@ -1,0 +1,91 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Fri, 1 Jan 2027 19:25:37 -0500
+Subject: [PATCH] Let Divine Intervention end curses
+
+The spell heals and ends curses. For those without a wound, the game
+looks whether they're cursed, but it took the answer the wrong way
+round. They stayed cursed, and who had neither was counted as helped.
+
+Exorcism asks the same and answers right. The description only speaks
+of wounds and slain heroes, but the spell does end the curses of the
+wounded.
+
+The cause was found by sushi-shi's decompilation of the game,
+https://github.com/sushi-shi/homm4-decomp (CC0-1.0). The code is ours.
+
+diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
+index 89bc58d89dba13b10409ef6c3b6470c36a7e1424..e2c858bce8d8bcf8007720904654099f723e9e22 100644
+--- a/h4/CMakeLists.txt
++++ b/h4/CMakeLists.txt
+@@ -94,6 +94,7 @@ if(TARGET h4_lifted)
+   list(APPEND _h4_sources src/strength_text.cpp)
+   list(APPEND _h4_sources src/gone_cover.cpp)
+   list(APPEND _h4_sources src/dry_bridge.cpp)
++  list(APPEND _h4_sources src/unharmed_intervention.cpp)
+   if(ANDROID OR IOS OR H4_DESKTOP_APP OR H4_WINDOWS_APP OR H4_SWITCH_APP)
+     # The in-app installer (src/install/installer.h): GOG download or the offline installer,
+     # unpacked by innoextract (platforms/deps.sh builds it into the prefix).
+diff --git a/h4/lifter.manifest b/h4/lifter.manifest
+index d1c8252fbdd5783d82ad4a45862688b0640fbc6d..8fdf8d6ce50b8a56b1307e88b8508d761b0f6ee5 100644
+--- a/h4/lifter.manifest
++++ b/h4/lifter.manifest
+@@ -158,6 +158,9 @@ replace 005F1CC0 set_influence
+ replace 00577BA0 open_gate
+ replace 005BFF70 gate_damage
+ 
++# Divine Intervention for those without a wound (src/unharmed_intervention.cpp).
++replace 005B4A00 check_spell
++
+ # === The end of the restorations ===
+ 
+ # Dev instrumentation (src/debug_hooks.cpp; uncomment together with
+diff --git a/h4/src/unharmed_intervention.cpp b/h4/src/unharmed_intervention.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..91df538d12eb2f9c243ab49f7c65dbcfa17017fa
+--- /dev/null
++++ b/h4/src/unharmed_intervention.cpp
+@@ -0,0 +1,31 @@
++// Divine Intervention heals, and it ends curses. So it helps who is wounded, or else who is under a
++// curse. The game did look for a curse on those without a wound, but then answered the wrong way
++// round: the cursed were left out and stayed cursed, and the others were helped with nothing.
++// Exorcism, which ends curses too, answers right.
++//
++// The cause was found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
++
++#include <cstdint>
++
++#include "runtime/runtime.h"
++
++namespace recomp::gen {
++
++void f_005B4A00_lifted(::recomp::Ctx& c);
++
++// check_spell(caster, spell, target, why not), cdecl: whether the spell would do anything.
++void f_005B4A00(::recomp::Ctx& c) {
++  constexpr uint32_t kDivineIntervention = 0x1E;
++  constexpr uint32_t kNumber = 0x40;  // method: how many are alive
++  constexpr uint32_t kBases = 4, kWounds = 8;
++  const uint32_t spell = Rd32(c.esp + 8), target = Rd32(c.esp + 12);
++  f_005B4A00_lifted(c);
++  if (spell != kDivineIntervention) return;
++  const uint32_t answer = c.eax;
++  c.ecx = target;
++  const bool alive = uint32_t(CallGuest(c, Rd32(Rd32(target) + kNumber), {})) != 0;
++  const bool wounded = Rd32(target + Rd32(Rd32(target + kBases) + 8) + kWounds) != 0;
++  c.eax = alive && !wounded ? answer ^ 1 : answer;
++}
++
++}  // namespace recomp::gen
+diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
+index 01c8f74b2be53a7e103c9b1dea2c34d8412897b5..d5356ba5be28ffbd60b0cccecd62757939e8c127 100644
+--- a/web/CMakeLists.txt
++++ b/web/CMakeLists.txt
+@@ -117,6 +117,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/place_texts.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/strength_text.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/gone_cover.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/dry_bridge.cpp)
++target_sources(h4 PRIVATE ${H4_SRC}/unharmed_intervention.cpp)
+ include(${H4_ROOT}/h4/cmake/ui_text.cmake)  # the app's words (h4/src/ui_text.h)
+ h4_ui_text(h4)
+ include(${H4_ROOT}/h4/cmake/ui_fonts.cmake)  # the settings' own fonts (h4/src/app_ui/text.h)

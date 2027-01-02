@@ -1,0 +1,104 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Fri, 1 Jan 2027 19:10:12 -0500
+Subject: [PATCH] Play the voice of a map without a story
+
+A map's first page has buttons that pause and replay its story.
+Without a text there's no window for it, and both ended the game. Now
+they still work for the voice. The game's own maps all have a text,
+but maps that people made may not.
+
+The cause was found by sushi-shi's decompilation of the game,
+https://github.com/sushi-shi/homm4-decomp (CC0-1.0). The code is ours.
+
+diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
+index 0b33eeac7275e28f8f6a7353cf84e412b08b3fb0..0798e5eb1106127292febebe002a2807171fd132 100644
+--- a/h4/CMakeLists.txt
++++ b/h4/CMakeLists.txt
+@@ -71,6 +71,7 @@ if(TARGET h4_lifted)
+   list(APPEND _h4_sources src/loaded_bonuses.cpp)
+   list(APPEND _h4_sources src/town_arrow.cpp)
+   list(APPEND _h4_sources src/overview_selection.cpp)
++  list(APPEND _h4_sources src/silent_prologue.cpp)
+   if(ANDROID OR IOS OR H4_DESKTOP_APP OR H4_WINDOWS_APP OR H4_SWITCH_APP)
+     # The in-app installer (src/install/installer.h): GOG download or the offline installer,
+     # unpacked by innoextract (platforms/deps.sh builds it into the prefix).
+diff --git a/h4/lifter.manifest b/h4/lifter.manifest
+index 7d23f5bd925b58ea00ef6a1ad5ab12aa5cdd1eab..46272d01fc845acb70ce8be7fc6686aa8e6b7fcb 100644
+--- a/h4/lifter.manifest
++++ b/h4/lifter.manifest
+@@ -82,6 +82,10 @@ replace 008B0F80 town_move_down
+ replace 0075A8B0 overview_pick_army
+ replace 0075AB10 overview_pick_hero
+ 
++# Pause and Replay without a story (src/silent_prologue.cpp).
++replace 0067C6E0 prologue_pause
++replace 0067C7A0 prologue_replay
++
+ # Dev instrumentation (src/debug_hooks.cpp; uncomment together with
+ # H4_DEBUG_HOOKS=ON):
+ # replace 008D0F20 modal_pump
+diff --git a/h4/src/silent_prologue.cpp b/h4/src/silent_prologue.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..e8e9953d88f8f9eaf5df8954d535fcf11310c6b0
+--- /dev/null
++++ b/h4/src/silent_prologue.cpp
+@@ -0,0 +1,46 @@
++// Pause and Replay in front of a campaign's map without a story. Both move the story's text, and ended the game when
++// there is none. Every map of the game's own campaigns has one, but a campaign by a player may not.
++//
++// The cause was found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
++
++#include <cstdint>
++
++#include "runtime/runtime.h"
++
++namespace recomp::gen {
++
++void f_0067C6E0_lifted(::recomp::Ctx& c);
++void f_0067C7A0_lifted(::recomp::Ctx& c);
++
++static constexpr uint32_t kStory = 0x144;  // the window with the text, if there is one
++
++// t_scenario_dialog::pause_clicked(button), thiscall.
++void f_0067C6E0(::recomp::Ctx& c) {
++  if (Rd32(c.ecx + kStory)) return f_0067C6E0_lifted(c);
++
++  // There can be a voice without a text. So the original gets a text that already stands still, or already moves.
++  constexpr uint32_t kPauseClicked = 0x67C6E0, kPressed = 0x138, kStill = 0x138, kSize = 0x140;
++  const uint32_t dialog = c.ecx, esp = c.esp, button = Rd32(esp + 4);
++  c.esp = esp - kSize;
++  Wr32(c.esp + kStill, Rd8(button + kPressed));
++  {
++    // It goes in any case, also if an exception of the game passes through.
++    struct StandIn {
++      uint32_t place;
++      ~StandIn() { Wr32(place, 0); }
++    } story{dialog + kStory};
++    Wr32(story.place, c.esp);
++    CallGuest(c, kPauseClicked, {button});
++  }
++  c.esp = esp + 8;
++}
++
++// t_scenario_dialog::replay_clicked(button), thiscall.
++void f_0067C7A0(::recomp::Ctx& c) {
++  constexpr uint32_t kPaused = 0x114, kPlayVoice = 0x67C810;
++  if (Rd32(c.ecx + kStory)) return f_0067C7A0_lifted(c);
++  if (!Rd8(c.ecx + kPaused)) CallGuest(c, kPlayVoice, {});
++  c.esp += 8;
++}
++
++}  // namespace recomp::gen
+diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
+index 6f735d9a2446637cbb97b5e1ca33ec992f7c11bf..a79cb0b352984522d49f1b3b61a8055fad791b2f 100644
+--- a/web/CMakeLists.txt
++++ b/web/CMakeLists.txt
+@@ -94,6 +94,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/script_signs.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/loaded_bonuses.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/town_arrow.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/overview_selection.cpp)
++target_sources(h4 PRIVATE ${H4_SRC}/silent_prologue.cpp)
+ include(${H4_ROOT}/h4/cmake/ui_text.cmake)  # the app's words (h4/src/ui_text.h)
+ h4_ui_text(h4)
+ include(${H4_ROOT}/h4/cmake/ui_fonts.cmake)  # the settings' own fonts (h4/src/app_ui/text.h)

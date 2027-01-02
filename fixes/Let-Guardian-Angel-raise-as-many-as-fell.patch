@@ -1,0 +1,103 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Fri, 1 Jan 2027 19:25:37 -0500
+Subject: [PATCH] Let Guardian Angel raise as many as fell
+
+After each loss, the angel raises as many as it took, if there are
+enough dead who can be raised. But for losses that nothing can raise,
+such as those to a sea monster, the game kept how many were left
+standing instead. So the angel raised far too many of a big group's
+earlier dead, and nobody if all were devoured.
+
+The two other places that keep this number do keep the losses.
+
+The cause was found by sushi-shi's decompilation of the game,
+https://github.com/sushi-shi/homm4-decomp (CC0-1.0). The code is ours.
+
+diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
+index 34b33758827eec66b9baf54e34269ecbfb967ae9..7133a1be986423d40db2a957a93cedeee6d72cd9 100644
+--- a/h4/CMakeLists.txt
++++ b/h4/CMakeLists.txt
+@@ -96,6 +96,7 @@ if(TARGET h4_lifted)
+   list(APPEND _h4_sources src/dry_bridge.cpp)
+   list(APPEND _h4_sources src/unharmed_intervention.cpp)
+   list(APPEND _h4_sources src/second_immortality.cpp)
++  list(APPEND _h4_sources src/angels_count.cpp)
+   if(ANDROID OR IOS OR H4_DESKTOP_APP OR H4_WINDOWS_APP OR H4_SWITCH_APP)
+     # The in-app installer (src/install/installer.h): GOG download or the offline installer,
+     # unpacked by innoextract (platforms/deps.sh builds it into the prefix).
+diff --git a/h4/lifter.manifest b/h4/lifter.manifest
+index 2075b78aec14661d3d8954bc41d1d025823d799e..241538930c964de4f972e8c820c53a43a8cd7272 100644
+--- a/h4/lifter.manifest
++++ b/h4/lifter.manifest
+@@ -164,6 +164,10 @@ replace 005B4A00 check_spell
+ # A second Potion of Immortality (src/second_immortality.cpp).
+ replace 005B5D10 check_existing
+ 
++# Guardian Angel after losses that nothing can raise (src/angels_count.cpp).
++replace 005F3D20 kill_permanently
++replace 005F4F20 use_guardian_angel
++
+ # === The end of the restorations ===
+ 
+ # Dev instrumentation (src/debug_hooks.cpp; uncomment together with
+diff --git a/h4/src/angels_count.cpp b/h4/src/angels_count.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..d5eed7077e90549aea65bc2b3a5a382a436e167b
+--- /dev/null
++++ b/h4/src/angels_count.cpp
+@@ -0,0 +1,42 @@
++// Guardian Angel, and losses that nothing can raise, as from a sea monster that devours creatures.
++// The angel brings back as many as fell, as far as its lives and the dead of the group reach. That
++// number is kept with each loss, but for this one the game kept how many were left standing. So an
++// angel raised too many of a big group, and nobody when all were devoured.
++//
++// The cause was found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
++
++#include <algorithm>
++#include <cstdint>
++
++#include "runtime/runtime.h"
++
++namespace recomp::gen {
++
++void f_005F3D20_lifted(::recomp::Ctx& c);
++void f_005F4F20_lifted(::recomp::Ctx& c);
++
++namespace {
++
++constexpr uint32_t kNumber = 0xB0, kLastLosses = 0xA68;
++
++}  // namespace
++
++// t_combat_creature::kill_permanently(count, message), thiscall. If everybody falls, the angel
++// comes later.
++void f_005F3D20(::recomp::Ctx& c) {
++  const uint32_t creature = c.ecx;
++  const int32_t before = int32_t(Rd32(creature + kNumber));
++  const int32_t count = std::min(int32_t(Rd32(c.esp + 4)), before);
++  f_005F3D20_lifted(c);
++  if (before > 0 && !Rd32(creature + kNumber)) Wr32(creature + kLastLosses, uint32_t(count));
++}
++
++// t_combat_creature::use_guardian_angel(), thiscall. If some are left, it comes at once.
++void f_005F4F20(::recomp::Ctx& c) {
++  constexpr uint32_t kKillPermanently = 0x5F3EBD;  // returns into 0x5F3D20
++  constexpr uint32_t kCount = 4 + 0x44;            // the first word that one was given
++  if (Rd32(c.esp) == kKillPermanently) Wr32(c.ecx + kLastLosses, Rd32(c.esp + kCount));
++  f_005F4F20_lifted(c);
++}
++
++}  // namespace recomp::gen
+diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
+index 648de6a4a36c0323ce17f7ce423e9e65b360e3fc..9d402e14ac51a1ffbd6374c663768f652e5eab03 100644
+--- a/web/CMakeLists.txt
++++ b/web/CMakeLists.txt
+@@ -119,6 +119,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/gone_cover.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/dry_bridge.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/unharmed_intervention.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/second_immortality.cpp)
++target_sources(h4 PRIVATE ${H4_SRC}/angels_count.cpp)
+ include(${H4_ROOT}/h4/cmake/ui_text.cmake)  # the app's words (h4/src/ui_text.h)
+ h4_ui_text(h4)
+ include(${H4_ROOT}/h4/cmake/ui_fonts.cmake)  # the settings' own fonts (h4/src/app_ui/text.h)

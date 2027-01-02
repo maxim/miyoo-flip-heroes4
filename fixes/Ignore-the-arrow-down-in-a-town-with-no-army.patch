@@ -1,0 +1,78 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Fri, 1 Jan 2027 19:10:05 -0500
+Subject: [PATCH] Ignore the arrow down in a town with no army
+
+The key moves creatures into the army beside the town. A town that's
+surrounded by obstacles or by other armies has none, and the game
+ended there.
+
+The cause was found by sushi-shi's decompilation of the game,
+https://github.com/sushi-shi/homm4-decomp (CC0-1.0). The code is ours.
+
+diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
+index e20aa9e9d7cbdba9b8ad40598fba9a114d90f36b..0720b98dc744999efa7cfd0e88d3747c5e6e6b5d 100644
+--- a/h4/CMakeLists.txt
++++ b/h4/CMakeLists.txt
+@@ -69,6 +69,7 @@ if(TARGET h4_lifted)
+   list(APPEND _h4_sources src/coliseum_save.cpp)
+   list(APPEND _h4_sources src/script_signs.cpp)
+   list(APPEND _h4_sources src/loaded_bonuses.cpp)
++  list(APPEND _h4_sources src/town_arrow.cpp)
+   if(ANDROID OR IOS OR H4_DESKTOP_APP OR H4_WINDOWS_APP OR H4_SWITCH_APP)
+     # The in-app installer (src/install/installer.h): GOG download or the offline installer,
+     # unpacked by innoextract (platforms/deps.sh builds it into the prefix).
+diff --git a/h4/lifter.manifest b/h4/lifter.manifest
+index 6b93900771cfbd2c5bf5488088619252b3efc429..f533b72548c6bfa33c405a3c9b74443514262d97 100644
+--- a/h4/lifter.manifest
++++ b/h4/lifter.manifest
+@@ -75,6 +75,9 @@ replace 0081F680 read_population
+ # What creatures give each other in a loaded fight (src/loaded_bonuses.cpp).
+ replace 0062AB90 combat_window_loaded
+ 
++# The arrow down in a town without an army (src/town_arrow.cpp).
++replace 008B0F80 town_move_down
++
+ # Dev instrumentation (src/debug_hooks.cpp; uncomment together with
+ # H4_DEBUG_HOOKS=ON):
+ # replace 008D0F20 modal_pump
+diff --git a/h4/src/town_arrow.cpp b/h4/src/town_arrow.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..6af8553dc6439208aad1933e80392824d7bfbe32
+--- /dev/null
++++ b/h4/src/town_arrow.cpp
+@@ -0,0 +1,22 @@
++// The arrow down in a town without an army beside it, as when you lead eight armies or nothing is free around the
++// town. The button that moves the garrison into the army is hidden then, but still hears its key, and the
++// game ended looking for that army's owner.
++//
++// The cause was found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
++
++#include <cstdint>
++
++#include "runtime/runtime.h"
++
++namespace recomp::gen {
++
++void f_008B0F80_lifted(::recomp::Ctx& c);
++
++// t_town_window::move_down_click(button), thiscall.
++void f_008B0F80(::recomp::Ctx& c) {
++  constexpr uint32_t kArmy = 0xD0;
++  if (Rd32(c.ecx + kArmy)) return f_008B0F80_lifted(c);
++  c.esp += 8;
++}
++
++}  // namespace recomp::gen
+diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
+index e9c23ba996050b57da325424b43233e7383be42c..efd387508d8466347808effa0c625ac4d8ec666b 100644
+--- a/web/CMakeLists.txt
++++ b/web/CMakeLists.txt
+@@ -92,6 +92,7 @@ target_include_directories(h4 PRIVATE ${H4_SRC} src ${H4_INNOEXTRACT_INCLUDE})
+ target_sources(h4 PRIVATE ${H4_SRC}/coliseum_save.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/script_signs.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/loaded_bonuses.cpp)
++target_sources(h4 PRIVATE ${H4_SRC}/town_arrow.cpp)
+ include(${H4_ROOT}/h4/cmake/ui_text.cmake)  # the app's words (h4/src/ui_text.h)
+ h4_ui_text(h4)
+ include(${H4_ROOT}/h4/cmake/ui_fonts.cmake)  # the settings' own fonts (h4/src/app_ui/text.h)

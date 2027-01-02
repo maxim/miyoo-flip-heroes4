@@ -15,10 +15,10 @@ The Equilibris team had noticed it years ago.
 Found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
 
 diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
-index 6413f7db06798aec7136c23bb6928db4c50df808..b2f0ffae6693a6d31ff6aaed273cf9139672384f 100644
+index 1d9af1b8d23a3331bd6e7963ea170fab7018803f..19821e617631a38538cf2184f1508e60e45fc99f 100644
 --- a/h4/CMakeLists.txt
 +++ b/h4/CMakeLists.txt
-@@ -80,6 +80,7 @@ if(TARGET h4_lifted)
+@@ -83,6 +83,7 @@ if(TARGET h4_lifted)
    list(APPEND _h4_sources src/quick_boosts.cpp)
    list(APPEND _h4_sources src/artifact_mending.cpp)
    list(APPEND _h4_sources src/artifact_skills.cpp)
@@ -27,10 +27,10 @@ index 6413f7db06798aec7136c23bb6928db4c50df808..b2f0ffae6693a6d31ff6aaed273cf913
      # The in-app installer (src/install/installer.h): GOG download or the offline installer,
      # unpacked by innoextract (platforms/deps.sh builds it into the prefix).
 diff --git a/h4/lifter.manifest b/h4/lifter.manifest
-index 6732807c49754825a636b339d79363450baf93af..03f88f31d9c978c91c90c11e9a64532c295cfca1 100644
+index 55c0d8bbb1c285b562a3b72fef0ea1a9497e89bf..5b7f924211e932d69cda77a4bfca3ea47d7e3837 100644
 --- a/h4/lifter.manifest
 +++ b/h4/lifter.manifest
-@@ -109,6 +109,9 @@ replace 00663640 default_artifact
+@@ -120,6 +120,9 @@ replace 00663640 default_artifact
  # Artifacts that act as a Basic skill (src/artifact_skills.cpp).
  replace 00732140 skill_power
  
@@ -161,10 +161,10 @@ index 3d28ba226e85f6f911e59f317a8b7e903ea0176a..60df756f6daeba01bbc80847ca806b93
      case kCapeOfProtection:
      case kCrusadersMace:
 diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
-index 7645136c5c2613bb6af91294f9221251724c48f0..093733fdad57869c2d51198cb3830c2da60d2681 100644
+index 14a202720c62a4521e03b479fc189651db4e6e56..8ecb5150fe8b450bc751d99dde8c9faa68a73404 100644
 --- a/web/CMakeLists.txt
 +++ b/web/CMakeLists.txt
-@@ -103,6 +103,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/fire_shield_ward.cpp)
+@@ -106,6 +106,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/fire_shield_ward.cpp)
  target_sources(h4 PRIVATE ${H4_SRC}/quick_boosts.cpp)
  target_sources(h4 PRIVATE ${H4_SRC}/artifact_mending.cpp)
  target_sources(h4 PRIVATE ${H4_SRC}/artifact_skills.cpp)

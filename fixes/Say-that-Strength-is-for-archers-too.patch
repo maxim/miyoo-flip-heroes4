@@ -1,0 +1,86 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Fri, 1 Jan 2027 19:18:54 -0500
+Subject: [PATCH] Say that Strength is for archers too
+
+The spell promised more melee damage, and raises the damage of shots
+as well. Its potion had the same words. Giant Strength and the
+Fountain of Strength do the same, and say damage. The effect stays,
+and only the English words change.
+
+The cause was found by sushi-shi's decompilation of the game,
+https://github.com/sushi-shi/homm4-decomp (CC0-1.0). The code is ours.
+
+diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
+index 3b6c968229d954585bda762ba3db8da0fbe1f0f5..8a5df31099739d3d85d3dee7437ce981e0a7cc4c 100644
+--- a/h4/CMakeLists.txt
++++ b/h4/CMakeLists.txt
+@@ -91,6 +91,7 @@ if(TARGET h4_lifted)
+   list(APPEND _h4_sources src/visions_once.cpp)
+   list(APPEND _h4_sources src/divided_spells.cpp)
+   list(APPEND _h4_sources src/place_texts.cpp)
++  list(APPEND _h4_sources src/strength_text.cpp)
+   if(ANDROID OR IOS OR H4_DESKTOP_APP OR H4_WINDOWS_APP OR H4_SWITCH_APP)
+     # The in-app installer (src/install/installer.h): GOG download or the offline installer,
+     # unpacked by innoextract (platforms/deps.sh builds it into the prefix).
+diff --git a/h4/lifter.manifest b/h4/lifter.manifest
+index 2897653646728c40db948aa44922b6c07fb0cfea..ad0eb86eee4039e642b0665c05dfe434a31e8266 100644
+--- a/h4/lifter.manifest
++++ b/h4/lifter.manifest
+@@ -148,6 +148,9 @@ replace 00652660 copy_bonuses
+ # What places on the map say (src/place_texts.cpp).
+ replace 00450420 add_place_text
+ 
++# What the spell Strength says (src/strength_text.cpp).
++replace 00864C70 get_spell_help
++
+ # === The end of the restorations ===
+ 
+ # Dev instrumentation (src/debug_hooks.cpp; uncomment together with
+diff --git a/h4/src/strength_text.cpp b/h4/src/strength_text.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..c771698fd49dc7bdaacdfd93443697c522b788b6
+--- /dev/null
++++ b/h4/src/strength_text.cpp
+@@ -0,0 +1,29 @@
++// The spell Strength says melee damage, and raises all damage of its target, from afar too. Giant
++// Strength, Dragon Strength and the Fountain of Strength do the same, and say damage. Nothing shows
++// which was meant, so the effect stays. Only the English words change.
++//
++// The cause was found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
++
++#include <cstdint>
++#include <string>
++
++#include "game_text.h"
++#include "runtime/runtime.h"
++
++namespace recomp::gen {
++
++void f_00864C70_lifted(::recomp::Ctx& c);
++
++// get_spell_help(spell), cdecl: a new string, whose place comes first.
++void f_00864C70(::recomp::Ctx& c) {
++  constexpr uint32_t kStrength = 153;
++  const uint32_t spell = Rd32(c.esp + 8);
++  f_00864C70_lifted(c);
++  if (spell != kStrength) return;
++  const std::string text = ReadString(c.eax);
++  std::string mended = text;
++  Replace(mended, "melee damage", "damage");
++  if (mended != text) WriteString(c, c.eax, mended);
++}
++
++}  // namespace recomp::gen
+diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
+index e5766cdcf48fd4104f4858664e53ed96ed7f04cf..b86e6b4bfecf0cf4b1170ecd285307772cafc4ec 100644
+--- a/web/CMakeLists.txt
++++ b/web/CMakeLists.txt
+@@ -114,6 +114,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/hut_class.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/visions_once.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/divided_spells.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/place_texts.cpp)
++target_sources(h4 PRIVATE ${H4_SRC}/strength_text.cpp)
+ include(${H4_ROOT}/h4/cmake/ui_text.cmake)  # the app's words (h4/src/ui_text.h)
+ h4_ui_text(h4)
+ include(${H4_ROOT}/h4/cmake/ui_fonts.cmake)  # the settings' own fonts (h4/src/app_ui/text.h)

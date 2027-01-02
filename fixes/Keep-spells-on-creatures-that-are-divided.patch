@@ -1,0 +1,89 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Fri, 1 Jan 2027 19:18:53 -0500
+Subject: [PATCH] Keep spells on creatures that are divided
+
+Whoever was taken out of a group kept its luck, morale and movement,
+but not the marks of Endurance and Pathfinding. Joined again, all of
+them had lost the marks. So they could get Endurance as often as the
+spell points lasted, and Pathfinding was gone.
+
+Some who go back in the same dialog keep the marks of their own group.
+
+The cause was found by sushi-shi's decompilation of the game,
+https://github.com/sushi-shi/homm4-decomp (CC0-1.0). The code is ours.
+
+diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
+index f686bab72ff7597c04c490321328d06e4a5a35d2..175500cc634d16f23147b45be1eafc855033aa84 100644
+--- a/h4/CMakeLists.txt
++++ b/h4/CMakeLists.txt
+@@ -89,6 +89,7 @@ if(TARGET h4_lifted)
+   list(APPEND _h4_sources src/fountain_numbers.cpp)
+   list(APPEND _h4_sources src/hut_class.cpp)
+   list(APPEND _h4_sources src/visions_once.cpp)
++  list(APPEND _h4_sources src/divided_spells.cpp)
+   if(ANDROID OR IOS OR H4_DESKTOP_APP OR H4_WINDOWS_APP OR H4_SWITCH_APP)
+     # The in-app installer (src/install/installer.h): GOG download or the offline installer,
+     # unpacked by innoextract (platforms/deps.sh builds it into the prefix).
+diff --git a/h4/lifter.manifest b/h4/lifter.manifest
+index 2565c5900cd3e1049baed22af41b783871c27e62..bb3bb32272f2cbf9c3f38f410469c087a94dc5de 100644
+--- a/h4/lifter.manifest
++++ b/h4/lifter.manifest
+@@ -142,6 +142,9 @@ replace 0058AE80 hut_trigger
+ # Visions when it's already cast (src/visions_once.cpp).
+ replace 00508FD0 cast_adventure_spell
+ 
++# The spells of divided creatures (src/divided_spells.cpp).
++replace 00652660 copy_bonuses
++
+ # === The end of the restorations ===
+ 
+ # Dev instrumentation (src/debug_hooks.cpp; uncomment together with
+diff --git a/h4/src/divided_spells.cpp b/h4/src/divided_spells.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..003e27d4b0ae63a13a81027220268481ba7e63b9
+--- /dev/null
++++ b/h4/src/divided_spells.cpp
+@@ -0,0 +1,30 @@
++// Endurance and Pathfinding work once a day on the same creatures. Who was divided from a group kept
++// the movement from Endurance, but not the mark that it was cast. Joined again, the whole group had
++// lost the mark, and could get Endurance once more, as often as the spell points lasted. With
++// Pathfinding they lost the spell itself.
++//
++// The game copies everything else that the group had, its luck, morale and movement.
++//
++// The cause was found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
++
++#include <cstdint>
++
++#include "runtime/runtime.h"
++
++namespace recomp::gen {
++
++void f_00652660_lifted(::recomp::Ctx& c);
++
++// t_creature_stack::copy_bonuses(from), thiscall. Only dividing a group asks for it.
++void f_00652660(::recomp::Ctx& c) {
++  constexpr uint32_t kSpells = 0x84, kWords = 6;  // a bit for each spell on the group
++  constexpr uint32_t kGoBack = 0x646B88;          // returns into 0x6467F0, where some go back
++  constexpr uint32_t kOwnGroup = 8 + 0x10;        // above the argument, in the dialog's own frame
++  const uint32_t to = c.ecx;
++  // Who goes back gets the movement of the group they leave, but is given the bonuses of the other.
++  const uint32_t from = Rd32(c.esp) == kGoBack ? Rd32(c.esp + kOwnGroup) : Rd32(c.esp + 4);
++  f_00652660_lifted(c);
++  for (uint32_t word = 0; word < kWords; ++word) Wr32(to + kSpells + 4 * word, Rd32(from + kSpells + 4 * word));
++}
++
++}  // namespace recomp::gen
+diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
+index 097c3ef73088e36b4aaf6fd3dee74e5680d41e15..2614947920c14e0067b80e0b3a6e4f62a3cd2e56 100644
+--- a/web/CMakeLists.txt
++++ b/web/CMakeLists.txt
+@@ -112,6 +112,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/giantslayer_text.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/fountain_numbers.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/hut_class.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/visions_once.cpp)
++target_sources(h4 PRIVATE ${H4_SRC}/divided_spells.cpp)
+ include(${H4_ROOT}/h4/cmake/ui_text.cmake)  # the app's words (h4/src/ui_text.h)
+ h4_ui_text(h4)
+ include(${H4_ROOT}/h4/cmake/ui_fonts.cmake)  # the settings' own fonts (h4/src/app_ui/text.h)

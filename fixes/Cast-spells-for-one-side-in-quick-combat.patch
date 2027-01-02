@@ -1,0 +1,104 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Fri, 1 Jan 2027 19:16:57 -0500
+Subject: [PATCH] Cast spells for one side in quick combat
+
+Nobody ever cast Mass Bless, Mass Slow, Mass Healing or any other of
+the 26 spells that work on one side only. Such a spell has to do more
+good for each hit point of one's own side than of the other. With
+nobody touched on the other side, that compared 0 with 0 and gave up.
+
+The code that casts them was there, and the table of spells says what
+each is worth. Healing also counted as harm, unlike in the same
+fight's spells for one target.
+
+The cause was found by sushi-shi's decompilation of the game,
+https://github.com/sushi-shi/homm4-decomp (CC0-1.0). The code is ours.
+
+diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
+index 0f6644380fc7d3b89503f2e601db717776be3a8a..ea0c67e034bdad118cf4fea66c8a9ede1586df12 100644
+--- a/h4/CMakeLists.txt
++++ b/h4/CMakeLists.txt
+@@ -83,6 +83,7 @@ if(TARGET h4_lifted)
+   list(APPEND _h4_sources src/fire_shield_ward.cpp)
+   list(APPEND _h4_sources src/quick_boosts.cpp)
+   list(APPEND _h4_sources src/quick_mass_damage.cpp)
++  list(APPEND _h4_sources src/quick_mass_spells.cpp)
+   list(APPEND _h4_sources src/artifact_mending.cpp)
+   list(APPEND _h4_sources src/artifact_skills.cpp)
+   list(APPEND _h4_sources src/angels_blade.cpp)
+diff --git a/h4/lifter.manifest b/h4/lifter.manifest
+index e05f12b88ba889567ffe3675fefcea3604789a44..6168e5a5eba7d2cab4e4ed46701dfbaa1adc6d7c 100644
+--- a/h4/lifter.manifest
++++ b/h4/lifter.manifest
+@@ -119,6 +119,9 @@ replace 008489F0 finalize_quick_combat
+ # Spells that hurt everybody, in quick combat (src/quick_mass_damage.cpp).
+ replace 00846F30 quick_cast_spell
+ 
++# Spells for all of one side, in quick combat (src/quick_mass_spells.cpp).
++replace 00847F00 quick_mass_spell_value
++
+ # Artifacts that do something else than they say (src/artifact_mending.cpp).
+ replace 005502A0 artifact_properties
+ replace 00547840 read_artifact
+diff --git a/h4/src/quick_mass_spells.cpp b/h4/src/quick_mass_spells.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..4944e9c2e7f5011190192167089f8d0006e0de06
+--- /dev/null
++++ b/h4/src/quick_mass_spells.cpp
+@@ -0,0 +1,43 @@
++// Mass Bless, Mass Slow and the other spells for all of one side, in quick combat. Nobody ever cast
++// them. Such a spell is worth it if one's own side gains more than the other, in all and for each hit
++// point that it touches. If it doesn't touch the other side at all, that compared 0 with 0, and the
++// spell was given up. Then there's nothing to compare, and it's worth what it does.
++//
++// Mass Healing and Divine Intervention had a second reason: all that is no blessing counted as harm.
++//
++// The cause was found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
++
++#include "quick_fighters.h"
++
++namespace recomp::gen {
++
++void f_00847F00_lifted(::recomp::Ctx& c);
++
++// int t_simulated_combat::get_mass_spell_value(caster, spell), thiscall. -1 if it isn't worth it.
++void f_00847F00(::recomp::Ctx& c) {
++  using namespace quick;
++  constexpr uint32_t kTargetValue = 0x848090;
++  const uint32_t fight = c.ecx, caster = Rd32(c.esp + 4), spell = Rd32(c.esp + 8);
++  const uint32_t own = Rd8(caster + kSide);
++  int32_t value[2] = {};
++  bool touched[2] = {};
++  ForEach(fight, [&](uint32_t target) {
++    if (!Rd32(target + kNumber) || !CanAffect(c, caster, spell, target)) return;
++    const uint32_t side = Rd8(target + kSide);
++    touched[side] = true;
++    c.ecx = fight;
++    value[side] += int32_t(CallGuest(c, kTargetValue, {caster, spell, target}));
++  });
++  if (touched[0] && touched[1]) {
++    c.ecx = fight;
++    f_00847F00_lifted(c);
++    return;
++  }
++  const int32_t worth = WorthOf(c, spell);
++  const bool helps = worth == kBlessing || worth == kHealing || worth == kResurrection;
++  const int32_t gain = value[helps ? own : !own];
++  c.eax = uint32_t(gain > 0 ? gain : -1);
++  c.esp += 4 + 8;
++}
++
++}  // namespace recomp::gen
+diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
+index 4c48ae11b646d50c0e9f6216db3b45bbd02d6937..e939979b5a0be494e882e77c79624cf8fefa4fef 100644
+--- a/web/CMakeLists.txt
++++ b/web/CMakeLists.txt
+@@ -106,6 +106,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/quick_defense.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/fire_shield_ward.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/quick_boosts.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/quick_mass_damage.cpp)
++target_sources(h4 PRIVATE ${H4_SRC}/quick_mass_spells.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/artifact_mending.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/artifact_skills.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/angels_blade.cpp)

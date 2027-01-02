@@ -1,0 +1,126 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Fri, 1 Jan 2027 19:16:58 -0500
+Subject: [PATCH] Heed the Potion of Immortality in quick combat
+
+It promises that a hero who drank it before a battle comes back to
+life at once, a single time. In quick combat the hero died like any
+other, and stayed under its spell. Now it's as in other combats: back
+with all hit points, and then the potion is used up.
+
+Fights that the computer only imagines count on it and leave it alone.
+
+The cause was found by sushi-shi's decompilation of the game,
+https://github.com/sushi-shi/homm4-decomp (CC0-1.0). The code is ours.
+
+diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
+index acc4f52a247c8214dbfa965e1f49d4aa1ca3c261..ec5569b8349d82e11b5f43af2e24b1e86675e55b 100644
+--- a/h4/CMakeLists.txt
++++ b/h4/CMakeLists.txt
+@@ -86,6 +86,7 @@ if(TARGET h4_lifted)
+   list(APPEND _h4_sources src/quick_mass_spells.cpp)
+   list(APPEND _h4_sources src/quick_lasting_harm.cpp)
+   list(APPEND _h4_sources src/quick_rebirth.cpp)
++  list(APPEND _h4_sources src/quick_second_life.cpp)
+   list(APPEND _h4_sources src/artifact_mending.cpp)
+   list(APPEND _h4_sources src/artifact_skills.cpp)
+   list(APPEND _h4_sources src/angels_blade.cpp)
+diff --git a/h4/lifter.manifest b/h4/lifter.manifest
+index 8d6a96707d1f8ba09cba4570ab110e396335dbbb..a1a283fe6b895a5bbe7025dd1ad1b40b1ef74c99 100644
+--- a/h4/lifter.manifest
++++ b/h4/lifter.manifest
+@@ -129,6 +129,10 @@ replace 00846CF0 quick_cast_damage
+ # The Phoenix's Rebirth in quick combat (src/quick_rebirth.cpp).
+ replace 00847E10 quick_spell_target
+ 
++# The Potion of Immortality in quick combat (src/quick_second_life.cpp).
++replace 00847410 quick_turn
++replace 008488E0 record_quick_combat
++
+ # Artifacts that do something else than they say (src/artifact_mending.cpp).
+ replace 005502A0 artifact_properties
+ replace 00547840 read_artifact
+diff --git a/h4/src/quick_second_life.cpp b/h4/src/quick_second_life.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..d975a7dc11d211bb100cca3325e7bccf8ab2476d
+--- /dev/null
++++ b/h4/src/quick_second_life.cpp
+@@ -0,0 +1,66 @@
++// The Potion of Immortality in quick combat. It promises that a hero who drinks it before a battle comes
++// back to life at once, a single time. On the battlefield that happens, with all hit points. Quick combat
++// never looked for the potion, so the hero died, still under its spell.
++//
++// The cause was found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
++
++#include "quick_fighters.h"
++
++namespace {
++
++using namespace quick;
++using recomp::Rd8;
++using recomp::Wr32;
++using recomp::Wr8;
++
++constexpr uint32_t kGuardianAngel = 0x35, kImmortality = 0x74;
++constexpr uint32_t kIsActive = 0xB8, kSetSpell = 0xE4;  // methods of a stack
++
++// What works on a fighter has a place for each spell. That of Immortality itself is free: the game keeps
++// the potion as a Guardian Angel. The fight may be imagined, so the potion itself must wait.
++uint32_t WasUsed(uint32_t fighter) { return fighter + 0x44 + 12 * kImmortality; }
++
++bool HasPotion(recomp::Ctx& c, uint32_t fighter) {
++  const uint32_t stack = Rd32(fighter + kStack);
++  c.ecx = stack;
++  return CallGuest(c, Rd32(Rd32(stack) + kIsActive), {kGuardianAngel}) & 0xFF;
++}
++
++void Return(recomp::Ctx& c, uint32_t fighter) {
++  if (Rd32(fighter + kNumber)) return;
++  if (!Rd8(WasUsed(fighter)) && HasPotion(c, fighter)) {
++    Wr8(WasUsed(fighter), 1);
++    Wr32(fighter + kNumber, 1);  // the wounds went when the hero fell
++  }
++}
++
++}  // namespace
++
++namespace recomp::gen {
++
++void f_00847410_lifted(::recomp::Ctx& c);
++void f_008488E0_lifted(::recomp::Ctx& c);
++
++// bool t_simulated_combat::choose_action(fighter), thiscall: one turn.
++void f_00847410(::recomp::Ctx& c) {
++  const uint32_t fight = c.ecx;
++  f_00847410_lifted(c);
++  const auto result = c.eax;
++  ForEach(fight, [&](uint32_t fighter) { Return(c, fighter); });
++  c.eax = result;
++}
++
++// t_simulated_combat::record_results(frame), thiscall. Only for a real fight.
++void f_008488E0(::recomp::Ctx& c) {
++  const uint32_t fight = c.ecx;
++  ForEach(fight, [&](uint32_t fighter) {
++    if (!Rd8(WasUsed(fighter))) return;
++    const uint32_t stack = Rd32(fighter + kStack);
++    c.ecx = stack;
++    CallGuest(c, Rd32(Rd32(stack) + kSetSpell), {kGuardianAngel, 0});
++  });
++  c.ecx = fight;
++  f_008488E0_lifted(c);
++}
++
++}  // namespace recomp::gen
+diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
+index 18ac2b2b7b1a608f2dedb7161613932cfd6e9817..495e9a59c63971d9d24993a1cf169ae97d17885d 100644
+--- a/web/CMakeLists.txt
++++ b/web/CMakeLists.txt
+@@ -109,6 +109,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/quick_mass_damage.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/quick_mass_spells.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/quick_lasting_harm.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/quick_rebirth.cpp)
++target_sources(h4 PRIVATE ${H4_SRC}/quick_second_life.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/artifact_mending.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/artifact_skills.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/angels_blade.cpp)

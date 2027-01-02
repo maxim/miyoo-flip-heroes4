@@ -1,0 +1,104 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Fri, 1 Jan 2027 19:25:37 -0500
+Subject: [PATCH] Refuse a second Potion of Immortality
+
+Who has a spell can only get it again if the new one is stronger. This
+potion leaves a Guardian Angel with one life, but the game compared
+the strengths of two different spells, and one of them was always
+none. So a hero with an angel could drink another potion, and it was
+gone for nothing.
+
+Now the game says what it says for other spells, and the hero keeps
+the potion and the turn. On the map it always left out who has an
+angel.
+
+The cause was found by sushi-shi's decompilation of the game,
+https://github.com/sushi-shi/homm4-decomp (CC0-1.0). The code is ours.
+
+diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
+index e2c858bce8d8bcf8007720904654099f723e9e22..34b33758827eec66b9baf54e34269ecbfb967ae9 100644
+--- a/h4/CMakeLists.txt
++++ b/h4/CMakeLists.txt
+@@ -95,6 +95,7 @@ if(TARGET h4_lifted)
+   list(APPEND _h4_sources src/gone_cover.cpp)
+   list(APPEND _h4_sources src/dry_bridge.cpp)
+   list(APPEND _h4_sources src/unharmed_intervention.cpp)
++  list(APPEND _h4_sources src/second_immortality.cpp)
+   if(ANDROID OR IOS OR H4_DESKTOP_APP OR H4_WINDOWS_APP OR H4_SWITCH_APP)
+     # The in-app installer (src/install/installer.h): GOG download or the offline installer,
+     # unpacked by innoextract (platforms/deps.sh builds it into the prefix).
+diff --git a/h4/lifter.manifest b/h4/lifter.manifest
+index 8fdf8d6ce50b8a56b1307e88b8508d761b0f6ee5..2075b78aec14661d3d8954bc41d1d025823d799e 100644
+--- a/h4/lifter.manifest
++++ b/h4/lifter.manifest
+@@ -161,6 +161,9 @@ replace 005BFF70 gate_damage
+ # Divine Intervention for those without a wound (src/unharmed_intervention.cpp).
+ replace 005B4A00 check_spell
+ 
++# A second Potion of Immortality (src/second_immortality.cpp).
++replace 005B5D10 check_existing
++
+ # === The end of the restorations ===
+ 
+ # Dev instrumentation (src/debug_hooks.cpp; uncomment together with
+diff --git a/h4/src/second_immortality.cpp b/h4/src/second_immortality.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..307441198311cfc90b834cc90f0dbee2690b41e1
+--- /dev/null
++++ b/h4/src/second_immortality.cpp
+@@ -0,0 +1,42 @@
++// A second Potion of Immortality. Who has a spell already can only get it again if the new one is
++// stronger, and this potion gives one life, kept as a Guardian Angel. But the game looked up the
++// old strength under Immortality, where there never is any, and the new one under Guardian Angel.
++// So a hero with an angel could drink another, and it did nothing and was gone. On the map, the
++// game does leave out who has an angel.
++//
++// The cause was found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
++
++#include <cstdint>
++
++#include "runtime/runtime.h"
++
++namespace recomp::gen {
++
++void f_005B5D10_lifted(::recomp::Ctx& c);
++
++// check_existing(caster, spell, target, why not), cdecl: whether the spell may be cast on somebody
++// who could have it.
++void f_005B5D10(::recomp::Ctx& c) {
++  constexpr uint32_t kImmortality = 0x74, kGuardianAngel = 0x35;
++  constexpr uint32_t kGetSpellPower = 0x40CCD0, kIsActive = 8;
++  constexpr uint32_t kBases = 4, kPowers = 0x40, kEffectSize = 12;
++  const uint32_t ecx = c.ecx, caster = Rd32(c.esp + 4), spell = Rd32(c.esp + 8), target = Rd32(c.esp + 12);
++  if (caster && spell == kImmortality) {
++    c.ecx = target + Rd32(Rd32(target + kBases) + 8) + 4;
++    if (CallGuest(c, Rd32(Rd32(c.ecx) + kIsActive), {kGuardianAngel}) & 0xFF) {
++      c.ecx = caster;
++      const int32_t lives = int32_t(CallGuest(c, kGetSpellPower, {kImmortality, ~0u}));
++      if (lives > int32_t(Rd32(target + kPowers + kGuardianAngel * kEffectSize))) {
++        c.eax = 1;
++        c.esp += 4;
++        return;
++      }
++      // Without a caster nobody asks for the strength, and it has been cast already.
++      Wr32(c.esp + 4, 0);
++    }
++    c.ecx = ecx;
++  }
++  f_005B5D10_lifted(c);
++}
++
++}  // namespace recomp::gen
+diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
+index d5356ba5be28ffbd60b0cccecd62757939e8c127..648de6a4a36c0323ce17f7ce423e9e65b360e3fc 100644
+--- a/web/CMakeLists.txt
++++ b/web/CMakeLists.txt
+@@ -118,6 +118,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/strength_text.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/gone_cover.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/dry_bridge.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/unharmed_intervention.cpp)
++target_sources(h4 PRIVATE ${H4_SRC}/second_immortality.cpp)
+ include(${H4_ROOT}/h4/cmake/ui_text.cmake)  # the app's words (h4/src/ui_text.h)
+ h4_ui_text(h4)
+ include(${H4_ROOT}/h4/cmake/ui_fonts.cmake)  # the settings' own fonts (h4/src/app_ui/text.h)

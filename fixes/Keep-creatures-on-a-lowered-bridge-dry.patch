@@ -1,0 +1,153 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Fri, 1 Jan 2027 19:25:36 -0500
+Subject: [PATCH] Keep creatures on a lowered bridge dry
+
+The moat goes on below the bridge of a citadel or castle, and who
+stood in the open gate counted as standing in it: 25% less melee
+damage, and 20% less defense. The manual gives that to creatures in
+water. Those who walk over the bridge aren't slowed down by any.
+
+Look again at everybody when the gate opens, and when it falls and
+takes the bridge with it. Otherwise a fight would differ from the same
+one saved and loaded.
+
+The cause was found by sushi-shi's decompilation of the game,
+https://github.com/sushi-shi/homm4-decomp (CC0-1.0). The code is ours.
+
+diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
+index b8ec0b2946e42875988f7d5b7f62132808354344..89bc58d89dba13b10409ef6c3b6470c36a7e1424 100644
+--- a/h4/CMakeLists.txt
++++ b/h4/CMakeLists.txt
+@@ -93,6 +93,7 @@ if(TARGET h4_lifted)
+   list(APPEND _h4_sources src/place_texts.cpp)
+   list(APPEND _h4_sources src/strength_text.cpp)
+   list(APPEND _h4_sources src/gone_cover.cpp)
++  list(APPEND _h4_sources src/dry_bridge.cpp)
+   if(ANDROID OR IOS OR H4_DESKTOP_APP OR H4_WINDOWS_APP OR H4_SWITCH_APP)
+     # The in-app installer (src/install/installer.h): GOG download or the offline installer,
+     # unpacked by innoextract (platforms/deps.sh builds it into the prefix).
+diff --git a/h4/lifter.manifest b/h4/lifter.manifest
+index 9e88edd6291e642c968bae8c4d0196529e63949d..d1c8252fbdd5783d82ad4a45862688b0640fbc6d 100644
+--- a/h4/lifter.manifest
++++ b/h4/lifter.manifest
+@@ -153,6 +153,11 @@ replace 00864C70 get_spell_help
+ # Cover where nothing stands any more (src/gone_cover.cpp).
+ replace 00583A40 update_obstacles
+ 
++# The bridge over a moat (src/dry_bridge.cpp).
++replace 005F1CC0 set_influence
++replace 00577BA0 open_gate
++replace 005BFF70 gate_damage
++
+ # === The end of the restorations ===
+ 
+ # Dev instrumentation (src/debug_hooks.cpp; uncomment together with
+diff --git a/h4/src/dry_bridge.cpp b/h4/src/dry_bridge.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..c5d9b9b38fe9179124dc422df2d1df8ce60773bb
+--- /dev/null
++++ b/h4/src/dry_bridge.cpp
+@@ -0,0 +1,90 @@
++// The bridge of a citadel or castle. A creature in a moat does 25% less melee damage and defends
++// 20% worse. The moat goes on below the lowered bridge, and the game took whoever stood in the open
++// gate to be in it. Those who walk over the bridge aren't slowed down by water, so there the game
++// does know that it's dry. It also has to look again at those who stand there when the bridge comes
++// down, and when it's gone together with the gate.
++//
++// The cause was found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
++
++#include <cstdint>
++
++#include "runtime/runtime.h"
++
++namespace recomp::gen {
++
++void f_005F1CC0_lifted(::recomp::Ctx& c);
++void f_00577BA0_lifted(::recomp::Ctx& c);
++void f_005BFF70_lifted(::recomp::Ctx& c);
++
++namespace {
++
++// Whether some part of a creature is in water or quicksand.
++void CheckWater(::recomp::Ctx& c, uint32_t creature) {
++  constexpr uint32_t kObject = 8, kRow = 0xC, kColumn = 0x10;  // in sixteenths of a cell
++  constexpr uint32_t kField = 0xA18, kInWater = 0xA4E;
++  constexpr uint32_t kGetFootprint = 0x40F330;  // size, ?, cells
++  constexpr uint32_t kRows = 0x7C, kCells = 0x88, kCellSize = 28;
++  constexpr uint32_t kHasGate = 0x577CD0;
++  constexpr uint8_t kTerrain = 0x1F, kRiver = 9, kQuicksand = 2, kBridge = 0x40;  // while the gate is open
++
++  const uint32_t field = Rd32(creature + kField);
++  c.ecx = field;
++  const bool has_gate = CallGuest(c, kHasGate, {}) & 0xFF;  // not in ruins
++
++  c.ecx = creature + kObject;
++  const uint32_t footprint = uint32_t(CallGuest(c, kGetFootprint, {}));
++  const int32_t size = int32_t(Rd32(footprint));
++  const uint32_t covers = Rd32(footprint + 8);
++  const int32_t first_row = int32_t(Rd32(creature + kRow)) >> 4;
++  const int32_t first_column = int32_t(Rd32(creature + kColumn)) >> 4;
++  const uint32_t rows = Rd32(Rd32(field + kRows) + 8), cells = Rd32(field + kCells);
++  bool wet = false;
++  for (int32_t i = 0; i < size * size && !wet; i++) {
++    if (!Rd8(covers + uint32_t(i))) continue;
++    const int32_t row = first_row + i / size, column = first_column + i % size;
++    const uint32_t cell = cells + (Rd32(rows + uint32_t(row) * 12) + uint32_t(column)) * kCellSize;
++    const uint8_t marks = Rd8(cell + 1);
++    const bool on_bridge = has_gate && (marks & kBridge);
++    wet = (!on_bridge && (Rd8(cell) & kTerrain) == kRiver) || (marks & kQuicksand);
++  }
++  Wr8(creature + kInWater, wet);
++}
++
++// The same for everybody who stands somewhere.
++void CheckAll(::recomp::Ctx& c, uint32_t field) {
++  constexpr uint32_t kCreatures = 0xD4, kCreature = 8;  // in a list
++  constexpr uint32_t kNumber = 0xB0, kHasInfluence = 0xA4F;
++  const uint32_t end = Rd32(field + kCreatures);
++  for (uint32_t node = Rd32(end); node != end; node = Rd32(node)) {
++    const uint32_t creature = Rd32(node + kCreature);
++    if (Rd32(creature + kNumber) && Rd8(creature + kHasInfluence)) CheckWater(c, creature);
++  }
++}
++
++}  // namespace
++
++// t_combat_creature::set_influence(), thiscall: what its place does to a creature.
++void f_005F1CC0(::recomp::Ctx& c) {
++  constexpr uint32_t kInWater = 0xA4E;
++  const uint32_t creature = c.ecx;
++  f_005F1CC0_lifted(c);
++  if (Rd8(creature + kInWater)) CheckWater(c, creature);
++}
++
++// t_battlefield::open_gate(what follows), thiscall.
++void f_00577BA0(::recomp::Ctx& c) {
++  const uint32_t field = c.ecx;
++  f_00577BA0_lifted(c);
++  CheckAll(c, field);
++}
++
++// t_castle_gate::apply_damage(field, show), thiscall.
++void f_005BFF70(::recomp::Ctx& c) {
++  constexpr uint32_t kHasGate = 0x577CD0;
++  const uint32_t field = Rd32(c.esp + 4);
++  f_005BFF70_lifted(c);
++  c.ecx = field;
++  if (!(CallGuest(c, kHasGate, {}) & 0xFF)) CheckAll(c, field);
++}
++
++}  // namespace recomp::gen
+diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
+index 51a2a93dda900c8de89cdca701f38fe7bcada5ec..01c8f74b2be53a7e103c9b1dea2c34d8412897b5 100644
+--- a/web/CMakeLists.txt
++++ b/web/CMakeLists.txt
+@@ -116,6 +116,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/divided_spells.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/place_texts.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/strength_text.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/gone_cover.cpp)
++target_sources(h4 PRIVATE ${H4_SRC}/dry_bridge.cpp)
+ include(${H4_ROOT}/h4/cmake/ui_text.cmake)  # the app's words (h4/src/ui_text.h)
+ h4_ui_text(h4)
+ include(${H4_ROOT}/h4/cmake/ui_fonts.cmake)  # the settings' own fonts (h4/src/app_ui/text.h)

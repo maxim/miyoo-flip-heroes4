@@ -11,25 +11,25 @@ The cause was found by sushi-shi's decompilation of the game,
 https://github.com/sushi-shi/homm4-decomp (CC0-1.0). The code is ours.
 
 diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
-index e20aa9e9d7cbdba9b8ad40598fba9a114d90f36b..58bb87ca7591a7822aa4bacc4f48c04d394d7213 100644
+index 0798e5eb1106127292febebe002a2807171fd132..d4f752a9016c571ab98dcfc2ff8b753bf26e3c89 100644
 --- a/h4/CMakeLists.txt
 +++ b/h4/CMakeLists.txt
-@@ -69,6 +69,8 @@ if(TARGET h4_lifted)
-   list(APPEND _h4_sources src/coliseum_save.cpp)
-   list(APPEND _h4_sources src/script_signs.cpp)
-   list(APPEND _h4_sources src/loaded_bonuses.cpp)
+@@ -72,6 +72,8 @@ if(TARGET h4_lifted)
+   list(APPEND _h4_sources src/town_arrow.cpp)
+   list(APPEND _h4_sources src/overview_selection.cpp)
+   list(APPEND _h4_sources src/silent_prologue.cpp)
 +  # Restorations: rules, numbers and texts as they were meant. Everything above only makes the game stable.
 +  list(APPEND _h4_sources src/split_return.cpp)
    if(ANDROID OR IOS OR H4_DESKTOP_APP OR H4_WINDOWS_APP OR H4_SWITCH_APP)
      # The in-app installer (src/install/installer.h): GOG download or the offline installer,
      # unpacked by innoextract (platforms/deps.sh builds it into the prefix).
 diff --git a/h4/lifter.manifest b/h4/lifter.manifest
-index 6b93900771cfbd2c5bf5488088619252b3efc429..46cc7255c41096b300f17329263eb06deb1905ae 100644
+index 46272d01fc845acb70ce8be7fc6686aa8e6b7fcb..93c6b02e387b2e23226d628742acd1b1237625f2 100644
 --- a/h4/lifter.manifest
 +++ b/h4/lifter.manifest
-@@ -75,6 +75,13 @@ replace 0081F680 read_population
- # What creatures give each other in a loaded fight (src/loaded_bonuses.cpp).
- replace 0062AB90 combat_window_loaded
+@@ -86,6 +86,13 @@ replace 0075AB10 overview_pick_hero
+ replace 0067C6E0 prologue_pause
+ replace 0067C7A0 prologue_replay
  
 +# === Restorations: rules, numbers and texts as they were meant ===
 +
@@ -73,13 +73,13 @@ index 0000000000000000000000000000000000000000..8bea8cf3aa446d1ea1366e0b478bc8e6
 +
 +}  // namespace recomp::gen
 diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
-index e9c23ba996050b57da325424b43233e7383be42c..55ba8ad7d73b79813f45b1c341ce24a4b49c017e 100644
+index a79cb0b352984522d49f1b3b61a8055fad791b2f..17e953d1e92bde6c0f9fa3fbcebef65e66e568e1 100644
 --- a/web/CMakeLists.txt
 +++ b/web/CMakeLists.txt
-@@ -92,6 +92,8 @@ target_include_directories(h4 PRIVATE ${H4_SRC} src ${H4_INNOEXTRACT_INCLUDE})
- target_sources(h4 PRIVATE ${H4_SRC}/coliseum_save.cpp)
- target_sources(h4 PRIVATE ${H4_SRC}/script_signs.cpp)
- target_sources(h4 PRIVATE ${H4_SRC}/loaded_bonuses.cpp)
+@@ -95,6 +95,8 @@ target_sources(h4 PRIVATE ${H4_SRC}/loaded_bonuses.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/town_arrow.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/overview_selection.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/silent_prologue.cpp)
 +# Restorations: rules, numbers and texts as they were meant. Everything above only makes the game stable.
 +target_sources(h4 PRIVATE ${H4_SRC}/split_return.cpp)
  include(${H4_ROOT}/h4/cmake/ui_text.cmake)  # the app's words (h4/src/ui_text.h)

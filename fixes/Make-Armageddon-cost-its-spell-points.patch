@@ -10,10 +10,10 @@ The cause was found by sushi-shi's decompilation of the game,
 https://github.com/sushi-shi/homm4-decomp (CC0-1.0). The code is ours.
 
 diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
-index e2cca9ddd0505c2df578f268dee1a7a3327d41ad..3617338cfdb7ca21bf6550d325c5bba21ec7c4f9 100644
+index 6a72825c2d93f5a12dbc8df911ab20569ebe8405..7db2c6872cfa5fe1cb8f3f2a40b494e72b1097f2 100644
 --- a/h4/CMakeLists.txt
 +++ b/h4/CMakeLists.txt
-@@ -72,6 +72,7 @@ if(TARGET h4_lifted)
+@@ -75,6 +75,7 @@ if(TARGET h4_lifted)
    # Restorations: rules, numbers and texts as they were meant. Everything above only makes the game stable.
    list(APPEND _h4_sources src/split_return.cpp)
    list(APPEND _h4_sources src/sanctuary_heroes.cpp)
@@ -22,10 +22,10 @@ index e2cca9ddd0505c2df578f268dee1a7a3327d41ad..3617338cfdb7ca21bf6550d325c5bba2
      # The in-app installer (src/install/installer.h): GOG download or the offline installer,
      # unpacked by innoextract (platforms/deps.sh builds it into the prefix).
 diff --git a/h4/lifter.manifest b/h4/lifter.manifest
-index 116956426ea4d0d361a68c6034b3a61aa5a01fe0..fef72f67682b7533d8abcd4fe0430f7eb2128d54 100644
+index 35cb88d7b61f25f1da1be1fa599d361033e709e7..847d40c6cc06c43a99bd230ada5f914b61b37bce 100644
 --- a/h4/lifter.manifest
 +++ b/h4/lifter.manifest
-@@ -83,6 +83,9 @@ replace 00646680 add_creatures
+@@ -94,6 +94,9 @@ replace 00646680 add_creatures
  # Heroes in a Sanctuary when a campaign's map is won (src/sanctuary_heroes.cpp).
  replace 007E0D50 everybody
  
@@ -66,10 +66,10 @@ index 0000000000000000000000000000000000000000..2345f90fc7b3e334bb767098418905f1
 +
 +}  // namespace recomp::gen
 diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
-index 29e323c91c3d337f975efdad2567b6ab6fd897aa..c003d2fa5bd19eb39782aff2817b52479de83dce 100644
+index f4eb5583fda4f34bdedf82c7e3286e4b43f98e3f..b04c60bf218f59688debd555d897254ebefdc9c8 100644
 --- a/web/CMakeLists.txt
 +++ b/web/CMakeLists.txt
-@@ -95,6 +95,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/loaded_bonuses.cpp)
+@@ -98,6 +98,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/silent_prologue.cpp)
  # Restorations: rules, numbers and texts as they were meant. Everything above only makes the game stable.
  target_sources(h4 PRIVATE ${H4_SRC}/split_return.cpp)
  target_sources(h4 PRIVATE ${H4_SRC}/sanctuary_heroes.cpp)

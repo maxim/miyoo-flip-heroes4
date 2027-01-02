@@ -1,0 +1,44 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Fri, 1 Jan 2027 19:18:53 -0500
+Subject: [PATCH] Say what a Sea Sanctuary costs
+
+It takes 200 gold a day, as the Sanctuary on land does, but only that
+one said so before you went in. The sentence is ours, and for English
+only.
+
+The cause was found by sushi-shi's decompilation of the game,
+https://github.com/sushi-shi/homm4-decomp (CC0-1.0). The code is ours.
+
+diff --git a/h4/src/place_texts.cpp b/h4/src/place_texts.cpp
+index a7fd1befe657fd3a4bbed20013bbc878eb1acec0..1abbec62b40fea030eb8cdd300a59f58749cbfcd 100644
+--- a/h4/src/place_texts.cpp
++++ b/h4/src/place_texts.cpp
+@@ -5,6 +5,8 @@
+ // was made: a kind of its own with a draw, next to another for what gives both, and the computer's
+ // players count half of it.
+ //
++// Sea Sanctuary: it takes 200 gold a day, as the one on land does. That one says so.
++//
+ // The cause was found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
+ 
+ #include <cstdint>
+@@ -20,12 +22,16 @@ void f_00450420_lifted(::recomp::Ctx& c);
+ // t_major_type_strings::add(minor, subtype, key, text), thiscall: a row of the table of places. The
+ // text is a copy, which is stored.
+ void f_00450420(::recomp::Ctx& c) {
+-  constexpr uint32_t kIdol = 35;
++  constexpr uint32_t kIdol = 35, kSeaSanctuary = 55;
+   const uint32_t place = Rd32(c.ecx), string = Rd32(c.esp + 16);
+-  if (place == kIdol) {
++  if (place == kIdol || place == kSeaSanctuary) {
+     const std::string text = ReadString(string);
+     std::string mended = text;
+     if (place == kIdol) Replace(mended, "luck and morale", "luck or morale");
++    if (place == kSeaSanctuary && mended.find("safe from the dangers") != std::string::npos) {
++      while (!mended.empty() && mended.back() == ' ') mended.pop_back();
++      mended += "  The shelter costs 200 gold per day.";
++    }
+     if (mended != text) WriteString(c, string, mended);
+   }
+   f_00450420_lifted(c);

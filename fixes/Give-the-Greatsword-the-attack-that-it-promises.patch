@@ -11,10 +11,10 @@ Artifacts from a saved game bring their effects along, so those are
 mended as well.
 
 diff --git a/h4/lifter.manifest b/h4/lifter.manifest
-index c0b2b5b283b03d930b8d1ce4dcfae143b781221a..25538ce156f7c217e7c5adb7f375b969e37ad7eb 100644
+index 41271b6b569dcc0598c16836372c979100fc544d..60395e85c8ff52cb6ab6fcac6ed4dbd701619e91 100644
 --- a/h4/lifter.manifest
 +++ b/h4/lifter.manifest
-@@ -104,6 +104,7 @@ replace 008489F0 finalize_quick_combat
+@@ -115,6 +115,7 @@ replace 008489F0 finalize_quick_combat
  # Artifacts that do something else than they say (src/artifact_mending.cpp).
  replace 005502A0 artifact_properties
  replace 00547840 read_artifact

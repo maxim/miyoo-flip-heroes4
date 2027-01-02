@@ -1,0 +1,88 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Fri, 1 Jan 2027 19:16:57 -0500
+Subject: [PATCH] Keep Rebirth to the Phoenix in quick combat
+
+Phoenixes cast Rebirth like Resurrection, on any friend who had lost
+somebody, and brought back angels or titans. The spell's text speaks
+of phoenixes only, and in other combats it always works on its caster.
+
+The cause was found by sushi-shi's decompilation of the game,
+https://github.com/sushi-shi/homm4-decomp (CC0-1.0). The code is ours.
+
+diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
+index 5c48b5866b088d165eb1ed47e18bdcaac4d0f7bf..acc4f52a247c8214dbfa965e1f49d4aa1ca3c261 100644
+--- a/h4/CMakeLists.txt
++++ b/h4/CMakeLists.txt
+@@ -85,6 +85,7 @@ if(TARGET h4_lifted)
+   list(APPEND _h4_sources src/quick_mass_damage.cpp)
+   list(APPEND _h4_sources src/quick_mass_spells.cpp)
+   list(APPEND _h4_sources src/quick_lasting_harm.cpp)
++  list(APPEND _h4_sources src/quick_rebirth.cpp)
+   list(APPEND _h4_sources src/artifact_mending.cpp)
+   list(APPEND _h4_sources src/artifact_skills.cpp)
+   list(APPEND _h4_sources src/angels_blade.cpp)
+diff --git a/h4/lifter.manifest b/h4/lifter.manifest
+index bb2b45e2d15ce180f1ffd53ff6919f940d9b1b79..8d6a96707d1f8ba09cba4570ab110e396335dbbb 100644
+--- a/h4/lifter.manifest
++++ b/h4/lifter.manifest
+@@ -126,6 +126,9 @@ replace 00847F00 quick_mass_spell_value
+ replace 008477C0 quick_damage_target
+ replace 00846CF0 quick_cast_damage
+ 
++# The Phoenix's Rebirth in quick combat (src/quick_rebirth.cpp).
++replace 00847E10 quick_spell_target
++
+ # Artifacts that do something else than they say (src/artifact_mending.cpp).
+ replace 005502A0 artifact_properties
+ replace 00547840 read_artifact
+diff --git a/h4/src/quick_rebirth.cpp b/h4/src/quick_rebirth.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..762402084bd2b0813a298951677dcebe1169e2a2
+--- /dev/null
++++ b/h4/src/quick_rebirth.cpp
+@@ -0,0 +1,32 @@
++// The Phoenix's Rebirth in quick combat. It brings back phoenixes, says its text, and on the battlefield
++// it always works on whoever casts it. Quick combat treated it like Resurrection, so phoenixes brought
++// back fallen angels and left their own dead.
++//
++// The cause was found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
++
++#include "quick_fighters.h"
++
++namespace recomp::gen {
++
++void f_00847E10_lifted(::recomp::Ctx& c);
++
++// int t_simulated_combat::choose_spell_target(caster, spell, &target), thiscall. What it's worth.
++void f_00847E10(::recomp::Ctx& c) {
++  using namespace quick;
++  constexpr uint32_t kRebirth = 0x81, kTargetValue = 0x848090;
++  const uint32_t fight = c.ecx, caster = Rd32(c.esp + 4), spell = Rd32(c.esp + 8), result = Rd32(c.esp + 12);
++  if (spell != kRebirth) {
++    f_00847E10_lifted(c);
++    return;
++  }
++  uint32_t value = 0;
++  if (CanAffect(c, caster, spell, caster)) {
++    c.ecx = fight;
++    value = CallGuest(c, kTargetValue, {caster, spell, caster});
++  }
++  Wr32(result, value ? caster : 0);
++  c.eax = value;
++  c.esp += 4 + 12;
++}
++
++}  // namespace recomp::gen
+diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
+index 165cf5d2191e7fcc19901a477eafeecb056a674f..18ac2b2b7b1a608f2dedb7161613932cfd6e9817 100644
+--- a/web/CMakeLists.txt
++++ b/web/CMakeLists.txt
+@@ -108,6 +108,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/quick_boosts.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/quick_mass_damage.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/quick_mass_spells.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/quick_lasting_harm.cpp)
++target_sources(h4 PRIVATE ${H4_SRC}/quick_rebirth.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/artifact_mending.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/artifact_skills.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/angels_blade.cpp)

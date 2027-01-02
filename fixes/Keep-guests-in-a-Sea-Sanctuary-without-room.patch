@@ -1,0 +1,101 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Fri, 1 Jan 2027 19:10:12 -0500
+Subject: [PATCH] Keep guests in a Sea Sanctuary without room
+
+Leaving puts the guests on a ship first and looks for free water
+afterwards. Without any, the ship was dropped with everybody on it,
+also when they were put out because nobody paid for the night. The
+Sanctuary on land looks for a place first, and keeps its guests.
+
+The cause was found by sushi-shi's decompilation of the game,
+https://github.com/sushi-shi/homm4-decomp (CC0-1.0). The code is ours.
+
+diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
+index d372528e4b7b40c23f18dedd7b05e61c927e5ea6..892f078cec8c47121885e26c4cecab36326e8cc6 100644
+--- a/h4/CMakeLists.txt
++++ b/h4/CMakeLists.txt
+@@ -75,6 +75,7 @@ if(TARGET h4_lifted)
+   # Restorations: rules, numbers and texts as they were meant. Everything above only makes the game stable.
+   list(APPEND _h4_sources src/split_return.cpp)
+   list(APPEND _h4_sources src/sanctuary_heroes.cpp)
++  list(APPEND _h4_sources src/sea_sanctuary.cpp)
+   list(APPEND _h4_sources src/armageddon_cost.cpp)
+   list(APPEND _h4_sources src/second_strike.cpp)
+   list(APPEND _h4_sources src/own_mirror.cpp)
+diff --git a/h4/lifter.manifest b/h4/lifter.manifest
+index 6bc322b3e65db45159ce819a451317251cc4d741..05a16e63c91d34713627ce9871759aacf3f2ba18 100644
+--- a/h4/lifter.manifest
++++ b/h4/lifter.manifest
+@@ -94,6 +94,10 @@ replace 00646680 add_creatures
+ # Heroes in a Sanctuary when a campaign's map is won (src/sanctuary_heroes.cpp).
+ replace 007E0D50 everybody
+ 
++# Leaving a Sea Sanctuary without free water (src/sea_sanctuary.cpp).
++replace 0080CEA0 leave_sea_sanctuary
++replace 004F9EA0 find_adjacent_space
++
+ # Armageddon's 12 spell points (src/armageddon_cost.cpp).
+ replace 00718D60 armageddon
+ 
+diff --git a/h4/src/sea_sanctuary.cpp b/h4/src/sea_sanctuary.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..745279f71fe61dc8e6fb65ea7cb17a2684d0ca01
+--- /dev/null
++++ b/h4/src/sea_sanctuary.cpp
+@@ -0,0 +1,43 @@
++// Leaving a Sea Sanctuary when no water beside it is free. The game puts the guests on a ship first and looks
++// for a place afterwards, so without one the ship was dropped with everybody on it. The Sanctuary on
++// land looks first, and keeps its guests inside.
++//
++// The cause was found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
++
++#include <cstdint>
++
++#include "runtime/runtime.h"
++
++namespace recomp::gen {
++
++void f_0080CEA0_lifted(::recomp::Ctx& c);
++void f_004F9EA0_lifted(::recomp::Ctx& c);
++
++static uint32_t g_leaving;  // the Sea Sanctuary whose guests look for a place now
++
++// t_sea_sanctuary::dump_visitors(), thiscall.
++void f_0080CEA0(::recomp::Ctx& c) {
++  struct Leaving {
++    uint32_t before = g_leaving;
++    ~Leaving() { g_leaving = before; }  // also if an exception of the game passes through
++  } leaving;
++  g_leaving = c.ecx;
++  f_0080CEA0_lifted(c);
++}
++
++// bool t_adventure_object::find_adjacent_space(point&, creature array const&, filter), thiscall.
++void f_004F9EA0(::recomp::Ctx& c) {
++  constexpr uint32_t kGuests = 0x54, kSwap = 0x641AB0;  // t_creature_array::swap(other)
++  const uint32_t sanctuary = c.ecx, ship = Rd32(c.esp + 8);
++  const bool leaving = sanctuary && sanctuary == g_leaving;
++  if (leaving) g_leaving = 0;  // on arrival the ship can set off events that look for places again
++  f_004F9EA0_lifted(c);
++  if (!leaving || (c.eax & 0xFF)) return;
++
++  const uint32_t found = c.eax;
++  c.ecx = sanctuary + kGuests;
++  CallGuest(c, kSwap, {ship});
++  c.eax = found;
++}
++
++}  // namespace recomp::gen
+diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
+index ce855b57063cdbb9bc9d7ed1ea2c73e9270b56d1..3b6ce58550ac26aaa4e5f5e355ebb2d6d4eec3a3 100644
+--- a/web/CMakeLists.txt
++++ b/web/CMakeLists.txt
+@@ -98,6 +98,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/silent_prologue.cpp)
+ # Restorations: rules, numbers and texts as they were meant. Everything above only makes the game stable.
+ target_sources(h4 PRIVATE ${H4_SRC}/split_return.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/sanctuary_heroes.cpp)
++target_sources(h4 PRIVATE ${H4_SRC}/sea_sanctuary.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/armageddon_cost.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/second_strike.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/own_mirror.cpp)
