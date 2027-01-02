@@ -1,0 +1,132 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Fri, 1 Jan 2027 22:04:08 -0500
+Subject: [PATCH] Let armies take along their dead heroes
+
+The buttons that move everybody to the other army left a dead hero
+behind who had no movement. They had to be carried over by hand, and
+that asks for none. They don't ask the dead for it now either.
+
+The cause was found by sushi-shi's decompilation of the game,
+https://github.com/sushi-shi/homm4-decomp (CC0-1.0). The code is ours.
+
+diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
+index 0ff1ea024857ad675357de900d06bc04ebd1aa32..6101ab67c5cafe50ac4f0b6ee32505e01d9aafe8 100644
+--- a/h4/CMakeLists.txt
++++ b/h4/CMakeLists.txt
+@@ -168,6 +168,7 @@ if(TARGET h4_lifted)
+   list(APPEND _h4_sources src/great_library.cpp)
+   list(APPEND _h4_sources src/festival_of_life.cpp)
+   list(APPEND _h4_sources src/transformer_text.cpp)
++  list(APPEND _h4_sources src/army_arrows.cpp)
+   if(ANDROID OR IOS OR H4_DESKTOP_APP OR H4_WINDOWS_APP OR H4_SWITCH_APP)
+     # The in-app installer (src/install/installer.h): GOG download or the offline installer,
+     # unpacked by innoextract (platforms/deps.sh builds it into the prefix).
+diff --git a/h4/lifter.manifest b/h4/lifter.manifest
+index 82dfce144eddace84d0fa8c4415354f388e88cc4..d1349de47b667416ff2354f4d6bc76e6ea5b59bd 100644
+--- a/h4/lifter.manifest
++++ b/h4/lifter.manifest
+@@ -388,6 +388,10 @@ replace 004165B0 gets_grail_effects
+ # What the Undead Transformer promises (src/transformer_text.cpp).
+ replace 0084BAB0 open_transformer
+ 
++# The buttons that move a whole army (src/army_arrows.cpp).
++replace 00647280 merge_armies
++replace 00647660 swap_armies
++
+ # === The end of the restorations ===
+ 
+ # Dev instrumentation (src/debug_hooks.cpp; uncomment together with
+diff --git a/h4/src/army_arrows.cpp b/h4/src/army_arrows.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..58212bb6789dc7b6a825209d6952ead195921a71
+--- /dev/null
++++ b/h4/src/army_arrows.cpp
+@@ -0,0 +1,75 @@
++// The buttons that move everybody from one army to another, or from a town's garrison to its guests.
++//
++// A dead hero who had no movement left stayed behind, and had to be carried over by hand. That
++// takes none from them, and the buttons don't either now.
++//
++// The cause was found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
++
++#include <array>
++#include <cstdint>
++
++#include "army_stacks.h"
++#include "runtime/runtime.h"
++
++namespace recomp::gen {
++
++void f_00647280_lifted(::recomp::Ctx& c);
++void f_00647660_lifted(::recomp::Ctx& c);
++
++namespace {
++
++constexpr uint32_t kArmy = 0xD0;                    // of a window with seven slots
++constexpr uint32_t kCharge = 0x154, kSlotSize = 60;  // what a slot's creatures paid to come there
++
++// While it lives, the dead heroes of two armies have movement enough to go anywhere.
++class CarriedDead {
++ public:
++  CarriedDead(uint32_t one, uint32_t other) : windows_{one, other} {
++    constexpr float kPlenty = 1000000;
++    ForEachDead([this](uint32_t, uint32_t, uint32_t stack) {
++      heroes_[count_] = stack;
++      movement_[count_++] = armies::MovementOf(stack);
++      armies::SetMovement(stack, kPlenty);
++    });
++  }
++  ~CarriedDead() {
++    ForEachDead([](uint32_t window, uint32_t slot, uint32_t) { Wr32(window + kCharge + kSlotSize * slot, 0); });
++    for (uint32_t i = 0; i < count_; ++i) armies::SetMovement(heroes_[i], movement_[i]);
++  }
++  CarriedDead(const CarriedDead&) = delete;
++  CarriedDead& operator=(const CarriedDead&) = delete;
++
++ private:
++  template <typename Use>
++  void ForEachDead(Use use) const {
++    for (const uint32_t window : windows_) {
++      const uint32_t creatures = Rd32(window + kArmy);
++      if (!creatures) continue;
++      for (uint32_t slot = 0; slot < armies::kSlots; ++slot) {
++        const uint32_t stack = armies::StackAt(creatures, slot);
++        if (armies::IsDeadHero(stack)) use(window, slot, stack);
++      }
++    }
++  }
++
++  std::array<uint32_t, 2> windows_;
++  std::array<uint32_t, 2 * armies::kSlots> heroes_{};
++  std::array<float, 2 * armies::kSlots> movement_{};
++  uint32_t count_ = 0;
++};
++
++}  // namespace
++
++// t_creature_array_window::merge(other, creatures, heroes, dead_heroes), thiscall: they come from there.
++void f_00647280(::recomp::Ctx& c) {
++  const CarriedDead dead(c.ecx, Rd32(c.esp + 4));
++  f_00647280_lifted(c);
++}
++
++// t_creature_array_window::swap(other), thiscall.
++void f_00647660(::recomp::Ctx& c) {
++  const CarriedDead dead(c.ecx, Rd32(c.esp + 4));
++  f_00647660_lifted(c);
++}
++
++}  // namespace recomp::gen
+diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
+index 521d373fea33001c2faba679f6f82cb6d3561b08..6042c9f66e811d1d162df752b30d1354b6cc4341 100644
+--- a/web/CMakeLists.txt
++++ b/web/CMakeLists.txt
+@@ -191,6 +191,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/governor_refused.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/great_library.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/festival_of_life.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/transformer_text.cpp)
++target_sources(h4 PRIVATE ${H4_SRC}/army_arrows.cpp)
+ include(${H4_ROOT}/h4/cmake/ui_text.cmake)  # the app's words (h4/src/ui_text.h)
+ h4_ui_text(h4)
+ include(${H4_ROOT}/h4/cmake/ui_fonts.cmake)  # the settings' own fonts (h4/src/app_ui/text.h)

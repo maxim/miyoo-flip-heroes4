@@ -1,0 +1,88 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Fri, 1 Jan 2027 21:49:02 -0500
+Subject: [PATCH] Give signs, shrines and shipyards their sounds
+
+A shrine sounded like a sign, a sign like a shipyard, and a shipyard
+and a ferry like a shrine. The list of sounds and the numbers that the
+places ask with have these three in a different order.
+
+Each has a sound of its own in the game's files, and its name says
+whose it is.
+
+The cause was found by sushi-shi's decompilation of the game,
+https://github.com/sushi-shi/homm4-decomp (CC0-1.0). The code is ours.
+
+diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
+index de033c3c3b018eeeefb4ec6eb7622cd20dffc797..6e247142ae0404e3fb33936940237334700898bf 100644
+--- a/h4/CMakeLists.txt
++++ b/h4/CMakeLists.txt
+@@ -126,6 +126,7 @@ if(TARGET h4_lifted)
+   list(APPEND _h4_sources src/blacksmith_weapon.cpp)
+   list(APPEND _h4_sources src/new_levels.cpp)
+   list(APPEND _h4_sources src/skill_texts.cpp)
++  list(APPEND _h4_sources src/dialog_sounds.cpp)
+   if(ANDROID OR IOS OR H4_DESKTOP_APP OR H4_WINDOWS_APP OR H4_SWITCH_APP)
+     # The in-app installer (src/install/installer.h): GOG download or the offline installer,
+     # unpacked by innoextract (platforms/deps.sh builds it into the prefix).
+diff --git a/h4/lifter.manifest b/h4/lifter.manifest
+index 12e9cf56942d53f0f0fa42661c2d356eb80006f0..1ac22163bb001aa8597674832bfc217eeecafba9 100644
+--- a/h4/lifter.manifest
++++ b/h4/lifter.manifest
+@@ -252,6 +252,9 @@ replace 00853B60 get_primary_skill
+ # What the skills say that they're needed for (src/skill_texts.cpp).
+ replace 00855600 get_skill_help
+ 
++# The sounds of signs, shipyards and shrines (src/dialog_sounds.cpp).
++replace 005022A0 get_dialog_sound
++
+ # === The end of the restorations ===
+ 
+ # Dev instrumentation (src/debug_hooks.cpp; uncomment together with
+diff --git a/h4/src/dialog_sounds.cpp b/h4/src/dialog_sounds.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..64b7beac207bc332fa69d9596392490d33e5279a
+--- /dev/null
++++ b/h4/src/dialog_sounds.cpp
+@@ -0,0 +1,29 @@
++// The sounds of signs, shipyards, ferries and shrines. The list of the sounds and the names for its
++// places have these three in a different order. So a shrine sounded like a sign, a sign like a
++// shipyard, and a shipyard and a ferry like a shrine. Each of them has its own sound in the game's
++// files, under its own name.
++//
++// The cause was found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
++
++#include <cstdint>
++
++#include "runtime/runtime.h"
++
++namespace recomp::gen {
++
++void f_005022A0_lifted(::recomp::Ctx& c);
++
++// get_dialog_sound(type), cdecl: a new sound, whose place comes first.
++void f_005022A0(::recomp::Ctx& c) {
++  constexpr uint32_t kShipyard = 20, kShrine = 21, kSign = 22;  // in the list
++  constexpr uint32_t kAsksSign = 20, kAsksShipyard = 21, kAsksShrine = 22;
++  const uint32_t type = c.esp + 8;
++  switch (Rd32(type)) {
++    case kAsksSign: Wr32(type, kSign); break;
++    case kAsksShipyard: Wr32(type, kShipyard); break;
++    case kAsksShrine: Wr32(type, kShrine); break;
++  }
++  f_005022A0_lifted(c);
++}
++
++}  // namespace recomp::gen
+diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
+index 2f0c78460d4087b423c1e16dc3a2722dcaf587c3..440ba30c2167f899470e6846efc79e259c00f206 100644
+--- a/web/CMakeLists.txt
++++ b/web/CMakeLists.txt
+@@ -149,6 +149,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/hero_namesakes.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/blacksmith_weapon.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/new_levels.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/skill_texts.cpp)
++target_sources(h4 PRIVATE ${H4_SRC}/dialog_sounds.cpp)
+ include(${H4_ROOT}/h4/cmake/ui_text.cmake)  # the app's words (h4/src/ui_text.h)
+ h4_ui_text(h4)
+ include(${H4_ROOT}/h4/cmake/ui_fonts.cmake)  # the settings' own fonts (h4/src/app_ui/text.h)

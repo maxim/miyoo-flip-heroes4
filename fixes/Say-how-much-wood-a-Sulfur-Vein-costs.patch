@@ -1,0 +1,54 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Fri, 1 Jan 2027 21:49:04 -0500
+Subject: [PATCH] Say how much wood a Sulfur Vein costs
+
+Who had too little for a Sulfur Mine read that it takes 20 wood, and
+it takes 10. The question before building says 10, and so did this
+text in the first version of the game.
+
+The cause was found by sushi-shi's decompilation of the game,
+https://github.com/sushi-shi/homm4-decomp (CC0-1.0). The code is ours.
+
+diff --git a/h4/src/place_texts.cpp b/h4/src/place_texts.cpp
+index 7b12ca1a6c554589c8e80be34ae80e71caeefaa3..149c0cb6573337de6c351c1f96e2536ecb4417be 100644
+--- a/h4/src/place_texts.cpp
++++ b/h4/src/place_texts.cpp
+@@ -1,5 +1,5 @@
+-// What places on the map say about themselves, where it isn't what they do. Only the English words
+-// change.
++// What places on the map say about themselves, where it isn't what they do. Words change only
++// in English.
+ //
+ // Idol of Fortune: "luck and morale", but each visit gives one of the two, by chance. That's how it
+ // was made: a kind of its own with a draw, next to another for what gives both, and the computer's
+@@ -13,6 +13,8 @@
+ // and they add so much to what the hero has. That's how they were made: the hero remembers which share
+ // the day has brought, and another such place adds only what its own share has on top.
+ //
++// Sulfur Vein: 20 wood, if the player has too little, and 10 before and after that. It takes 10.
++//
+ // The cause was found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
+ 
+ #include <cstdint>
+@@ -29,8 +31,10 @@ void f_00450420_lifted(::recomp::Ctx& c);
+ // a copy, which is stored.
+ void f_00450420(::recomp::Ctx& c) {
+   constexpr uint32_t kBuoy = 11, kIdol = 35, kManaPlace = 40, kSeaSanctuary = 55;
+-  const uint32_t place = Rd32(c.ecx), string = Rd32(c.esp + 16);
+-  if (place == kBuoy || place == kIdol || place == kManaPlace || place == kSeaSanctuary) {
++  const uint32_t place = Rd32(c.ecx), kind = Rd32(c.esp + 4), string = Rd32(c.esp + 16);
++  const bool is_sulfur_vein = ReadString(kind) == "sulfur_vein";
++  if (place == kBuoy || place == kIdol || place == kManaPlace || place == kSeaSanctuary ||
++      is_sulfur_vein) {
+     const std::string text = ReadString(string);
+     std::string mended = text;
+     if (place == kIdol) Replace(mended, "luck and morale", "luck or morale");
+@@ -43,6 +47,7 @@ void f_00450420(::recomp::Ctx& c) {
+       mended += "  The shelter costs 200 gold per day.";
+     }
+     if (place == kManaPlace) Replace(mended, "spell points to %percentage", "spell points by %percentage");
++    if (is_sulfur_vein) Correct(mended, {4000, 20}, 20, 10);
+     if (mended != text) WriteString(c, string, mended);
+   }
+   f_00450420_lifted(c);

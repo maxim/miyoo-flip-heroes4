@@ -1,0 +1,64 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Fri, 1 Jan 2027 21:43:58 -0500
+Subject: [PATCH] Remember rough ground after loading
+
+The computer's players count at the beginning how much of a map is
+rough, which makes Pathfinding worth learning. A save has the number
+for land, but not this one. After loading it was 0. Note it.
+
+The cause was found by sushi-shi's decompilation of the game,
+https://github.com/sushi-shi/homm4-decomp (CC0-1.0). The code is ours.
+
+diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
+index 1ecdb4be46bf1376d8685031881c6ac4108bed34..0d1e6e86dcd4711b3626bf6d377afcde7a45a70a 100644
+--- a/h4/CMakeLists.txt
++++ b/h4/CMakeLists.txt
+@@ -79,6 +79,7 @@ if(TARGET h4_lifted)
+   list(APPEND _h4_sources src/seen_dwellings.cpp)
+   list(APPEND _h4_sources src/weekly_goods.cpp)
+   list(APPEND _h4_sources src/day_after_fight.cpp)
++  list(APPEND _h4_sources src/rough_ground.cpp)
+   if(ANDROID OR IOS OR H4_DESKTOP_APP OR H4_WINDOWS_APP OR H4_SWITCH_APP)
+     # The in-app installer (src/install/installer.h): GOG download or the offline installer,
+     # unpacked by innoextract (platforms/deps.sh builds it into the prefix).
+diff --git a/h4/src/rough_ground.cpp b/h4/src/rough_ground.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..d54cd6f419cb9e0d3f7499f002f8469189410342
+--- /dev/null
++++ b/h4/src/rough_ground.cpp
+@@ -0,0 +1,22 @@
++// The computer's players have a number for how much of the map is rough, which makes Pathfinding worth
++// learning. It wasn't saved, so after loading they thought that no ground is.
++//
++// The cause was found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
++
++#include "saved_notes.h"
++
++namespace {
++using namespace h4;
++using recomp::Rd32, recomp::Wr32;
++
++// On the map: what plays for the computer's players. In that: the number.
++uint32_t Rough(const SavedGame& game) { return Rd32(game.map + 0x10) + 0x324; }
++
++const SavedNote note("ROUG",
++    [](const SavedGame& game, NoteWriter& out) {
++      if (const uint32_t rough = Rd32(Rough(game))) out.Word(rough);
++    },
++    [](const SavedGame& game, NoteReader* in) {
++      if (in) Wr32(Rough(game), in->Word());
++    });
++}  // namespace
+diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
+index bb64101bc8fde27277bf9ad3723bd3c334446e9e..3d2736e6b50ff697abb60782f7f3001b67502a44 100644
+--- a/web/CMakeLists.txt
++++ b/web/CMakeLists.txt
+@@ -102,6 +102,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/score_so_far.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/seen_dwellings.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/weekly_goods.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/day_after_fight.cpp)
++target_sources(h4 PRIVATE ${H4_SRC}/rough_ground.cpp)
+ include(${H4_ROOT}/h4/cmake/ui_text.cmake)  # the app's words (h4/src/ui_text.h)
+ h4_ui_text(h4)
+ include(${H4_ROOT}/h4/cmake/ui_fonts.cmake)  # the settings' own fonts (h4/src/app_ui/text.h)

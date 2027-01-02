@@ -1,0 +1,50 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Fri, 1 Jan 2027 21:49:04 -0500
+Subject: [PATCH] Say which spells Evil Eyes cast
+
+They were said to cast Magic Leech, and never did. Cancellation,
+Cowardice and Forgetfulness were missing, and Fatigue had another
+name. Nothing shows which was meant, so the effect stays.
+
+The cause was found by sushi-shi's decompilation of the game,
+https://github.com/sushi-shi/homm4-decomp (CC0-1.0). The code is ours.
+
+diff --git a/h4/src/ability_texts.cpp b/h4/src/ability_texts.cpp
+index d3c81b72ac4adc0e4b14a644d60b59cf7876ae81..71ae90bd1d797ac38289a36a704fff68ef7800a5 100644
+--- a/h4/src/ability_texts.cpp
++++ b/h4/src/ability_texts.cpp
+@@ -7,7 +7,10 @@
+ //
+ // Terror: "one turn", and it's two, as the spell Terror says, which is what these creatures cast.
+ //
+-// The cause of this one was found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
++// Evil eyes: they never cast Magic Leech. They do cast Cancellation, Cowardice and Forgetfulness,
++// which were missing, and "Slow" is called Fatigue everywhere else. Nothing shows which was meant.
++//
++// The last two causes were found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
+ 
+ #include <cstdint>
+ #include <string>
+@@ -28,6 +31,8 @@ void Mend(::recomp::Ctx& c, uint32_t string) {
+   Replace(mended, "extra damage", "double damage");
+   Replace(mended, "actions for one turn", "actions for two turns");
+   Replace(mended, "to lose their turn", "to lose two turns");
++  Replace(mended, ", Slow, ", ", Fatigue, ");
++  Replace(mended, ", Magic Leech, and Misfortune", ", Misfortune, Cancellation, Cowardice, and Forgetfulness");
+   if (mended != text) WriteString(c, string, mended);
+ }
+ 
+@@ -43,10 +48,10 @@ void f_0063EC70(::recomp::Ctx& c) {
+ // properties::operator=(properties), thiscall: how the table of creatures gets each of its rows.
+ void f_006564C0(::recomp::Ctx& c) {
+   constexpr uint32_t kTable = 0xAB1F30, kSize = 0xE0, kDescription = 0xA4;
+-  constexpr uint32_t kHalfling = 29, kNightmare = 43;
++  constexpr uint32_t kEvilEye = 5, kHalfling = 29, kNightmare = 43;
+   const uint32_t properties = c.ecx;
+   f_006564C0_lifted(c);
+-  for (const uint32_t creature : {kHalfling, kNightmare}) {
++  for (const uint32_t creature : {kEvilEye, kHalfling, kNightmare}) {
+     if (properties == kTable + creature * kSize) Mend(c, properties + kDescription);
+   }
+ }

@@ -17,10 +17,10 @@ The cause was found by sushi-shi's decompilation of the game,
 https://github.com/sushi-shi/homm4-decomp (CC0-1.0). The code is ours.
 
 diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
-index e2c858bce8d8bcf8007720904654099f723e9e22..34b33758827eec66b9baf54e34269ecbfb967ae9 100644
+index 986087a7a040657856e4530a5e3a70b38153918f..c06e72ae91571caa1e1367eeda352d004c7f9e47 100644
 --- a/h4/CMakeLists.txt
 +++ b/h4/CMakeLists.txt
-@@ -95,6 +95,7 @@ if(TARGET h4_lifted)
+@@ -107,6 +107,7 @@ if(TARGET h4_lifted)
    list(APPEND _h4_sources src/gone_cover.cpp)
    list(APPEND _h4_sources src/dry_bridge.cpp)
    list(APPEND _h4_sources src/unharmed_intervention.cpp)
@@ -29,10 +29,10 @@ index e2c858bce8d8bcf8007720904654099f723e9e22..34b33758827eec66b9baf54e34269ecb
      # The in-app installer (src/install/installer.h): GOG download or the offline installer,
      # unpacked by innoextract (platforms/deps.sh builds it into the prefix).
 diff --git a/h4/lifter.manifest b/h4/lifter.manifest
-index 8fdf8d6ce50b8a56b1307e88b8508d761b0f6ee5..2075b78aec14661d3d8954bc41d1d025823d799e 100644
+index b30755d4367ce053087d91272bfd2353d60e3ffb..052c9b8df1763dd874f071f7305629a188070373 100644
 --- a/h4/lifter.manifest
 +++ b/h4/lifter.manifest
-@@ -161,6 +161,9 @@ replace 005BFF70 gate_damage
+@@ -187,6 +187,9 @@ replace 005BFF70 gate_damage
  # Divine Intervention for those without a wound (src/unharmed_intervention.cpp).
  replace 005B4A00 check_spell
  
@@ -91,10 +91,10 @@ index 0000000000000000000000000000000000000000..307441198311cfc90b834cc90f0dbee2
 +
 +}  // namespace recomp::gen
 diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
-index d5356ba5be28ffbd60b0cccecd62757939e8c127..648de6a4a36c0323ce17f7ce423e9e65b360e3fc 100644
+index 58cb1a4fcfcaf73b1ec46ea36c30eadba8c4fbc9..86803723d6af2133e8c3999fbc260a1e0e050c26 100644
 --- a/web/CMakeLists.txt
 +++ b/web/CMakeLists.txt
-@@ -118,6 +118,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/strength_text.cpp)
+@@ -130,6 +130,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/strength_text.cpp)
  target_sources(h4 PRIVATE ${H4_SRC}/gone_cover.cpp)
  target_sources(h4 PRIVATE ${H4_SRC}/dry_bridge.cpp)
  target_sources(h4 PRIVATE ${H4_SRC}/unharmed_intervention.cpp)

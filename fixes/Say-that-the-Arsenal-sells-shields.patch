@@ -1,0 +1,88 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Fri, 1 Jan 2027 21:49:04 -0500
+Subject: [PATCH] Say that the Arsenal sells shields
+
+The description of this shop left them out. Two spaces and a missing
+comma show where the word stood, and the other towns' shops name all
+that they sell.
+
+The cause was found by sushi-shi's decompilation of the game,
+https://github.com/sushi-shi/homm4-decomp (CC0-1.0). The code is ours.
+
+diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
+index 2263ebcfd90183503e53cfe6adee994f3f2f65ab..0c3350dcada2b45a792dfad2ac1a81551914b009 100644
+--- a/h4/CMakeLists.txt
++++ b/h4/CMakeLists.txt
+@@ -127,6 +127,7 @@ if(TARGET h4_lifted)
+   list(APPEND _h4_sources src/new_levels.cpp)
+   list(APPEND _h4_sources src/skill_texts.cpp)
+   list(APPEND _h4_sources src/route_text.cpp)
++  list(APPEND _h4_sources src/building_texts.cpp)
+   list(APPEND _h4_sources src/class_texts.cpp)
+   list(APPEND _h4_sources src/cartographer_text.cpp)
+   list(APPEND _h4_sources src/trading_post_text.cpp)
+diff --git a/h4/lifter.manifest b/h4/lifter.manifest
+index 36ff598096415a5afdcf2aa1312da8a06c89b716..95deb5465aca476c140293f7b966c5a2c164d5b6 100644
+--- a/h4/lifter.manifest
++++ b/h4/lifter.manifest
+@@ -255,6 +255,9 @@ replace 00855600 get_skill_help
+ # What a caravan without a route says (src/route_text.cpp).
+ replace 0068F1F0 update_caravan_text
+ 
++# What the Arsenal says that it sells (src/building_texts.cpp).
++replace 0059FBE0 read_building_traits
++
+ # What the class of the Summoner says (src/class_texts.cpp).
+ replace 00737AF0 get_class_description
+ 
+diff --git a/h4/src/building_texts.cpp b/h4/src/building_texts.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..c0e500ecaa40e8ceb590652bad7d0a6d8473b009
+--- /dev/null
++++ b/h4/src/building_texts.cpp
+@@ -0,0 +1,32 @@
++// The Arsenal sells shields, and its description leaves them out. It has two spaces and no comma where
++// they would stand, and the other five shops name all they sell. Only the English words change.
++//
++// The cause was found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
++
++#include <cstdint>
++#include <string>
++
++#include "game_text.h"
++#include "runtime/runtime.h"
++
++namespace recomp::gen {
++
++void f_0059FBE0_lifted(::recomp::Ctx& c);
++
++// read_traits(), cdecl: the table of buildings, when it's needed for the first time
++void f_0059FBE0(::recomp::Ctx& c) {
++  constexpr uint32_t kIsRead = 0xAA59B9;
++  constexpr uint32_t kTable = 0xAA1530, kSize = 0x44, kDescription = 0x30;
++  constexpr uint32_t kBuildings = 43;  // for each kind of town
++  constexpr uint32_t kStronghold = 5, kShop = 10;
++  const bool was_read = Rd8(kIsRead) != 0;
++  f_0059FBE0_lifted(c);
++  if (was_read) return;
++  const uint32_t description = kTable + (kStronghold * kBuildings + kShop) * kSize + kDescription;
++  const std::string text = ReadString(description);
++  std::string mended = text;
++  Replace(mended, "Leather,  and", "Leather, Shields, and");
++  if (mended != text) WriteString(c, description, mended);
++}
++
++}  // namespace recomp::gen
+diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
+index 6c74e7fee1266aa229b99b3637f3048b014c64fe..5c1c3881dd250eb37e31d01ae775e7e9415f864c 100644
+--- a/web/CMakeLists.txt
++++ b/web/CMakeLists.txt
+@@ -150,6 +150,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/blacksmith_weapon.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/new_levels.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/skill_texts.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/route_text.cpp)
++target_sources(h4 PRIVATE ${H4_SRC}/building_texts.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/class_texts.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/cartographer_text.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/trading_post_text.cpp)

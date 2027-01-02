@@ -1,0 +1,123 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Fri, 1 Jan 2027 22:04:09 -0500
+Subject: [PATCH] Leave the dead out of an army's numbers
+
+The window of an army showed attack, defense, speed, luck and morale
+with the Tactics, the Leadership and the artifacts of its dead heroes.
+In a battle the dead give nothing of that. The window shows the
+numbers that the battle uses now.
+
+The cause was found by sushi-shi's decompilation of the game,
+https://github.com/sushi-shi/homm4-decomp (CC0-1.0). The code is ours.
+
+diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
+index bef777bf8537d256f14ec09115855df5f8baa8b1..701589ec0a6cfba3e33ac366a000439b1fc4ad4f 100644
+--- a/h4/CMakeLists.txt
++++ b/h4/CMakeLists.txt
+@@ -170,6 +170,7 @@ if(TARGET h4_lifted)
+   list(APPEND _h4_sources src/transformer_text.cpp)
+   list(APPEND _h4_sources src/army_arrows.cpp)
+   list(APPEND _h4_sources src/smith_dismissed.cpp)
++  list(APPEND _h4_sources src/army_window_dead.cpp)
+   if(ANDROID OR IOS OR H4_DESKTOP_APP OR H4_WINDOWS_APP OR H4_SWITCH_APP)
+     # The in-app installer (src/install/installer.h): GOG download or the offline installer,
+     # unpacked by innoextract (platforms/deps.sh builds it into the prefix).
+diff --git a/h4/lifter.manifest b/h4/lifter.manifest
+index 2b562d9b7c94424437de990d444e5c1a65eb7267..ef3576bc12892d9b3609742a070dab306ed878fc 100644
+--- a/h4/lifter.manifest
++++ b/h4/lifter.manifest
+@@ -395,6 +395,13 @@ replace 00647660 swap_armies
+ # Creatures dismissed at a Blacksmith (src/smith_dismissed.cpp).
+ replace 006741A0 open_army_at_smith
+ 
++# Dead heroes in the window of an army (src/army_window_dead.cpp).
++replace 0063D6E0 get_offense
++replace 0063D810 get_defense
++replace 0063DC80 get_speed
++replace 00651800 get_luck
++replace 00651860 get_morale
++
+ # === The end of the restorations ===
+ 
+ # Dev instrumentation (src/debug_hooks.cpp; uncomment together with
+diff --git a/h4/src/army_window_dead.cpp b/h4/src/army_window_dead.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..5c3e429a875d8db47588ca8f568c33c83e864f4e
+--- /dev/null
++++ b/h4/src/army_window_dead.cpp
+@@ -0,0 +1,62 @@
++// The window of an army counted the Tactics, the Leadership and the artifacts of a dead hero in the
++// attack, defense, speed, luck and morale of everybody else. In a battle they give nothing. The
++// window shows what the battle has now.
++//
++// A dead hero's alignment still counts for the army's morale, as it does in a battle.
++//
++// The cause was found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
++
++#include <cstdint>
++
++#include "army_stacks.h"
++#include "runtime/runtime.h"
++
++namespace recomp::gen {
++
++void f_0063D6E0_lifted(::recomp::Ctx& c);
++void f_0063D810_lifted(::recomp::Ctx& c);
++void f_0063DC80_lifted(::recomp::Ctx& c);
++void f_00651800_lifted(::recomp::Ctx& c);
++void f_00651860_lifted(::recomp::Ctx& c);
++
++namespace {
++
++// Asks for somebody in an army, with only the living there. A dead hero's own numbers stay.
++void AskTheLiving(::recomp::Ctx& c, uint32_t creatures, void (*ask)(::recomp::Ctx&)) {
++  const uint32_t stack = c.ecx;
++  const armies::WithoutDead living(c, armies::IsDeadHero(stack) ? 0 : creatures);
++  c.ecx = stack;
++  ask(c);
++}
++
++}  // namespace
++
++// t_creature::get_offense(ranged, creatures), thiscall, and defense, and get_speed(creatures).
++void f_0063D6E0(::recomp::Ctx& c) { AskTheLiving(c, Rd32(c.esp + 8), f_0063D6E0_lifted); }
++void f_0063D810(::recomp::Ctx& c) { AskTheLiving(c, Rd32(c.esp + 8), f_0063D810_lifted); }
++void f_0063DC80(::recomp::Ctx& c) { AskTheLiving(c, Rd32(c.esp + 4), f_0063DC80_lifted); }
++
++// t_creature_stack::get_luck(creatures), thiscall.
++void f_00651800(::recomp::Ctx& c) { AskTheLiving(c, Rd32(c.esp + 4), f_00651800_lifted); }
++
++// t_creature_stack::get_morale(creatures), thiscall.
++void f_00651860(::recomp::Ctx& c) {
++  constexpr uint32_t kAlignment = 4, kMoraleOfArmy = 0x640310;  // a method of a stack, and (alignment)
++  const uint32_t stack = c.ecx, creatures = Rd32(c.esp + 4);
++  const uint32_t alignment = armies::AskNumbers(c, stack, kAlignment);
++  const auto mixture = [&c, creatures, alignment] {
++    c.ecx = creatures;
++    return CallGuest(c, kMoraleOfArmy, {alignment});
++  };
++  const uint32_t all = uint32_t(mixture());
++  uint32_t living = all;
++  if (!armies::IsDeadHero(stack)) {
++    const armies::WithoutDead hidden(c, creatures);
++    living = uint32_t(mixture());
++  }
++  c.ecx = stack;
++  AskTheLiving(c, creatures, f_00651860_lifted);
++  c.eax += all - living;
++}
++
++}  // namespace recomp::gen
+diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
+index d8fe3479b16117bbf06520b2f3aca63249bad158..933a3542484427d05ee67a3979cdeefc1cfe2d3c 100644
+--- a/web/CMakeLists.txt
++++ b/web/CMakeLists.txt
+@@ -193,6 +193,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/festival_of_life.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/transformer_text.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/army_arrows.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/smith_dismissed.cpp)
++target_sources(h4 PRIVATE ${H4_SRC}/army_window_dead.cpp)
+ include(${H4_ROOT}/h4/cmake/ui_text.cmake)  # the app's words (h4/src/ui_text.h)
+ h4_ui_text(h4)
+ include(${H4_ROOT}/h4/cmake/ui_fonts.cmake)  # the settings' own fonts (h4/src/app_ui/text.h)

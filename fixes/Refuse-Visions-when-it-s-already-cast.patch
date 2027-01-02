@@ -12,10 +12,10 @@ The cause was found by sushi-shi's decompilation of the game,
 https://github.com/sushi-shi/homm4-decomp (CC0-1.0). The code is ours.
 
 diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
-index ffce7eccd22cfded5a5a4eac5550ab829e97c60b..f686bab72ff7597c04c490321328d06e4a5a35d2 100644
+index f6b84e56947fe0610d0af7f19c7f149f12233a4e..d435d386c88a97909354a26d1efc7b2efb1d3a2c 100644
 --- a/h4/CMakeLists.txt
 +++ b/h4/CMakeLists.txt
-@@ -88,6 +88,7 @@ if(TARGET h4_lifted)
+@@ -100,6 +100,7 @@ if(TARGET h4_lifted)
    list(APPEND _h4_sources src/giantslayer_text.cpp)
    list(APPEND _h4_sources src/fountain_numbers.cpp)
    list(APPEND _h4_sources src/hut_class.cpp)
@@ -24,10 +24,10 @@ index ffce7eccd22cfded5a5a4eac5550ab829e97c60b..f686bab72ff7597c04c490321328d06e
      # The in-app installer (src/install/installer.h): GOG download or the offline installer,
      # unpacked by innoextract (platforms/deps.sh builds it into the prefix).
 diff --git a/h4/lifter.manifest b/h4/lifter.manifest
-index f0ceed5d616c7bbea62ebc4cc54512849da19198..2565c5900cd3e1049baed22af41b783871c27e62 100644
+index d09a20ad3c0b48034a7c4e894fcc5b9aeb46effe..b54d2767ca4b7c2fac7344532da02d45da37edc7 100644
 --- a/h4/lifter.manifest
 +++ b/h4/lifter.manifest
-@@ -139,6 +139,9 @@ replace 0055B220 add_speed
+@@ -164,6 +164,9 @@ replace 0055B220 add_speed
  # A class from a hut that teaches (src/hut_class.cpp).
  replace 0058AE80 hut_trigger
  
@@ -89,10 +89,10 @@ index 0000000000000000000000000000000000000000..9637f2e08a86d2b1aed0bf47e89ffe9b
 +
 +}  // namespace recomp::gen
 diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
-index 64733538659247ccab8d54f020254e141060f3ea..097c3ef73088e36b4aaf6fd3dee74e5680d41e15 100644
+index 004182dcdea958f10dd7cf14dddce4d8cd748d3d..29acf289fb280c47b73d3272d4b5dd2e2cdce9eb 100644
 --- a/web/CMakeLists.txt
 +++ b/web/CMakeLists.txt
-@@ -111,6 +111,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/angels_blade.cpp)
+@@ -123,6 +123,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/angels_blade.cpp)
  target_sources(h4 PRIVATE ${H4_SRC}/giantslayer_text.cpp)
  target_sources(h4 PRIVATE ${H4_SRC}/fountain_numbers.cpp)
  target_sources(h4 PRIVATE ${H4_SRC}/hut_class.cpp)

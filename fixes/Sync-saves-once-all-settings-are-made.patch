@@ -1,0 +1,46 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Fri, 1 Jan 2027 23:38:00 -0500
+Subject: [PATCH] Sync saves once all settings are made
+
+ReHoMM4 syncs the saves in a thread of its own. Each time it asks for
+the local time, which looks for TZ in the environment, and it may look
+for rclone there. It began before the game had set the last of its own
+variables. Setting one can move the whole list, and who reads it at
+that moment gets a part of memory that's already free.
+
+One of 200 starts under stress ended like that, with nothing in the
+log: nobody writes a report so early. None of 3,600 more did. Held by
+a debugger in the middle of its reading, the thread crashes each time.
+So it starts after the last variable now.
+
+diff --git a/h4/src/main.cpp b/h4/src/main.cpp
+index 99e867907a8bb08d65e0301b5b05691073c3f1cf..f587b08dbfc6a7f61d1235ba27e3696515b2a241 100644
+--- a/h4/src/main.cpp
++++ b/h4/src/main.cpp
+@@ -534,11 +534,6 @@ std::string MobileSetup(bool safe_mode_requested) {
+   snapshot();
+ #endif
+ #endif
+-#if defined(H4_DESKTOP_APP)
+-  // Saves in iCloud Drive/ReHOMM4 (Mac, save_sync_apple.mm) or ~/ReHOMM4 (Linux, save_sync.cpp),
+-  // with an rclone remote around it when sync.conf names one.
+-  h4::StartSaveSync(data);
+-#endif
+ #if defined(__APPLE__) && TARGET_OS_IOS
+   h4::StartSaveSync(data);  // saves in iCloud Drive/ReHOMM4, once a folder was picked
+   // Keep the game clear of the notch and the rounded corners: its edge
+@@ -576,6 +571,13 @@ std::string MobileSetup(bool safe_mode_requested) {
+     std::printf("h4: game %s, player files %s\n", game.c_str(), data.c_str());
+     ChooseLanguage(game, data);
+     h4::SetGameFolder(game);
++#if defined(H4_DESKTOP_APP)
++    // Saves in iCloud Drive/ReHOMM4 (Mac, save_sync_apple.mm) or ~/ReHOMM4 (Linux, save_sync.cpp),
++    // with an rclone remote around it when sync.conf names one. It reads the environment in a thread of
++    // its own, for the time zone and for rclone, so it waits for the last setenv: one that comes while
++    // it reads can crash the game.
++    h4::StartSaveSync(data);
++#endif
+     std::fflush(stdout);
+     return game;
+   };

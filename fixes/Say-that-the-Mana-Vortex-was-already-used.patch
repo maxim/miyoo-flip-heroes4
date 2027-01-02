@@ -1,0 +1,44 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Fri, 1 Jan 2027 22:04:08 -0500
+Subject: [PATCH] Say that the Mana Vortex was already used
+
+The Mana Vortex on the map said that you have already used it. It
+rests for a week after anybody's visit, so it said that to who had
+never been there. The one in a town says that it has already been
+used.
+
+The cause was found by sushi-shi's decompilation of the game,
+https://github.com/sushi-shi/homm4-decomp (CC0-1.0). The code is ours.
+
+diff --git a/h4/src/place_texts.cpp b/h4/src/place_texts.cpp
+index 8740d872681eb85871b44df979c20d232f85ea05..917ffe2a0e9e5252ea7061f8d79b6d75fbca2eb5 100644
+--- a/h4/src/place_texts.cpp
++++ b/h4/src/place_texts.cpp
+@@ -7,6 +7,9 @@
+ //
+ // Buoy: "luck and morale" too, and it gives morale. Nothing shows which was meant.
+ //
++// Mana Vortex: "You have already used" it. It rests for a week after anybody's visit, and the one in a town
++// says so.
++//
+ // Sea Sanctuary: it takes 200 gold a day, as the one on land does. That one says so.
+ //
+ // Magic Well, Fountain of Magic, Magician's Pool, Lake of the Scarlet Swan: "to 35% of the maximum",
+@@ -44,11 +47,15 @@ void f_00450420(::recomp::Ctx& c) {
+       Replace(mended, "luck and morale", "morale");
+       Replace(mended, "luck and courage", "courage");
+     }
++    if (place == kManaPlace) {
++      Replace(mended, "spell points to %percentage", "spell points by %percentage");
++      Replace(mended, "You have already used the Mana Vortex", "The Mana Vortex has already been used");
++      Replace(mended, "use it again until", "use it until");
++    }
+     if (place == kSeaSanctuary && mended.find("safe from the dangers") != std::string::npos) {
+       while (!mended.empty() && mended.back() == ' ') mended.pop_back();
+       mended += "  The shelter costs 200 gold per day.";
+     }
+-    if (place == kManaPlace) Replace(mended, "spell points to %percentage", "spell points by %percentage");
+     if (place == kMedicineWagon) Replace(mended, "a potion or two", "two or three potions");
+     if (is_sulfur_vein) Correct(mended, {4000, 20}, 20, 10);
+     if (mended != text) WriteString(c, string, mended);

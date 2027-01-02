@@ -1,0 +1,129 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Fri, 1 Jan 2027 21:43:58 -0500
+Subject: [PATCH] Keep an army that left by Town Gate
+
+An army leaves a fight by Town Gate, but those it has summoned go on
+fighting. A game saved meanwhile didn't say who had left. After
+loading, the side was beaten as soon as the summoned were dead: its
+heroes became prisoners and its creatures were gone.
+
+Note who left, and how they were. Without loading, they come to the
+town with what they have left.
+
+The cause was found by sushi-shi's decompilation of the game,
+https://github.com/sushi-shi/homm4-decomp (CC0-1.0). The code is ours.
+
+diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
+index 0d1e6e86dcd4711b3626bf6d377afcde7a45a70a..b26b916070bb70a82b404fd63a1eb079ec69d965 100644
+--- a/h4/CMakeLists.txt
++++ b/h4/CMakeLists.txt
+@@ -80,6 +80,7 @@ if(TARGET h4_lifted)
+   list(APPEND _h4_sources src/weekly_goods.cpp)
+   list(APPEND _h4_sources src/day_after_fight.cpp)
+   list(APPEND _h4_sources src/rough_ground.cpp)
++  list(APPEND _h4_sources src/town_gate.cpp)
+   if(ANDROID OR IOS OR H4_DESKTOP_APP OR H4_WINDOWS_APP OR H4_SWITCH_APP)
+     # The in-app installer (src/install/installer.h): GOG download or the offline installer,
+     # unpacked by innoextract (platforms/deps.sh builds it into the prefix).
+diff --git a/h4/src/town_gate.cpp b/h4/src/town_gate.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..d78dd5888015b6ed7547c1abcd02dbaad2d93b59
+--- /dev/null
++++ b/h4/src/town_gate.cpp
+@@ -0,0 +1,83 @@
++// An army leaves a fight by Town Gate, but those it has summoned go on fighting. A game saved meanwhile
++// didn't say who had left. After loading, the side was beaten as soon as the summoned were dead: its heroes
++// became prisoners and its creatures were gone, though all of them had escaped. Now the notes of the save
++// say who left, and how they were.
++//
++// The cause was found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
++
++#include <bit>
++
++#include "saved_notes.h"
++
++namespace {
++using namespace h4;
++using recomp::CallGuest, recomp::Rd32, recomp::Rd8, recomp::Wr32, recomp::Wr8;
++
++constexpr uint32_t kField = 0x08;  // in a saved combat: its battlefield
++// On the battlefield.
++constexpr uint32_t kArmies = 0x2C, kUsedGate = 0x328, kEscaped = 0x330, kEscapedCount = 0x334;
++constexpr uint32_t kNextId = 0x438, kViewSize = 0x520;
++constexpr uint32_t kSides = 2, kStacks = 7, kStacksOfArmy = 0x10;  // in an army: its stacks
++// In somebody who fights.
++constexpr uint32_t kSide = 0xA0, kNumber = 0xB0, kPlace = 0xB4, kPoints = 0xD0, kWounds = 0xC18;
++constexpr uint32_t kFighterSize = 0xC24;
++// In a list of the game: a node has next, previous and what it holds.
++constexpr uint32_t kPrevious = 4, kHeld = 8, kNodeSize = 12;
++
++constexpr uint32_t kNew = 0x8D98A0, kHold = 0x5173C0;
++constexpr uint32_t kFighter = 0x5EB4A0;  // (battlefield, stack, place, army, scale, side, 1)
++constexpr uint32_t kGetViewSize = 0x5840E0, kScaleOfWidth = 0x97CBF0;
++
++// Somebody as at the beginning of the fight, but not on the battlefield.
++uint32_t MakeFighter(const SavedGame& game, uint32_t field, uint32_t side, uint32_t place) {
++  const uint32_t army = Rd32(field + kArmies + 4 * side), stack = Rd32(army + kStacksOfArmy + 4 * place);
++  const uint64_t for_width = Rd32(kScaleOfWidth) | uint64_t(Rd32(kScaleOfWidth + 4)) << 32;
++  const int32_t width = Rd32(game.Call(kGetViewSize, 0, {Rd32(field + kViewSize)}));
++  const uint64_t scale = std::bit_cast<uint64_t>(width * std::bit_cast<double>(for_width));
++  const uint32_t next_id = Rd32(field + kNextId);
++  const uint32_t fighter = game.Call(kFighter, game.Call(kNew, 0, {kFighterSize}),
++                                     {field, stack, place, army, uint32_t(scale), uint32_t(scale >> 32), side, 1});
++  Wr32(field + kNextId, next_id);
++  return fighter;
++}
++
++void AddEscaped(const SavedGame& game, uint32_t field, uint32_t fighter) {
++  const uint32_t head = Rd32(field + kEscaped), last = Rd32(head + kPrevious);
++  const uint32_t node = game.Call(kNew, 0, {kNodeSize});
++  Wr32(node, head);
++  Wr32(node + kPrevious, last);
++  Wr32(node + kHeld, fighter);
++  game.Call(kHold, 0, {node + kHeld, node + kHeld});
++  Wr32(last, node);
++  Wr32(head + kPrevious, node);
++  Wr32(field + kEscapedCount, Rd32(field + kEscapedCount) + 1);
++}
++
++const SavedNote note("GATE",
++    [](const SavedGame& game, NoteWriter& out) {
++      if (!game.combat) return;
++      const uint32_t field = Rd32(game.combat + kField), used = Rd8(field + kUsedGate) | Rd8(field + kUsedGate + 1) << 1;
++      if (!used) return;
++      out.Word(used);
++      const uint32_t head = Rd32(field + kEscaped);
++      for (uint32_t node = Rd32(head); node != head; node = Rd32(node)) {
++        const uint32_t fighter = Rd32(node + kHeld);
++        out.Word(Rd8(fighter + kSide));
++        for (uint32_t number : {kPlace, kNumber, kWounds, kPoints}) out.Word(Rd32(fighter + number));
++      }
++    },
++    [](const SavedGame& game, NoteReader* in) {
++      if (!in || !game.combat) return;
++      const uint32_t field = Rd32(game.combat + kField), used = in->Word();
++      for (uint32_t side = 0; side < kSides; ++side) Wr8(field + kUsedGate + side, used >> side & 1);
++      while (in->More()) {
++        const uint32_t side = in->Word(), place = in->Word(), number = in->Word(), wounds = in->Word(), points = in->Word();
++        if (side >= kSides || place >= kStacks) continue;
++        const uint32_t fighter = MakeFighter(game, field, side, place);
++        Wr32(fighter + kNumber, number);
++        Wr32(fighter + kWounds, wounds);
++        Wr32(fighter + kPoints, points);
++        AddEscaped(game, field, fighter);
++      }
++    });
++}  // namespace
+diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
+index 3d2736e6b50ff697abb60782f7f3001b67502a44..607e1c3a1f331e4c9cdfb97caa96649a5723c26e 100644
+--- a/web/CMakeLists.txt
++++ b/web/CMakeLists.txt
+@@ -103,6 +103,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/seen_dwellings.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/weekly_goods.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/day_after_fight.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/rough_ground.cpp)
++target_sources(h4 PRIVATE ${H4_SRC}/town_gate.cpp)
+ include(${H4_ROOT}/h4/cmake/ui_text.cmake)  # the app's words (h4/src/ui_text.h)
+ h4_ui_text(h4)
+ include(${H4_ROOT}/h4/cmake/ui_fonts.cmake)  # the settings' own fonts (h4/src/app_ui/text.h)

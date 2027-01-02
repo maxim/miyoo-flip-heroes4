@@ -1,0 +1,80 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Fri, 1 Jan 2027 21:49:03 -0500
+Subject: [PATCH] Round the shown growth as the town does
+
+With a governor who has Nobility, the window with all of a town's
+creatures could say a growth of 28, and 29 came. It cut off the
+fraction, where the town's own window and the growth itself round.
+
+The cause was found by sushi-shi's decompilation of the game,
+https://github.com/sushi-shi/homm4-decomp (CC0-1.0). The code is ours.
+
+diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
+index 23abf673e3348f8e8bb5352b1b54ac427a312c86..aa8311e8a39e8fca43190b6635ee912723375d91 100644
+--- a/h4/CMakeLists.txt
++++ b/h4/CMakeLists.txt
+@@ -127,6 +127,7 @@ if(TARGET h4_lifted)
+   list(APPEND _h4_sources src/new_levels.cpp)
+   list(APPEND _h4_sources src/skill_texts.cpp)
+   list(APPEND _h4_sources src/creature_movement.cpp)
++  list(APPEND _h4_sources src/shown_growth.cpp)
+   list(APPEND _h4_sources src/dialog_sounds.cpp)
+   list(APPEND _h4_sources src/mine_sounds.cpp)
+   list(APPEND _h4_sources src/sound_names.cpp)
+diff --git a/h4/lifter.manifest b/h4/lifter.manifest
+index 844f32424d2685d8b4264e49dff79f53052d8587..e72aaadc931f4f8ebd787bd40bc4588e9402c67f 100644
+--- a/h4/lifter.manifest
++++ b/h4/lifter.manifest
+@@ -256,6 +256,9 @@ replace 00855600 get_skill_help
+ replace 005C5C00 update_creature_stats
+ replace 007F99C0 recruit_dialog_stats
+ 
++# The growth in the window with a town's creatures (src/shown_growth.cpp).
++replace 00898310 get_growth
++
+ # The sounds of signs, shipyards and shrines (src/dialog_sounds.cpp).
+ replace 005022A0 get_dialog_sound
+ 
+diff --git a/h4/src/shown_growth.cpp b/h4/src/shown_growth.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..b23735c4e7339019c9596f49fcd59d42d1762d18
+--- /dev/null
++++ b/h4/src/shown_growth.cpp
+@@ -0,0 +1,24 @@
++// The growth of creatures in the window with all of a town's creatures. The game counts it in parts,
++// and cut off what the town's own window and the growth itself round. So with a governor who has
++// Nobility it could say one creature too few.
++//
++// The cause was found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
++
++#include <cstdint>
++
++#include "runtime/runtime.h"
++
++namespace recomp::gen {
++
++void f_00898310_lifted(::recomp::Ctx& c);
++
++// t_town::get_growth(building), thiscall
++void f_00898310(::recomp::Ctx& c) {
++  constexpr uint32_t kCreaturesWindow = 0x5C619B;  // where its call returns to
++  constexpr uint32_t kHalfCreature = 700 / 2;
++  const bool is_shown = Rd32(c.esp) == kCreaturesWindow;
++  f_00898310_lifted(c);
++  if (is_shown) c.eax += kHalfCreature;
++}
++
++}  // namespace recomp::gen
+diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
+index c9f42d45fd3d84a49e915e48b71d9946a63f42fd..e8dc5d5ec23e6010743852a9b704f4ac245928ac 100644
+--- a/web/CMakeLists.txt
++++ b/web/CMakeLists.txt
+@@ -150,6 +150,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/blacksmith_weapon.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/new_levels.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/skill_texts.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/creature_movement.cpp)
++target_sources(h4 PRIVATE ${H4_SRC}/shown_growth.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/dialog_sounds.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/mine_sounds.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/sound_names.cpp)

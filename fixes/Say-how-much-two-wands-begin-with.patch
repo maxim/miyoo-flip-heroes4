@@ -18,10 +18,10 @@ as well, except one with 2 twice in another language than the game.
 Found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
 
 diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
-index 29ab81d40828336679341e307628e26a251dccda..9f816a62c1168d04f94ba8100832dc56f70b2475 100644
+index e0c150ac9b6d9ce1b94a02ef5bf4be6076237894..199564df6e005ed9bdae9db6806032f23a1de3b3 100644
 --- a/h4/CMakeLists.txt
 +++ b/h4/CMakeLists.txt
-@@ -81,6 +81,7 @@ if(TARGET h4_lifted)
+@@ -93,6 +93,7 @@ if(TARGET h4_lifted)
    list(APPEND _h4_sources src/quick_defense.cpp)
    list(APPEND _h4_sources src/fire_shield_ward.cpp)
    list(APPEND _h4_sources src/quick_boosts.cpp)
@@ -30,10 +30,10 @@ index 29ab81d40828336679341e307628e26a251dccda..9f816a62c1168d04f94ba8100832dc56
      # The in-app installer (src/install/installer.h): GOG download or the offline installer,
      # unpacked by innoextract (platforms/deps.sh builds it into the prefix).
 diff --git a/h4/lifter.manifest b/h4/lifter.manifest
-index 6205b46dc02fce78b78977c28140f7b6e80dd244..41271b6b569dcc0598c16836372c979100fc544d 100644
+index 0306e89c73da789414004e94f850b5f497e5c466..1dedfa68633c686d3456f7468c289d73a3531822 100644
 --- a/h4/lifter.manifest
 +++ b/h4/lifter.manifest
-@@ -112,6 +112,10 @@ replace 00554450 delayed_effect
+@@ -137,6 +137,10 @@ replace 00554450 delayed_effect
  # Boosts that end with a quick combat (src/quick_boosts.cpp).
  replace 008489F0 finalize_quick_combat
  
@@ -240,10 +240,10 @@ index 0000000000000000000000000000000000000000..5897939895beaf6f9ecaf6abfdd5e6e4
 +
 +}  // namespace recomp::gen
 diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
-index f7a2b867b93744d268fd5a09b73b3aaaaf67f48c..033ed7601c31f64ed7efeea23d68a2817f8ac461 100644
+index faab4da151e672167a080f3a1dc3b22ef441cd20..91c30cd2b88c4a9dcf80e2dbf7c9bdddda74456d 100644
 --- a/web/CMakeLists.txt
 +++ b/web/CMakeLists.txt
-@@ -104,6 +104,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/own_mirror.cpp)
+@@ -116,6 +116,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/own_mirror.cpp)
  target_sources(h4 PRIVATE ${H4_SRC}/quick_defense.cpp)
  target_sources(h4 PRIVATE ${H4_SRC}/fire_shield_ward.cpp)
  target_sources(h4 PRIVATE ${H4_SRC}/quick_boosts.cpp)

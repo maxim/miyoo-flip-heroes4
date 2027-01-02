@@ -1,0 +1,48 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Fri, 1 Jan 2027 22:06:24 -0500
+Subject: [PATCH] Say what kinds of magic Evil Eyes use
+
+The ability Random Harmful Spells says Chaos and Death Magic. Three of
+the spells that it casts belong to Order Magic. Nothing shows which
+was meant, so the rule stays and the text changes.
+
+Found by sushi-shi, https://github.com/sushi-shi/homm4-decomp
+(CC0-1.0). The code is ours.
+
+diff --git a/h4/src/ability_texts.cpp b/h4/src/ability_texts.cpp
+index bf8d48e1f276e1809026c75aab40da1dcf0e7b72..98da4c3762e7e0fd5c96f5e6ec2ec53304756fe3 100644
+--- a/h4/src/ability_texts.cpp
++++ b/h4/src/ability_texts.cpp
+@@ -8,7 +8,9 @@
+ // Terror: "one turn", and it's two, as the spell Terror says, which is what these creatures cast.
+ //
+ // Evil eyes: they never cast Magic Leech. They do cast Cancellation, Cowardice and Forgetfulness,
+-// which were missing, and "Slow" is called Fatigue everywhere else. Nothing shows which was meant.
++// which were missing, and "Slow" is called Fatigue everywhere else. The ability, Random Harmful Spells,
++// says that they all belong to Chaos or Death Magic, and these three belong to Order. Nothing shows which
++// was meant.
+ //
+ // Regeneration: "completely heal all of its wounds at the end of each turn", and it's 50 points when the
+ // turn comes. That's all for a troll, but not for a dark champion, whose own text only says that wounds
+@@ -37,6 +39,7 @@ void Mend(::recomp::Ctx& c, uint32_t string) {
+   Replace(mended, "to lose their turn", "to lose two turns");
+   Replace(mended, "completely heal all of its wounds at the end of each turn.",
+           "heal up to 50 damage when its turn comes.  A hero heals 20, and 2 more per level.");
++  Replace(mended, "Chaos Magic or Death Magic", "Chaos Magic, Death Magic or Order Magic");
+   Replace(mended, ", Slow, ", ", Fatigue, ");
+   Replace(mended, ", Magic Leech, and Misfortune", ", Misfortune, Cancellation, Cowardice, and Forgetfulness");
+   if (mended != text) WriteString(c, string, mended);
+@@ -46,9 +49,10 @@ void Mend(::recomp::Ctx& c, uint32_t string) {
+ 
+ // The table of abilities, thiscall. It's made once.
+ void f_0063EC70(::recomp::Ctx& c) {
+-  constexpr uint32_t kGiantslayer = 28, kRegeneration = 56, kTerror = 75, kSize = 0x20, kDescription = 0x10;
++  constexpr uint32_t kGiantslayer = 28, kRandomSpells = 50, kRegeneration = 56, kTerror = 75;
++  constexpr uint32_t kSize = 0x20, kDescription = 0x10;
+   f_0063EC70_lifted(c);
+-  for (const uint32_t ability : {kGiantslayer, kRegeneration, kTerror}) {
++  for (const uint32_t ability : {kGiantslayer, kRandomSpells, kRegeneration, kTerror}) {
+     Mend(c, c.eax + ability * kSize + kDescription);
+   }
+ }

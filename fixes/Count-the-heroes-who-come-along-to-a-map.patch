@@ -1,0 +1,92 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Fri, 1 Jan 2027 21:42:24 -0500
+Subject: [PATCH] Count the heroes who come along to a map
+
+A tavern offers the heroes that a map has used least. The game counts
+everybody whom the map puts somewhere or a tavern sells, but not those
+who come along from the map before. So a tavern could sell your own
+hero once more, with the same name and face.
+
+Count them when they're put on the map.
+
+The cause was found by sushi-shi's decompilation of the game,
+https://github.com/sushi-shi/homm4-decomp (CC0-1.0). The code is ours.
+
+diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
+index 2e99993d6d88987d517bcddeaff60a6cb1295fad..657e92dd710762103ee2258af6a72d79f77ae761 100644
+--- a/h4/CMakeLists.txt
++++ b/h4/CMakeLists.txt
+@@ -122,6 +122,7 @@ if(TARGET h4_lifted)
+   list(APPEND _h4_sources src/hero_event_once.cpp)
+   list(APPEND _h4_sources src/random_town_hero.cpp)
+   list(APPEND _h4_sources src/random_dwelling_guards.cpp)
++  list(APPEND _h4_sources src/hero_namesakes.cpp)
+   if(ANDROID OR IOS OR H4_DESKTOP_APP OR H4_WINDOWS_APP OR H4_SWITCH_APP)
+     # The in-app installer (src/install/installer.h): GOG download or the offline installer,
+     # unpacked by innoextract (platforms/deps.sh builds it into the prefix).
+diff --git a/h4/lifter.manifest b/h4/lifter.manifest
+index f7cf5774087734e9f3b2cf86870370cdf393f2a7..3b81f28cec1b3d0669de2dc8f5b91ba9512be96e 100644
+--- a/h4/lifter.manifest
++++ b/h4/lifter.manifest
+@@ -239,6 +239,9 @@ replace 00415630 abstract_town_from_other
+ replace 0043F4F0 place_random_dwelling
+ replace 0043C1F0 dwelling_ctor
+ 
++# A hero who comes along, and the tavern (src/hero_namesakes.cpp).
++replace 00733B80 set_built_in_events
++
+ # === The end of the restorations ===
+ 
+ # Dev instrumentation (src/debug_hooks.cpp; uncomment together with
+diff --git a/h4/src/hero_namesakes.cpp b/h4/src/hero_namesakes.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..d70af69d902322a9c69fc67b3e6fd983bada2c88
+--- /dev/null
++++ b/h4/src/hero_namesakes.cpp
+@@ -0,0 +1,33 @@
++// A hero who comes along from an earlier map of a campaign, and the tavern. The game counts who is on
++// the map already, and a tavern offers them last. It counted every hero but those who come along, so
++// the tavern could offer you your own hero once more, with the same name and face.
++//
++// The cause was found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
++
++#include <cstdint>
++
++#include "runtime/runtime.h"
++
++namespace recomp::gen {
++
++void f_00733B80_lifted(::recomp::Ctx& c);
++
++// t_hero::set_built_in_events(events), thiscall. Only a hero who comes along gets them this way, just
++// after they were put on the map.
++void f_00733B80(::recomp::Ctx& c) {
++  constexpr uint32_t kOnMap = 0x5BF2BD;                       // returns into t_carryover_hero::place
++  constexpr uint32_t kBiography = 0x5C4, kPortrait = 0x6D4;   // in a hero
++  constexpr uint32_t kPortraits = 0xF4, kBiographies = 0x104; // in a map: how often each was used
++  if (Rd32(c.esp) == kOnMap) {
++    const uint32_t hero = c.ecx, map = c.ebp;
++    const auto count = [map](uint32_t list, uint32_t who) {
++      const uint32_t begin = Rd32(map + list), end = Rd32(map + list + 4);
++      if (begin && who < (end - begin) / 4) Wr32(begin + 4 * who, Rd32(begin + 4 * who) + 1);
++    };
++    count(kPortraits, Rd32(hero + kPortrait));
++    count(kBiographies, Rd32(hero + kBiography));
++  }
++  f_00733B80_lifted(c);
++}
++
++}  // namespace recomp::gen
+diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
+index e93fd6a10397820ffb9f48eb758b27c79c3fbf50..2f86bf836252a6fa2a876e723098228d31054fbe 100644
+--- a/web/CMakeLists.txt
++++ b/web/CMakeLists.txt
+@@ -145,6 +145,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/quest_gate_done.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/hero_event_once.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/random_town_hero.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/random_dwelling_guards.cpp)
++target_sources(h4 PRIVATE ${H4_SRC}/hero_namesakes.cpp)
+ include(${H4_ROOT}/h4/cmake/ui_text.cmake)  # the app's words (h4/src/ui_text.h)
+ h4_ui_text(h4)
+ include(${H4_ROOT}/h4/cmake/ui_fonts.cmake)  # the settings' own fonts (h4/src/app_ui/text.h)

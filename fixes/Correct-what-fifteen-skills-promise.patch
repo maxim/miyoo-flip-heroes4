@@ -1,0 +1,290 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Fri, 1 Jan 2027 21:49:02 -0500
+Subject: [PATCH] Correct what fifteen skills promise
+
+Advanced Wizardry was said to be needed for Master Order Magic, and
+Master Wizardry for the Grandmaster level. Both need the level above,
+as the texts of those levels say. Thirteen more skills had the same
+mistake. Who planned a hero by these words got the next level later
+than they thought, or spent a level for nothing.
+
+Of all the sentences like this, only these fifteen differ from the
+table that decides, so they go. Grandmaster Melee said that it divides
+the defense of creatures by 4, like Master Melee. It divides by 6.
+
+The cause was found by sushi-shi's decompilation of the game,
+https://github.com/sushi-shi/homm4-decomp (CC0-1.0). The code is ours.
+
+diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
+index f2d1e45796d4347eebfc4bbca6f1caba357ac0fd..de033c3c3b018eeeefb4ec6eb7622cd20dffc797 100644
+--- a/h4/CMakeLists.txt
++++ b/h4/CMakeLists.txt
+@@ -125,6 +125,7 @@ if(TARGET h4_lifted)
+   list(APPEND _h4_sources src/hero_namesakes.cpp)
+   list(APPEND _h4_sources src/blacksmith_weapon.cpp)
+   list(APPEND _h4_sources src/new_levels.cpp)
++  list(APPEND _h4_sources src/skill_texts.cpp)
+   if(ANDROID OR IOS OR H4_DESKTOP_APP OR H4_WINDOWS_APP OR H4_SWITCH_APP)
+     # The in-app installer (src/install/installer.h): GOG download or the offline installer,
+     # unpacked by innoextract (platforms/deps.sh builds it into the prefix).
+diff --git a/h4/lifter.manifest b/h4/lifter.manifest
+index afa8f98ad7759b8cbbf0f601e24b5076e3d855a1..12e9cf56942d53f0f0fa42661c2d356eb80006f0 100644
+--- a/h4/lifter.manifest
++++ b/h4/lifter.manifest
+@@ -249,6 +249,9 @@ replace 00436940 create_items_list
+ # The skills to choose from with a new level (src/new_levels.cpp).
+ replace 00853B60 get_primary_skill
+ 
++# What the skills say that they're needed for (src/skill_texts.cpp).
++replace 00855600 get_skill_help
++
+ # === The end of the restorations ===
+ 
+ # Dev instrumentation (src/debug_hooks.cpp; uncomment together with
+diff --git a/h4/src/artifact_mending.cpp b/h4/src/artifact_mending.cpp
+index ca01e8b88d1b8ebe30f60d2e263f2ae3e5837fe8..791984e71dc80bff7d299367c2b2d739d615b9e0 100644
+--- a/h4/src/artifact_mending.cpp
++++ b/h4/src/artifact_mending.cpp
+@@ -72,23 +72,6 @@ constexpr uint32_t kWeapon = 0x97BBF4, kScouting = 0x97BA14, kSpellPower = 0x97B
+ 
+ uint32_t TextOf(uint32_t artifact) { return kProperties + artifact * kPropertiesSize + kPropertiesText; }
+ 
+-struct Number {
+-  size_t at, size;
+-  int value;
+-};
+-
+-std::vector<Number> Numbers(const std::string& text) {
+-  std::vector<Number> numbers;
+-  const auto digit = [&text](size_t i) { return i < text.size() && text[i] >= '0' && text[i] <= '9'; };
+-  for (size_t i = 0; i < text.size(); ++i) {
+-    if (!digit(i)) continue;
+-    Number number{i, 0, 0};
+-    for (; digit(i); ++i, ++number.size) number.value = std::min(number.value * 10 + text[i] - '0', 10000);
+-    numbers.push_back(number);
+-  }
+-  return numbers;
+-}
+-
+ std::string WithoutNumbers(const std::string& text) {
+   std::string words;
+   std::copy_if(text.begin(), text.end(), std::back_inserter(words), [](char c) { return c < '0' || c > '9'; });
+@@ -116,19 +99,6 @@ void Renumber(std::string& text, uint32_t artifact, uint32_t sibling, const std:
+   }
+ }
+ 
+-// Puts one number in place of another, if the description has just the expected ones, in any order.
+-void Correct(std::string& text, std::vector<int> expected, int from, int to) {
+-  const std::vector<Number> numbers = Numbers(text);
+-  std::vector<int> values;
+-  for (const Number& number : numbers) values.push_back(number.value);
+-  std::sort(values.begin(), values.end());
+-  std::sort(expected.begin(), expected.end());
+-  if (values != expected || std::count(values.begin(), values.end(), from) != 1) return;
+-  for (const Number& number : numbers) {
+-    if (number.value == from) return void(text.replace(number.at, number.size, std::to_string(to)));
+-  }
+-}
+-
+ void MendText(uint32_t artifact, std::string& text) {
+   switch (artifact) {
+     // A wand has the cost of its spell when a combat begins, rounded up to whole rounds of the 2
+diff --git a/h4/src/game_text.h b/h4/src/game_text.h
+index 5897939895beaf6f9ecaf6abfdd5e6e4528cf714..c37fba887303682855ed29b8f122c53261eb6991 100644
+--- a/h4/src/game_text.h
++++ b/h4/src/game_text.h
+@@ -1,10 +1,12 @@
+ // Descriptions in the game's memory, for the files that correct them.
+ #pragma once
+ 
++#include <algorithm>
+ #include <cstdint>
+ #include <cstring>
+ #include <string>
+ #include <string_view>
++#include <vector>
+ 
+ #include "runtime/runtime.h"
+ 
+@@ -36,10 +38,74 @@ inline void WriteString(::recomp::Ctx& c, uint32_t string, const std::string& te
+   CallGuest(c, kAssign, {copy, uint32_t(text.size())});
+ }
+ 
++// A string of the game on its stack, for the arguments of a call. Before it, there have to be Registers
++// that put the stack back.
++class GuestString {
++ public:
++  explicit GuestString(::recomp::Ctx& c, const std::string& text = {}) : c_(c), at_(c.esp -= kSize) {
++    std::memset(GPtr(at_), 0, kSize);
++    if (!text.empty()) WriteString(c, at_, text);
++  }
++  ~GuestString() {
++    constexpr uint32_t kTidy = 0x401CE0;  // string::_Tidy(built), thiscall: frees the text
++    c_.ecx = at_;
++    CallGuest(c_, kTidy, {1});
++  }
++  GuestString(const GuestString&) = delete;
++  GuestString& operator=(const GuestString&) = delete;
++  uint32_t at() const { return at_; }
++
++ private:
++  static constexpr uint32_t kSize = 0x10;
++  ::recomp::Ctx& c_;
++  uint32_t at_;
++};
++
++// The text of a t_external_string, which the game loads when it's needed for the first time.
++inline std::string LoadedText(::recomp::Ctx& c, uint32_t external) {
++  constexpr uint32_t kIsLoaded = 0x10, kLoad = 0x713BF0;  // thiscall()
++  if (!Rd8(external + kIsLoaded)) {
++    const Registers registers(c);
++    c.ecx = external;
++    CallGuest(c, kLoad, {});
++  }
++  return ReadString(external);
++}
++
+ // For words, if they are there once. None of those that we look for are in another language.
+ inline void Replace(std::string& text, std::string_view from, std::string_view to) {
+   const size_t at = text.find(from);
+   if (at != std::string::npos && text.find(from, at + 1) == std::string::npos) text.replace(at, from.size(), to);
+ }
+ 
++struct Number {
++  size_t at, size;
++  int value;
++};
++
++inline std::vector<Number> Numbers(const std::string& text) {
++  std::vector<Number> numbers;
++  const auto digit = [&text](size_t i) { return i < text.size() && text[i] >= '0' && text[i] <= '9'; };
++  for (size_t i = 0; i < text.size(); ++i) {
++    if (!digit(i)) continue;
++    Number number{i, 0, 0};
++    for (; digit(i); ++i, ++number.size) number.value = std::min(number.value * 10 + text[i] - '0', 10000);
++    numbers.push_back(number);
++  }
++  return numbers;
++}
++
++// Puts one number in place of another, if the text has just the expected ones, in any order.
++inline void Correct(std::string& text, std::vector<int> expected, int from, int to) {
++  const std::vector<Number> numbers = Numbers(text);
++  std::vector<int> values;
++  for (const Number& number : numbers) values.push_back(number.value);
++  std::sort(values.begin(), values.end());
++  std::sort(expected.begin(), expected.end());
++  if (values != expected || std::count(values.begin(), values.end(), from) != 1) return;
++  for (const Number& number : numbers) {
++    if (number.value == from) return void(text.replace(number.at, number.size, std::to_string(to)));
++  }
++}
++
+ }  // namespace recomp::gen
+diff --git a/h4/src/skill_texts.cpp b/h4/src/skill_texts.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..427dc6b31cf567a8a30a02cab25f566910b08527
+--- /dev/null
++++ b/h4/src/skill_texts.cpp
+@@ -0,0 +1,88 @@
++// What the skills say about themselves, where it isn't so.
++//
++// Fifteen name a skill that they're needed for, and they aren't. For the Master level of a kind of
++// magic its second skill has to be Expert, and for the Grandmaster level Grandmaster, and the texts
++// of these levels say so too. But Advanced and Master claim the same. Master Combat claims what
++// Expert Combat does, and Expert Pathfinding what Master Pathfinding does. All the other sentences
++// agree with the game. So these fifteen go, in English.
++//
++// Grandmaster Melee divides the defense of creatures by 6, and says 4, as Master Melee does.
++//
++// The causes were found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
++
++#include <cstdint>
++#include <string>
++#include <string_view>
++
++#include "game_text.h"
++#include "runtime/runtime.h"
++
++namespace recomp::gen {
++
++void f_00855600_lifted(::recomp::Ctx& c);
++
++namespace {
++
++enum Skill : uint32_t {
++  kCombat = 1,
++  kMelee = 12,
++  kPathfinding = 15,
++  kHealing = 21,
++  kSpirituality = 22,
++  kEnchantment = 24,
++  kWizardry = 25,
++  kOccultism = 27,
++  kDemonology = 28,
++  kConjuration = 30,
++  kPyromancy = 31,
++  kHerbalism = 33,
++};
++enum Mastery : uint32_t { kAdvanced = 1, kExpert = 2, kMaster = 3, kGrandmaster = 4 };
++
++constexpr struct {
++  Skill skill;
++  Mastery mastery;
++  std::string_view claim;
++} kFalseClaims[] = {
++    {kCombat, kMaster, "Grandmaster Melee."},
++    {kPathfinding, kExpert, "Grandmaster Scouting."},
++    {kHealing, kMaster, "Grandmaster Life Magic."},
++    {kSpirituality, kAdvanced, " Master Life Magic."},
++    {kSpirituality, kMaster, "Grandmaster Life Magic."},
++    {kEnchantment, kMaster, "Grandmaster Order Magic."},
++    {kWizardry, kAdvanced, " Master Order Magic."},
++    {kWizardry, kMaster, "Grandmaster Order Magic."},
++    {kOccultism, kMaster, "Grandmaster Death Magic."},
++    {kDemonology, kAdvanced, " Master Death Magic."},
++    {kDemonology, kMaster, "Grandmaster Death Magic."},
++    {kConjuration, kMaster, "Grandmaster Chaos Magic."},
++    {kPyromancy, kAdvanced, " Master Chaos Magic."},
++    {kPyromancy, kMaster, "Grandmaster Chaos Magic."},
++    {kHerbalism, kMaster, "Grandmaster Nature Magic."},
++};
++
++// Takes out the sentence that ends with the claim, and the spaces before it.
++void Forget(std::string& text, std::string_view claim) {
++  const size_t at = text.find(claim);
++  if (at == std::string::npos) return;
++  const size_t before = text.rfind('.', at);
++  if (before == std::string::npos || text.find("require", before) > at) return;
++  text.erase(before + 1, at + claim.size() - before - 1);
++}
++
++}  // namespace
++
++// get_help_text(skill), cdecl: a new string, whose place comes first.
++void f_00855600(::recomp::Ctx& c) {
++  const uint32_t type = Rd32(Rd32(c.esp + 8)), mastery = Rd32(Rd32(c.esp + 8) + 4);
++  f_00855600_lifted(c);
++  const std::string text = ReadString(c.eax);
++  std::string mended = text;
++  for (const auto& wrong : kFalseClaims) {
++    if (wrong.skill == type && wrong.mastery == mastery) Forget(mended, wrong.claim);
++  }
++  if (type == kMelee && mastery == kGrandmaster) Correct(mended, {40, 4, 10}, 4, 6);
++  if (mended != text) WriteString(c, c.eax, mended);
++}
++
++}  // namespace recomp::gen
+diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
+index 142547c5f25facf390fa495f0791c54a1774c2a4..2f0c78460d4087b423c1e16dc3a2722dcaf587c3 100644
+--- a/web/CMakeLists.txt
++++ b/web/CMakeLists.txt
+@@ -148,6 +148,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/random_dwelling_guards.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/hero_namesakes.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/blacksmith_weapon.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/new_levels.cpp)
++target_sources(h4 PRIVATE ${H4_SRC}/skill_texts.cpp)
+ include(${H4_ROOT}/h4/cmake/ui_text.cmake)  # the app's words (h4/src/ui_text.h)
+ h4_ui_text(h4)
+ include(${H4_ROOT}/h4/cmake/ui_fonts.cmake)  # the settings' own fonts (h4/src/app_ui/text.h)

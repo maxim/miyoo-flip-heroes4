@@ -1,0 +1,85 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Fri, 1 Jan 2027 21:42:23 -0500
+Subject: [PATCH] Count the difficulty once beside a random hero
+
+When a map starts, the difficulty multiplies the creatures on it that
+belong to nobody. An army with a random hero is set up in two rounds,
+because that hero waits until the others are chosen. Its creatures
+were multiplied in both, so 80 became 720 on the highest level, and
+not 240.
+
+Nothing else that they do there depends on the round. Skip it after
+the first.
+
+The cause was found by sushi-shi's decompilation of the game,
+https://github.com/sushi-shi/homm4-decomp (CC0-1.0). The code is ours.
+
+diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
+index 208335ade8f893aec064f5b10a5462eee68dede2..cb21d889f87e36cbe79b0e528ef9f3fbbbcae13f 100644
+--- a/h4/CMakeLists.txt
++++ b/h4/CMakeLists.txt
+@@ -117,6 +117,7 @@ if(TARGET h4_lifted)
+   list(APPEND _h4_sources src/angels_count.cpp)
+   list(APPEND _h4_sources src/fight_rewards.cpp)
+   list(APPEND _h4_sources src/enemy_income.cpp)
++  list(APPEND _h4_sources src/random_hero_guards.cpp)
+   if(ANDROID OR IOS OR H4_DESKTOP_APP OR H4_WINDOWS_APP OR H4_SWITCH_APP)
+     # The in-app installer (src/install/installer.h): GOG download or the offline installer,
+     # unpacked by innoextract (platforms/deps.sh builds it into the prefix).
+diff --git a/h4/lifter.manifest b/h4/lifter.manifest
+index 44eecdf84eb6bbbca4ad4ed9539db7d9daea5b07..21d254134ccd78dacc9c55807fd54979a961942b 100644
+--- a/h4/lifter.manifest
++++ b/h4/lifter.manifest
+@@ -221,6 +221,9 @@ replace 00824330 script_combat
+ # The difficulty and the computer's income (src/enemy_income.cpp).
+ replace 004D8910 process_new_day
+ 
++# Creatures beside a random hero (src/random_hero_guards.cpp).
++replace 0063E240 creature_preplacement
++
+ # === The end of the restorations ===
+ 
+ # Dev instrumentation (src/debug_hooks.cpp; uncomment together with
+diff --git a/h4/src/random_hero_guards.cpp b/h4/src/random_hero_guards.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..ac94974ac8458babbf590a5a660b68c0d0b9fdd9
+--- /dev/null
++++ b/h4/src/random_hero_guards.cpp
+@@ -0,0 +1,24 @@
++// Creatures beside a random hero. When a map starts, the difficulty makes the creatures that stand on
++// it fewer or more. An army with a random hero is set up in two rounds, since a random hero waits for
++// the others, and its creatures were multiplied in both: instead of three times as many on the
++// highest level, there were nine times as many.
++//
++// The cause was found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
++
++#include <cstdint>
++
++#include "runtime/runtime.h"
++
++namespace recomp::gen {
++
++void f_0063E240_lifted(::recomp::Ctx& c);
++
++// bool t_creature::preplacement(map, round, player), thiscall. False means that it's done. Nothing else
++// in it depends on the round.
++void f_0063E240(::recomp::Ctx& c) {
++  if (Rd32(c.esp + 8) == 0) return f_0063E240_lifted(c);
++  c.eax = 0;
++  c.esp += 4 + 12;
++}
++
++}  // namespace recomp::gen
+diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
+index 363dffc15fba85cf7d8f34bafd87d9a76b584aa1..61d10485cd68c78cde814a6ce8dd40681813f1ff 100644
+--- a/web/CMakeLists.txt
++++ b/web/CMakeLists.txt
+@@ -140,6 +140,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/second_immortality.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/angels_count.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/fight_rewards.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/enemy_income.cpp)
++target_sources(h4 PRIVATE ${H4_SRC}/random_hero_guards.cpp)
+ include(${H4_ROOT}/h4/cmake/ui_text.cmake)  # the app's words (h4/src/ui_text.h)
+ h4_ui_text(h4)
+ include(${H4_ROOT}/h4/cmake/ui_fonts.cmake)  # the settings' own fonts (h4/src/app_ui/text.h)

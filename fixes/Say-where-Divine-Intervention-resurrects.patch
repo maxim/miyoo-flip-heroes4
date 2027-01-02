@@ -1,0 +1,63 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Fri, 1 Jan 2027 22:04:08 -0500
+Subject: [PATCH] Say where Divine Intervention resurrects
+
+Divine Intervention says that it heals all friendly targets and
+resurrects slain heroes. In a battle it does both. On the map it heals
+the living and leaves the dead. Nothing in the game shows which was
+meant there, so the effect stays and the text says it.
+
+The cause was found by sushi-shi's decompilation of the game,
+https://github.com/sushi-shi/homm4-decomp (CC0-1.0). The code is ours.
+
+diff --git a/h4/lifter.manifest b/h4/lifter.manifest
+index a0e970cf3254724cc4bad23e6f90f3f6b25e5e35..82dfce144eddace84d0fa8c4415354f388e88cc4 100644
+--- a/h4/lifter.manifest
++++ b/h4/lifter.manifest
+@@ -193,7 +193,7 @@ replace 00652660 copy_bonuses
+ # What places on the map say (src/place_texts.cpp).
+ replace 00450420 add_place_text
+ 
+-# What three spells say (src/spell_texts.cpp).
++# What four spells say (src/spell_texts.cpp).
+ replace 00864C70 get_spell_help
+ 
+ # Cover where nothing stands any more (src/gone_cover.cpp).
+diff --git a/h4/src/spell_texts.cpp b/h4/src/spell_texts.cpp
+index 6d3790481e987e6bf42f90f545d71062c59a78cc..9eff760e59342ad4eca7a991f7d8889e35a1d99c 100644
+--- a/h4/src/spell_texts.cpp
++++ b/h4/src/spell_texts.cpp
+@@ -1,4 +1,4 @@
+-// What three spells say of themselves. Nothing shows which was meant, so the effects stay. Only the
++// What four spells say of themselves. Nothing shows which was meant, so the effects stay. Only the
+ // English words change.
+ //
+ // Strength says melee damage, and raises all damage of its target, from afar too. Giant Strength, Dragon
+@@ -9,6 +9,9 @@
+ // Quicksand says that its size follows the level of the caster. It's 20 square feet at any level, and more
+ // only with Meditation, which strengthens all spells of Nature Magic.
+ //
++// Divine Intervention says that it resurrects slain heroes, and does so in battles. On the map it heals the
++// living.
++//
+ // The causes were found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
+ 
+ #include <cstdint>
+@@ -23,13 +26,15 @@ void f_00864C70_lifted(::recomp::Ctx& c);
+ 
+ // get_spell_help(spell), cdecl: a new string, whose place comes first.
+ void f_00864C70(::recomp::Ctx& c) {
+-  constexpr uint32_t kDisplacement = 28, kQuicksand = 123, kStrength = 153;
++  constexpr uint32_t kDisplacement = 28, kDivineIntervention = 30, kQuicksand = 123, kStrength = 153;
+   const uint32_t spell = Rd32(c.esp + 8);
+   f_00864C70_lifted(c);
+   const std::string text = ReadString(c.eax);
+   std::string mended = text;
+   if (spell == kStrength) Replace(mended, "melee damage", "damage");
+   if (spell == kDisplacement) Replace(mended, "move 2 yards", "move up to 8 feet");
++  if (spell == kDivineIntervention)
++    Replace(mended, ", and resurrects slain heroes", ".  In battle it also resurrects slain heroes");
+   if (spell == kQuicksand) {
+     Replace(mended, "a patch of quicksand, the size of which is based on the caster's level.",
+             "20 square feet of quicksand, and more for a caster with Meditation.");

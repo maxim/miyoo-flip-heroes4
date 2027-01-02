@@ -1,0 +1,95 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Fri, 1 Jan 2027 21:49:03 -0500
+Subject: [PATCH] Show the Cartographer's own texts
+
+A Cartographer's Tower told of the long way up and the fine view, like
+the lookout towers, and not a word about the maps. It has texts of its
+own, for the first visit and for later ones, that the game never
+showed.
+
+The cause was found by sushi-shi's decompilation of the game,
+https://github.com/sushi-shi/homm4-decomp (CC0-1.0). The code is ours.
+
+diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
+index aa8311e8a39e8fca43190b6635ee912723375d91..9ab0fd1b448b9e594e67f80526a09700a6000711 100644
+--- a/h4/CMakeLists.txt
++++ b/h4/CMakeLists.txt
+@@ -126,6 +126,7 @@ if(TARGET h4_lifted)
+   list(APPEND _h4_sources src/blacksmith_weapon.cpp)
+   list(APPEND _h4_sources src/new_levels.cpp)
+   list(APPEND _h4_sources src/skill_texts.cpp)
++  list(APPEND _h4_sources src/cartographer_text.cpp)
+   list(APPEND _h4_sources src/creature_movement.cpp)
+   list(APPEND _h4_sources src/shown_growth.cpp)
+   list(APPEND _h4_sources src/dialog_sounds.cpp)
+diff --git a/h4/lifter.manifest b/h4/lifter.manifest
+index e72aaadc931f4f8ebd787bd40bc4588e9402c67f..2a21d49e10fc2bcb94e7b04dea18bbaa5816a310 100644
+--- a/h4/lifter.manifest
++++ b/h4/lifter.manifest
+@@ -252,6 +252,9 @@ replace 00853B60 get_primary_skill
+ # What the skills say that they're needed for (src/skill_texts.cpp).
+ replace 00855600 get_skill_help
+ 
++# The Cartographer's own text (src/cartographer_text.cpp).
++replace 008425E0 cartographer_dialog
++
+ # The numbers of creatures for sale (src/creature_movement.cpp).
+ replace 005C5C00 update_creature_stats
+ replace 007F99C0 recruit_dialog_stats
+diff --git a/h4/src/cartographer_text.cpp b/h4/src/cartographer_text.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..c90e0ff735245a38b44efbcf21c7e6f1f67c46e4
+--- /dev/null
++++ b/h4/src/cartographer_text.cpp
+@@ -0,0 +1,38 @@
++// At the Cartographer's Tower one read the text of the lookout towers, about the long way up. The
++// Cartographer has two texts of their own, for the first visit and for later ones, and nobody asked
++// for them.
++//
++// The cause was found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
++
++#include <cstdint>
++#include <string>
++
++#include "game_text.h"
++#include "runtime/runtime.h"
++
++namespace recomp::gen {
++
++void f_008425E0_lifted(::recomp::Ctx& c);
++
++// t_cartographer::show_dialog(visited, place), thiscall
++void f_008425E0(::recomp::Ctx& c) {
++  constexpr uint32_t kFirstVisit = 0xAC3C08, kLaterVisit = 0xAC3BF0;  // the towers', loaded late
++  constexpr uint32_t kGetText = 0x875CD0;                             // (place for it, key), thiscall
++  const bool was_here = Rd8(c.esp + 4) != 0;
++  const uint32_t tower = was_here ? kLaterVisit : kFirstVisit;
++  const std::string of_tower = LoadedText(c, tower);
++  std::string own;
++  {
++    const Registers registers(c);
++    const uint32_t cartographer = c.ecx;
++    const GuestString key(c, was_here ? "Empty" : "Initial"), text(c);
++    c.ecx = cartographer;
++    CallGuest(c, kGetText, {text.at(), key.at()});
++    own = ReadString(text.at());
++  }
++  if (!own.empty()) WriteString(c, tower, own);
++  f_008425E0_lifted(c);
++  if (!own.empty()) WriteString(c, tower, of_tower);
++}
++
++}  // namespace recomp::gen
+diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
+index e8dc5d5ec23e6010743852a9b704f4ac245928ac..c0adf6288632fd1bd7d5a4587b363d2ebfd23334 100644
+--- a/web/CMakeLists.txt
++++ b/web/CMakeLists.txt
+@@ -149,6 +149,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/hero_namesakes.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/blacksmith_weapon.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/new_levels.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/skill_texts.cpp)
++target_sources(h4 PRIVATE ${H4_SRC}/cartographer_text.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/creature_movement.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/shown_growth.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/dialog_sounds.cpp)

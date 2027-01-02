@@ -1,0 +1,57 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Fri, 1 Jan 2027 22:04:07 -0500
+Subject: [PATCH] Keep the tired tired when others join them
+
+In the window of two armies, each step from one to the other costs
+movement, and the way back returns it. Rested creatures put onto tired
+ones became tired with them, but the whole price was noted for the way
+back. So at home all of them had movement again that the tired ones
+never had.
+
+What's noted now is only what the group really lost by the step. When
+two groups join, the game always gives both the lower movement.
+
+The cause was found by sushi-shi's decompilation of the game,
+https://github.com/sushi-shi/homm4-decomp (CC0-1.0). The code is ours.
+
+diff --git a/h4/src/split_return.cpp b/h4/src/split_return.cpp
+index 8bea8cf3aa446d1ea1366e0b478bc8e672ed1c4d..3726412eb0ba04a4b9f9f2250de4bad0fe84a305 100644
+--- a/h4/src/split_return.cpp
++++ b/h4/src/split_return.cpp
+@@ -3,10 +3,17 @@
+ // where the dragged ones came from. It uses the slot they leave instead, in the other army: whoever
+ // stood there was overwritten. Within one army they went straight back and nothing changed.
+ //
++// Whoever goes to another army pays for the step, and gets it back with the way home. When a rested
++// group joined creatures who had no movement left, all of them had none, but the whole price was noted:
++// going home they got it, and could walk on. What the joined group lost by the steps is all that's noted
++// now. The game compares with a whole day's movement, where what's left of it belongs.
++//
+ // The cause was found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
+ 
++#include <algorithm>
+ #include <cstdint>
+ 
++#include "army_stacks.h"
+ #include "runtime/runtime.h"
+ 
+ namespace recomp::gen {
+@@ -18,8 +25,17 @@ void f_00646680(::recomp::Ctx& c) {
+   constexpr uint32_t kGoBack = 0x646BB6;  // returns into 0x6467F0, where some go back
+   constexpr uint32_t kSlot = 8;           // from esp, the second argument
+   constexpr uint32_t kOriginSlot = 0x14 + 0x28;  // above the arguments, in the dialog's own frame
++  constexpr uint32_t kArmy = 0xD0, kCharge = 0x154, kSlotSize = 60;  // of the window, and the price noted
+   if (Rd32(c.esp) == kGoBack) Wr32(c.esp + kSlot, Rd32(c.esp + kOriginSlot));
++
++  const uint32_t window = c.ecx, slot = Rd32(c.esp + kSlot), charge = window + kCharge + kSlotSize * slot;
++  const int32_t cost = int32_t(Rd32(c.esp + 12)), before = int32_t(Rd32(charge));
++  const uint32_t stays = armies::StackAt(Rd32(window + kArmy), slot);
++  const bool join = cost > 0 && armies::NumberOf(c, stays);
++  const float left = armies::MovementOf(stays), comes = armies::MovementOf(Rd32(c.esp + 4));
++  c.ecx = window;
+   f_00646680_lifted(c);
++  if (join) Wr32(charge, uint32_t(std::clamp(int32_t(std::min(left + before, comes) - std::min(left, comes - cost)), 0, cost)));
+ }
+ 
+ }  // namespace recomp::gen

@@ -16,10 +16,10 @@ The cause was found by sushi-shi's decompilation of the game,
 https://github.com/sushi-shi/homm4-decomp (CC0-1.0). The code is ours.
 
 diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
-index 65324ff547283e8b52853c460bc4040bf436f14e..de4bf3c98affb0c66aeaa7efb17f2716a6605061 100644
+index 9bb06b5b663c12a77c46f780357cb49a6173580c..70d790eff4e7392d7fa9a51fad3ffead27f2bf29 100644
 --- a/h4/CMakeLists.txt
 +++ b/h4/CMakeLists.txt
-@@ -78,6 +78,7 @@ if(TARGET h4_lifted)
+@@ -90,6 +90,7 @@ if(TARGET h4_lifted)
    list(APPEND _h4_sources src/armageddon_cost.cpp)
    list(APPEND _h4_sources src/second_strike.cpp)
    list(APPEND _h4_sources src/own_mirror.cpp)
@@ -28,10 +28,10 @@ index 65324ff547283e8b52853c460bc4040bf436f14e..de4bf3c98affb0c66aeaa7efb17f2716
      # The in-app installer (src/install/installer.h): GOG download or the offline installer,
      # unpacked by innoextract (platforms/deps.sh builds it into the prefix).
 diff --git a/h4/lifter.manifest b/h4/lifter.manifest
-index 1582432f693bb531b190cdc30897daf8dfde818b..b207a3d0031760a1447983167b78288a8a64e9b6 100644
+index b8f3441877780803d1e588bdc7100460892eab7c..2f2b14c3a1ccc3691733395e8f26f17789aaeef1 100644
 --- a/h4/lifter.manifest
 +++ b/h4/lifter.manifest
-@@ -103,6 +103,9 @@ replace 0056F290 melee_retaliation
+@@ -128,6 +128,9 @@ replace 0056F290 melee_retaliation
  # Magic Mirror and the spells of its own side (src/own_mirror.cpp).
  replace 00575BB0 add_action
  
@@ -80,10 +80,10 @@ index 0000000000000000000000000000000000000000..3cbc00798be8f6a7187c71f5553cc143
 +
 +}  // namespace recomp::gen
 diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
-index 4a5758996676c33730c273805f0a2e059bdb8004..f0324f8beb8768f33b0efa266a8cdb90ae76fe8b 100644
+index 8b25101d182ce0b7ef59537a89c2637ab01915d8..0fb87dbc2d9849aa97afb38830c3d2d415547bb3 100644
 --- a/web/CMakeLists.txt
 +++ b/web/CMakeLists.txt
-@@ -101,6 +101,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/sanctuary_heroes.cpp)
+@@ -113,6 +113,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/sanctuary_heroes.cpp)
  target_sources(h4 PRIVATE ${H4_SRC}/armageddon_cost.cpp)
  target_sources(h4 PRIVATE ${H4_SRC}/second_strike.cpp)
  target_sources(h4 PRIVATE ${H4_SRC}/own_mirror.cpp)

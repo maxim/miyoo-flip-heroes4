@@ -1,0 +1,85 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Fri, 1 Jan 2027 21:49:04 -0500
+Subject: [PATCH] Say how much the Summoner calls for
+
+The class promised 20 points of experience in creatures each day and
+brought 10. It gives one more level of Summoning, and each level
+counts for 10. Nothing shows which was meant, so the effect stays.
+
+The cause was found by sushi-shi's decompilation of the game,
+https://github.com/sushi-shi/homm4-decomp (CC0-1.0). The code is ours.
+
+diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
+index 0d8277fa735b094e4df2eae3d7441985afcb7d43..01dade389fade10b4ba1e5836c150d7467591516 100644
+--- a/h4/CMakeLists.txt
++++ b/h4/CMakeLists.txt
+@@ -127,6 +127,7 @@ if(TARGET h4_lifted)
+   list(APPEND _h4_sources src/new_levels.cpp)
+   list(APPEND _h4_sources src/skill_texts.cpp)
+   list(APPEND _h4_sources src/route_text.cpp)
++  list(APPEND _h4_sources src/class_texts.cpp)
+   list(APPEND _h4_sources src/cartographer_text.cpp)
+   list(APPEND _h4_sources src/trading_post_text.cpp)
+   list(APPEND _h4_sources src/creature_movement.cpp)
+diff --git a/h4/lifter.manifest b/h4/lifter.manifest
+index a455de80c9b41f9ccd5e05a0590218db8387b385..0f8529ab1d1897716ba72d789dfd96bd246b36ee 100644
+--- a/h4/lifter.manifest
++++ b/h4/lifter.manifest
+@@ -255,6 +255,9 @@ replace 00855600 get_skill_help
+ # What a caravan without a route says (src/route_text.cpp).
+ replace 0068F1F0 update_caravan_text
+ 
++# What the class of the Summoner says (src/class_texts.cpp).
++replace 00737AF0 get_class_description
++
+ # The Cartographer's own text (src/cartographer_text.cpp).
+ replace 008425E0 cartographer_dialog
+ 
+diff --git a/h4/src/class_texts.cpp b/h4/src/class_texts.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..c7c20c58d43243065c243cab63d28be572985ed5
+--- /dev/null
++++ b/h4/src/class_texts.cpp
+@@ -0,0 +1,29 @@
++// The Summoner calls for 10 more points of experience in creatures each day, and said 20. The class
++// gives one more level of Summoning, and the texts of that skill count 10 for each. Nothing shows
++// which was meant, so the effect stays.
++//
++// The cause was found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
++
++#include <cstdint>
++#include <string>
++
++#include "game_text.h"
++#include "runtime/runtime.h"
++
++namespace recomp::gen {
++
++void f_00737AF0_lifted(::recomp::Ctx& c);
++
++// get_class_description(class), cdecl: a new string, whose place comes first.
++void f_00737AF0(::recomp::Ctx& c) {
++  constexpr uint32_t kSummoner = 40;
++  const uint32_t hero_class = Rd32(c.esp + 8);
++  f_00737AF0_lifted(c);
++  if (hero_class != kSummoner) return;
++  const std::string text = ReadString(c.eax);
++  std::string mended = text;
++  Correct(mended, {20}, 20, 10);
++  if (mended != text) WriteString(c, c.eax, mended);
++}
++
++}  // namespace recomp::gen
+diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
+index 7b6fae756bebb403e50dcba1367d6e71a77e8430..0562a5ca3b62ed0fea566b4f9ee0a11de9ce40b4 100644
+--- a/web/CMakeLists.txt
++++ b/web/CMakeLists.txt
+@@ -150,6 +150,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/blacksmith_weapon.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/new_levels.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/skill_texts.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/route_text.cpp)
++target_sources(h4 PRIVATE ${H4_SRC}/class_texts.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/cartographer_text.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/trading_post_text.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/creature_movement.cpp)

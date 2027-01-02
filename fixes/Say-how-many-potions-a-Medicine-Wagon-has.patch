@@ -1,0 +1,45 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Fri, 1 Jan 2027 21:49:04 -0500
+Subject: [PATCH] Say how many potions a Medicine Wagon has
+
+"A potion or two", it said, and there are two or three. Nothing shows
+which was meant, so the effect stays.
+
+The cause was found by sushi-shi's decompilation of the game,
+https://github.com/sushi-shi/homm4-decomp (CC0-1.0). The code is ours.
+
+diff --git a/h4/src/place_texts.cpp b/h4/src/place_texts.cpp
+index 149c0cb6573337de6c351c1f96e2536ecb4417be..8740d872681eb85871b44df979c20d232f85ea05 100644
+--- a/h4/src/place_texts.cpp
++++ b/h4/src/place_texts.cpp
+@@ -13,6 +13,8 @@
+ // and they add so much to what the hero has. That's how they were made: the hero remembers which share
+ // the day has brought, and another such place adds only what its own share has on top.
+ //
++// Medicine Wagon: "a potion or two", and it has two or three. Nothing shows which was meant.
++//
+ // Sulfur Vein: 20 wood, if the player has too little, and 10 before and after that. It takes 10.
+ //
+ // The cause was found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
+@@ -30,10 +32,10 @@ void f_00450420_lifted(::recomp::Ctx& c);
+ // t_major_type_strings::add(kind, side, key, text), thiscall: a row of the table of places. The text is
+ // a copy, which is stored.
+ void f_00450420(::recomp::Ctx& c) {
+-  constexpr uint32_t kBuoy = 11, kIdol = 35, kManaPlace = 40, kSeaSanctuary = 55;
++  constexpr uint32_t kBuoy = 11, kIdol = 35, kManaPlace = 40, kMedicineWagon = 42, kSeaSanctuary = 55;
+   const uint32_t place = Rd32(c.ecx), kind = Rd32(c.esp + 4), string = Rd32(c.esp + 16);
+   const bool is_sulfur_vein = ReadString(kind) == "sulfur_vein";
+-  if (place == kBuoy || place == kIdol || place == kManaPlace || place == kSeaSanctuary ||
++  if (place == kBuoy || place == kIdol || place == kManaPlace || place == kMedicineWagon || place == kSeaSanctuary ||
+       is_sulfur_vein) {
+     const std::string text = ReadString(string);
+     std::string mended = text;
+@@ -47,6 +49,7 @@ void f_00450420(::recomp::Ctx& c) {
+       mended += "  The shelter costs 200 gold per day.";
+     }
+     if (place == kManaPlace) Replace(mended, "spell points to %percentage", "spell points by %percentage");
++    if (place == kMedicineWagon) Replace(mended, "a potion or two", "two or three potions");
+     if (is_sulfur_vein) Correct(mended, {4000, 20}, 20, 10);
+     if (mended != text) WriteString(c, string, mended);
+   }

@@ -1,0 +1,96 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Fri, 1 Jan 2027 22:04:06 -0500
+Subject: [PATCH] Keep dead heroes out of schools
+
+A hero who had fallen was offered the lessons of a Magic University
+and of the schools in a town, and learned them for 2,000 gold each.
+
+The window lists all heroes of the army and never asks who is alive.
+Every other place that teaches does, and the university itself sends
+an army away if all its heroes are dead. The computer paid for its
+dead heroes as well, and doesn't now.
+
+The cause was found by sushi-shi's decompilation of the game,
+https://github.com/sushi-shi/homm4-decomp (CC0-1.0). The code is ours.
+
+diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
+index aee046653f0060489748a8252923652a3dacda41..40799380d6cafedf97bb26b65a84c75ee998150b 100644
+--- a/h4/CMakeLists.txt
++++ b/h4/CMakeLists.txt
+@@ -158,6 +158,7 @@ if(TARGET h4_lifted)
+   list(APPEND _h4_sources src/lodge_movement.cpp)
+   list(APPEND _h4_sources src/visit_again.cpp)
+   list(APPEND _h4_sources src/tavern_week.cpp)
++  list(APPEND _h4_sources src/dead_students.cpp)
+   if(ANDROID OR IOS OR H4_DESKTOP_APP OR H4_WINDOWS_APP OR H4_SWITCH_APP)
+     # The in-app installer (src/install/installer.h): GOG download or the offline installer,
+     # unpacked by innoextract (platforms/deps.sh builds it into the prefix).
+diff --git a/h4/lifter.manifest b/h4/lifter.manifest
+index ea2a4153d4e5e8267409647676e9e85a85e3a890..9c9ea61b2e80a76b3c7cd2f482494aa78a290af0 100644
+--- a/h4/lifter.manifest
++++ b/h4/lifter.manifest
+@@ -356,6 +356,10 @@ replace 004489E0 get_booster_help
+ # The week of a tavern on the map (src/tavern_week.cpp).
+ replace 004705E0 visit_tavern
+ 
++# Dead heroes at universities (src/dead_students.cpp).
++replace 0083D7F0 open_seminary
++replace 007660A0 visit_university
++
+ # === The end of the restorations ===
+ 
+ # Dev instrumentation (src/debug_hooks.cpp; uncomment together with
+diff --git a/h4/src/dead_students.cpp b/h4/src/dead_students.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..eeaaeeaba2109938d1a302783ea7e963a92972b6
+--- /dev/null
++++ b/h4/src/dead_students.cpp
+@@ -0,0 +1,35 @@
++// A hero who had fallen in battle was offered the lessons of a Magic University and of a town's
++// school, and learned them for 2,000 gold each. At every other place that teaches, the dead learn nothing, and
++// this one turns armies away whose heroes are all dead. Nor does the computer pay for its dead now.
++//
++// The cause was found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
++
++#include <cstdint>
++
++#include "army_stacks.h"
++#include "runtime/runtime.h"
++
++namespace recomp::gen {
++
++void f_0083D7F0_lifted(::recomp::Ctx& c);
++void f_007660A0_lifted(::recomp::Ctx& c);
++
++// t_seminary_window(creatures, other_creatures, ...), thiscall: copies the heroes of both.
++void f_0083D7F0(::recomp::Ctx& c) {
++  const uint32_t window = c.ecx;
++  const armies::WithoutDead here(c, Rd32(c.esp + 4)), other(c, Rd32(c.esp + 8));
++  c.ecx = window;
++  f_0083D7F0_lifted(c);
++}
++
++// t_magic_university::activate_trigger(army, point, direction, frame), thiscall. The computer's heroes
++// learn right here, without a window.
++void f_007660A0(::recomp::Ctx& c) {
++  const uint32_t place = c.ecx, army = Rd32(c.esp + 4);
++  const uint32_t owner = armies::OwnerOf(c, army);
++  const armies::WithoutDead living(c, owner && armies::IsComputer(owner) ? army + armies::kCreatures : 0);
++  c.ecx = place;
++  f_007660A0_lifted(c);
++}
++
++}  // namespace recomp::gen
+diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
+index f3d39d74e9c6338a40d339b447e75b861b576601..cfcb63781be66cbafd4706910e30c76277170033 100644
+--- a/web/CMakeLists.txt
++++ b/web/CMakeLists.txt
+@@ -181,6 +181,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/catapult_range.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/lodge_movement.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/visit_again.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/tavern_week.cpp)
++target_sources(h4 PRIVATE ${H4_SRC}/dead_students.cpp)
+ include(${H4_ROOT}/h4/cmake/ui_text.cmake)  # the app's words (h4/src/ui_text.h)
+ h4_ui_text(h4)
+ include(${H4_ROOT}/h4/cmake/ui_fonts.cmake)  # the settings' own fonts (h4/src/app_ui/text.h)

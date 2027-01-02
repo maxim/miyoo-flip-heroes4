@@ -1,0 +1,85 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Fri, 1 Jan 2027 21:44:24 -0500
+Subject: [PATCH] Go on after smoke that finds no room
+
+A cloud of smoke tells the battle when it's done, so that the next
+creature can act. At the edge of the battlefield there may be no room
+for the cloud, and then nobody told it. If the throw had also taken
+longer than the rest of the caster's own movement, nobody ever acted
+again, and the battle could only be left by ending the game.
+
+Now the battle is asked to go on in that case, too.
+
+The cause was found by sushi-shi's decompilation of the game,
+https://github.com/sushi-shi/homm4-decomp (CC0-1.0). The code is ours.
+
+diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
+index 7231330081b3e2c15bc3beab83b9d76e7426cd1e..630d4ca546d6073e961504658fe31b6b31e0991a 100644
+--- a/h4/CMakeLists.txt
++++ b/h4/CMakeLists.txt
+@@ -83,6 +83,7 @@ if(TARGET h4_lifted)
+   list(APPEND _h4_sources src/town_gate.cpp)
+   list(APPEND _h4_sources src/full_disk.cpp)
+   list(APPEND _h4_sources src/keep_victory.cpp)
++  list(APPEND _h4_sources src/smoke_goes_on.cpp)
+   if(ANDROID OR IOS OR H4_DESKTOP_APP OR H4_WINDOWS_APP OR H4_SWITCH_APP)
+     # The in-app installer (src/install/installer.h): GOG download or the offline installer,
+     # unpacked by innoextract (platforms/deps.sh builds it into the prefix).
+diff --git a/h4/lifter.manifest b/h4/lifter.manifest
+index 23f5b9ac893be7a6db488c21841f1067d197fe6a..f1678a7e242dcc2988c12a583693b00b4453597b 100644
+--- a/h4/lifter.manifest
++++ b/h4/lifter.manifest
+@@ -108,6 +108,9 @@ replace 007413E0 high_scores_name
+ # "Cancel" in front of the next map of a campaign (src/keep_victory.cpp).
+ replace 00679200 cancel_clicked
+ 
++# The next turn after a cloud of smoke without room (src/smoke_goes_on.cpp).
++replace 0087B150 smoke_lands
++
+ # Dev instrumentation (src/debug_hooks.cpp; uncomment together with
+ # H4_DEBUG_HOOKS=ON):
+ # replace 008D0F20 modal_pump
+diff --git a/h4/src/smoke_goes_on.cpp b/h4/src/smoke_goes_on.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..a7c48b763853d5445c5646f1e51bbcff2eb929ba
+--- /dev/null
++++ b/h4/src/smoke_goes_on.cpp
+@@ -0,0 +1,25 @@
++// A cloud of smoke that finds no room at the edge of the battlefield. The game counts on the cloud to
++// say when it's done, so that the next creature can act. Without a cloud nobody said so. If the throw
++// had also lasted longer than the caster's own movement, the fight stood still for good. Now it's asked
++// once more how far things are. That does nothing as long as something still moves.
++//
++// The cause was found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
++
++#include <cstdint>
++
++#include "runtime/runtime.h"
++
++namespace recomp::gen {
++
++void f_0087B150_lifted(::recomp::Ctx& c);
++
++// t_summon_smoke::impact(caster, position), thiscall: the flask has landed.
++void f_0087B150(::recomp::Ctx& c) {
++  constexpr uint32_t kBattlefield = 0x24, kUpdateState = 0x56B310;
++  const uint32_t field = Rd32(c.ecx + kBattlefield);
++  f_0087B150_lifted(c);
++  c.ecx = field;
++  CallGuest(c, kUpdateState, {});
++}
++
++}  // namespace recomp::gen
+diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
+index b96872518921582aad93f77d3b9f076ecfd80522..18aed26453be70f1f1979eec05310d58911f73bc 100644
+--- a/web/CMakeLists.txt
++++ b/web/CMakeLists.txt
+@@ -106,6 +106,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/rough_ground.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/town_gate.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/full_disk.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/keep_victory.cpp)
++target_sources(h4 PRIVATE ${H4_SRC}/smoke_goes_on.cpp)
+ include(${H4_ROOT}/h4/cmake/ui_text.cmake)  # the app's words (h4/src/ui_text.h)
+ h4_ui_text(h4)
+ include(${H4_ROOT}/h4/cmake/ui_fonts.cmake)  # the settings' own fonts (h4/src/app_ui/text.h)

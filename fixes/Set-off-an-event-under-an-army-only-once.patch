@@ -1,0 +1,95 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Fri, 1 Jan 2027 21:43:57 -0500
+Subject: [PATCH] Set off an event under an army only once
+
+An army remembers where it last set off what lies under it. The reader
+of saved games noted that place before the army had one. So after
+loading, closing the army's window set off an event or a Quest Gate
+under it once more.
+
+Give a loaded army its place. Those that still wait for their event,
+as at the beginning of a map, are in the notes of the save.
+
+The cause was found by sushi-shi's decompilation of the game,
+https://github.com/sushi-shi/homm4-decomp (CC0-1.0). The code is ours.
+
+diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
+index 7b669a30fb7b30a9240611b992d741794d30c899..ae628f9e94be87863aab6858cc3d0c8f1dd9c781 100644
+--- a/h4/CMakeLists.txt
++++ b/h4/CMakeLists.txt
+@@ -74,6 +74,7 @@ if(TARGET h4_lifted)
+   list(APPEND _h4_sources src/silent_prologue.cpp)
+   list(APPEND _h4_sources src/saved_notes.cpp)
+   list(APPEND _h4_sources src/army_sleeps.cpp)
++  list(APPEND _h4_sources src/event_under_army.cpp)
+   if(ANDROID OR IOS OR H4_DESKTOP_APP OR H4_WINDOWS_APP OR H4_SWITCH_APP)
+     # The in-app installer (src/install/installer.h): GOG download or the offline installer,
+     # unpacked by innoextract (platforms/deps.sh builds it into the prefix).
+diff --git a/h4/src/event_under_army.cpp b/h4/src/event_under_army.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..67126559909a2115231970e8ef65c15e7baf0f35
+--- /dev/null
++++ b/h4/src/event_under_army.cpp
+@@ -0,0 +1,49 @@
++// An army remembers where it last set off what lies under it, so that nothing happens twice while it
++// stands there. The reader of saved games noted that place before the army had one. So after loading, an
++// event or a Quest Gate under it happened once more as soon as its window was closed.
++//
++// Now an army that's loaded has had what lies under it. The few that haven't, like one that begins a map
++// on top of an event, are in the notes of the save.
++//
++// The cause was found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
++
++#include <set>
++
++#include "saved_notes.h"
++
++namespace {
++using namespace h4;
++using recomp::Rd32, recomp::Rd8, recomp::Wr32, recomp::Wr8;
++constexpr uint32_t kPlace = 0x38, kHappenedAt = 0x150;  // in an army: row, column, level, on a bridge(1)
++constexpr uint32_t kOnBridge = 12, kNowhere = ~0u;
++constexpr uint32_t kBase = 0x04, kGetOwner = 0x24;  // where the part of an army with its owner is
++
++bool Happened(uint32_t army) {
++  for (uint32_t i = 0; i < kOnBridge; i += 4)
++    if (Rd32(army + kPlace + i) != Rd32(army + kHappenedAt + i)) return false;
++  return Rd8(army + kPlace + kOnBridge) == Rd8(army + kHappenedAt + kOnBridge);
++}
++
++bool HasOwner(const SavedGame& game, uint32_t army) {
++  const uint32_t part = army + kBase + Rd32(Rd32(army + kBase) + 8);
++  return int32_t(game.Call(Rd32(Rd32(part) + kGetOwner), part)) >= 0;
++}
++
++const SavedNote note("TRIG",
++    [](const SavedGame& game, NoteWriter& out) {
++      game.EachThing(kArmyThing, [&](uint32_t thing) {
++        const uint32_t army = thing - kArmyBefore;
++        if (!Happened(army) && HasOwner(game, army)) out.Word(ThingId(thing));
++      });
++    },
++    [](const SavedGame& game, NoteReader* in) {
++      std::set<uint32_t> waiting;
++      while (in && in->More()) waiting.insert(in->Word());
++      game.EachThing(kArmyThing, [&](uint32_t thing) {
++        const uint32_t army = thing - kArmyBefore;
++        for (uint32_t i = 0; i < kOnBridge; i += 4) Wr32(army + kHappenedAt + i, Rd32(army + kPlace + i));
++        Wr8(army + kHappenedAt + kOnBridge, Rd8(army + kPlace + kOnBridge));
++        if (waiting.count(ThingId(thing))) Wr32(army + kHappenedAt, kNowhere);
++      });
++    });
++}  // namespace
+diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
+index 9ddab50fb5f5ca34dee1b731bf38496180b3c3c8..2e8ded8c92d67079be5338c95da5a1ddeaa4754f 100644
+--- a/web/CMakeLists.txt
++++ b/web/CMakeLists.txt
+@@ -97,6 +97,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/overview_selection.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/silent_prologue.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/saved_notes.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/army_sleeps.cpp)
++target_sources(h4 PRIVATE ${H4_SRC}/event_under_army.cpp)
+ include(${H4_ROOT}/h4/cmake/ui_text.cmake)  # the app's words (h4/src/ui_text.h)
+ h4_ui_text(h4)
+ include(${H4_ROOT}/h4/cmake/ui_fonts.cmake)  # the settings' own fonts (h4/src/app_ui/text.h)

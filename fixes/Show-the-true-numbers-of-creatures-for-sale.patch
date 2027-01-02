@@ -1,0 +1,127 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Fri, 1 Jan 2027 21:49:03 -0500
+Subject: [PATCH] Show the true numbers of creatures for sale
+
+A bandit for sale had 27 movement, and then went 9 steps in a fight.
+The two windows that sell creatures counted the small cells of the
+battlefield, of which three are a step. The window of a creature in
+combat and the texts of spells and artifacts count steps.
+
+The window for a single kind also cut off attack and defense, where
+all others round them. So 31 of 74 creatures had one too little.
+
+The cause was found by sushi-shi's decompilation of the game,
+https://github.com/sushi-shi/homm4-decomp (CC0-1.0). The code is ours.
+
+diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
+index cf385b27f7601d4b659dc4c0dde5f2ff1dd8561e..23abf673e3348f8e8bb5352b1b54ac427a312c86 100644
+--- a/h4/CMakeLists.txt
++++ b/h4/CMakeLists.txt
+@@ -126,6 +126,7 @@ if(TARGET h4_lifted)
+   list(APPEND _h4_sources src/blacksmith_weapon.cpp)
+   list(APPEND _h4_sources src/new_levels.cpp)
+   list(APPEND _h4_sources src/skill_texts.cpp)
++  list(APPEND _h4_sources src/creature_movement.cpp)
+   list(APPEND _h4_sources src/dialog_sounds.cpp)
+   list(APPEND _h4_sources src/mine_sounds.cpp)
+   list(APPEND _h4_sources src/sound_names.cpp)
+diff --git a/h4/lifter.manifest b/h4/lifter.manifest
+index a00e142aa5dc467c36e02af95aa7c7817c3a0994..844f32424d2685d8b4264e49dff79f53052d8587 100644
+--- a/h4/lifter.manifest
++++ b/h4/lifter.manifest
+@@ -252,6 +252,10 @@ replace 00853B60 get_primary_skill
+ # What the skills say that they're needed for (src/skill_texts.cpp).
+ replace 00855600 get_skill_help
+ 
++# The numbers of creatures for sale (src/creature_movement.cpp).
++replace 005C5C00 update_creature_stats
++replace 007F99C0 recruit_dialog_stats
++
+ # The sounds of signs, shipyards and shrines (src/dialog_sounds.cpp).
+ replace 005022A0 get_dialog_sound
+ 
+diff --git a/h4/src/creature_movement.cpp b/h4/src/creature_movement.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..460b10e57b2e66a824b2a1bedb8e500285fb76cd
+--- /dev/null
++++ b/h4/src/creature_movement.cpp
+@@ -0,0 +1,66 @@
++// The movement of creatures in the windows that sell them: 27 for a bandit, and 9 in combat. They
++// counted the small cells of the battlefield. The window of a creature in combat counts three of
++// them as one, and so do the descriptions of spells and artifacts.
++//
++// The one for a single kind of creature also cut off the attack and the defense, where all other
++// windows round them. So those of 31 creatures were one too low.
++//
++// The causes were found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
++
++#include <cstdint>
++#include <cstring>
++
++#include "at_the_end.h"
++#include "runtime/runtime.h"
++
++namespace recomp::gen {
++
++void f_005C5C00_lifted(::recomp::Ctx& c);
++void f_007F99C0_lifted(::recomp::Ctx& c);
++
++namespace {
++
++constexpr uint32_t kAttack = 0x54, kDefense = 0x58, kMovement = 0x5C;  // of a kind of creature
++constexpr uint32_t kCellsPerStep = 3;
++
++// Raises a tenth of a shown number by a half of the number.
++void RoundUp(uint32_t value) {
++  constexpr float kHalf = 0.05f;
++  float number;
++  const uint32_t bits = Rd32(value);
++  std::memcpy(&number, &bits, sizeof number);
++  number += kHalf;
++  uint32_t rounded;
++  std::memcpy(&rounded, &number, sizeof rounded);
++  Wr32(value, rounded);
++}
++
++}  // namespace
++
++// t_castle_window::update_creature_stats(window, creature, building), thiscall: all creatures of a town
++void f_005C5C00(::recomp::Ctx& c) {
++  constexpr uint32_t kGetTraits = 0x6555A0;  // (creature)
++  const uint32_t window = c.ecx, traits = CallGuest(c, kGetTraits, {Rd32(c.esp + 8)});
++  const uint32_t movement = Rd32(traits + kMovement);
++  const AtTheEnd restore{[&] { Wr32(traits + kMovement, movement); }};
++  c.ecx = window;
++  Wr32(traits + kMovement, movement / kCellsPerStep);
++  f_005C5C00_lifted(c);
++}
++
++// t_recruit_dialog::set_stats(), thiscall: one kind of creature
++void f_007F99C0(::recomp::Ctx& c) {
++  const uint32_t traits = Rd32(c.ecx + 0x188);
++  const uint32_t attack = Rd32(traits + kAttack), defense = Rd32(traits + kDefense), movement = Rd32(traits + kMovement);
++  const AtTheEnd restore{[&] {
++    Wr32(traits + kAttack, attack);
++    Wr32(traits + kDefense, defense);
++    Wr32(traits + kMovement, movement);
++  }};
++  RoundUp(traits + kAttack);
++  RoundUp(traits + kDefense);
++  Wr32(traits + kMovement, movement / kCellsPerStep);
++  f_007F99C0_lifted(c);
++}
++
++}  // namespace recomp::gen
+diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
+index d2ee2a1ce08dc516edf8872cc17ac71c51946662..c9f42d45fd3d84a49e915e48b71d9946a63f42fd 100644
+--- a/web/CMakeLists.txt
++++ b/web/CMakeLists.txt
+@@ -149,6 +149,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/hero_namesakes.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/blacksmith_weapon.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/new_levels.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/skill_texts.cpp)
++target_sources(h4 PRIVATE ${H4_SRC}/creature_movement.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/dialog_sounds.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/mine_sounds.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/sound_names.cpp)

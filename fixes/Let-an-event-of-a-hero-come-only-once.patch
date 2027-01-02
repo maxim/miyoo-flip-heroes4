@@ -1,0 +1,135 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Fri, 1 Jan 2027 21:42:24 -0500
+Subject: [PATCH] Let an event of a hero come only once
+
+A map can give a hero events for the beginning of a battle, a victory
+and a defeat, and an event can remove itself. The game then replaced
+its own copy of it with an empty one. The hero kept the old one, and
+the same page or gift came again after the next battle.
+
+Armies, towns, mines and a hero's timed events do replace theirs. Do
+the same here.
+
+The cause was found by sushi-shi's decompilation of the game,
+https://github.com/sushi-shi/homm4-decomp (CC0-1.0). The code is ours.
+
+diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
+index 530cb5c933d6cc3d0e129056ee4cd5e531455b3b..61fdb22eb5e782321a3d04593e870724e6ad7d85 100644
+--- a/h4/CMakeLists.txt
++++ b/h4/CMakeLists.txt
+@@ -119,6 +119,7 @@ if(TARGET h4_lifted)
+   list(APPEND _h4_sources src/enemy_income.cpp)
+   list(APPEND _h4_sources src/random_hero_guards.cpp)
+   list(APPEND _h4_sources src/quest_gate_done.cpp)
++  list(APPEND _h4_sources src/hero_event_once.cpp)
+   if(ANDROID OR IOS OR H4_DESKTOP_APP OR H4_WINDOWS_APP OR H4_SWITCH_APP)
+     # The in-app installer (src/install/installer.h): GOG download or the offline installer,
+     # unpacked by innoextract (platforms/deps.sh builds it into the prefix).
+diff --git a/h4/lifter.manifest b/h4/lifter.manifest
+index fecdb4afc5ae23a506f6a14d7ebcb2ee897ab8d9..49c85eddf1362afaf9301c9d0074b036a8d00c80 100644
+--- a/h4/lifter.manifest
++++ b/h4/lifter.manifest
+@@ -228,6 +228,10 @@ replace 0063E240 creature_preplacement
+ replace 007EEEE0 gate_trigger_event
+ replace 007EE2A0 quest_activate_trigger
+ 
++# A hero's event that is meant to come once (src/hero_event_once.cpp).
++replace 00410CE0 clear_removal
++replace 00732280 hero_execute_script
++
+ # === The end of the restorations ===
+ 
+ # Dev instrumentation (src/debug_hooks.cpp; uncomment together with
+diff --git a/h4/src/hero_event_once.cpp b/h4/src/hero_event_once.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..29ac13b30d753978ef6fc37787ad2eaca1de5f4b
+--- /dev/null
++++ b/h4/src/hero_event_once.cpp
+@@ -0,0 +1,74 @@
++// A hero's event that is meant to come once. An event can remove itself. An army's, a town's and a
++// mine's are gone then, and so are a hero's timed ones. But with a hero's own events, as when they win
++// or lose a fight, the game only forgot its own copy, and the event came again every time.
++//
++// The cause was found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
++
++#include <cstdint>
++
++#include "at_the_end.h"
++#include "runtime/runtime.h"
++
++namespace recomp::gen {
++
++void f_00410CE0_lifted(::recomp::Ctx& c);
++void f_00732280_lifted(::recomp::Ctx& c);
++
++namespace {
++
++bool g_removed = false;  // the event that just ran removes itself
++
++constexpr uint32_t kReferences = 4;  // in every counted object
++
++void Release(::recomp::Ctx& c, uint32_t object) {
++  if (!object) return;
++  c.ecx = object;
++  CallGuest(c, 0x4043D0, {});  // remove_reference
++}
++
++// An event that does nothing, as the game makes it.
++uint32_t NoEvent(::recomp::Ctx& c) {
++  constexpr uint32_t kNew = 0x8D98A0, kSize = 0x40, kInit = 0x705C60, kMethods = 0x970AA4;
++  constexpr uint32_t kOwners = 0x38, kEveryone = 0x7F, kForHuman = 0x3C, kForComputer = 0x3D;
++  const uint32_t event = CallGuest(c, kNew, {kSize});
++  c.ecx = event;
++  CallGuest(c, kInit, {});
++  Wr32(event + kOwners, kEveryone);
++  Wr8(event + kForHuman, 1);
++  Wr8(event + kForComputer, 1);
++  Wr32(event, kMethods);
++  Wr32(event + kReferences, Rd32(event + kReferences) + 1);
++  return event;
++}
++
++}  // namespace
++
++// t_abstract_script_action::clear_removal(), cdecl. The game calls it after the event, if it removes
++// itself.
++void f_00410CE0(::recomp::Ctx& c) {
++  constexpr uint32_t kOfHero = 0x732379;  // returns into execute_script
++  if (Rd32(c.esp) == kOfHero) g_removed = true;
++  f_00410CE0_lifted(c);
++}
++
++// t_hero::execute_script(which, context), thiscall.
++void f_00732280(::recomp::Ctx& c) {
++  constexpr uint32_t kEvents = 0x5E0;
++  const uint32_t hero = c.ecx, slot = hero + kEvents + 4 * Rd32(c.esp + 4), event = Rd32(slot);
++  if (!event) return f_00732280_lifted(c);
++  // An event can take the hero away, or start another one.
++  Wr32(hero + kReferences, Rd32(hero + kReferences) + 1);
++  Wr32(event + kReferences, Rd32(event + kReferences) + 1);
++  const AtTheEnd restore{[outer = g_removed] { g_removed = outer; }};
++  g_removed = false;
++  f_00732280_lifted(c);
++  const bool removed = g_removed;
++  if (removed && Rd32(slot) == event) {
++    Wr32(slot, NoEvent(c));
++    Release(c, event);
++  }
++  Release(c, event);
++  Release(c, hero);
++}
++
++}  // namespace recomp::gen
+diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
+index 7828306165442da02d94c2e428a2945a9c35a875..6f4a5ea2412ea10f5e5998b13244488c06a54568 100644
+--- a/web/CMakeLists.txt
++++ b/web/CMakeLists.txt
+@@ -142,6 +142,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/fight_rewards.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/enemy_income.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/random_hero_guards.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/quest_gate_done.cpp)
++target_sources(h4 PRIVATE ${H4_SRC}/hero_event_once.cpp)
+ include(${H4_ROOT}/h4/cmake/ui_text.cmake)  # the app's words (h4/src/ui_text.h)
+ h4_ui_text(h4)
+ include(${H4_ROOT}/h4/cmake/ui_fonts.cmake)  # the settings' own fonts (h4/src/app_ui/text.h)

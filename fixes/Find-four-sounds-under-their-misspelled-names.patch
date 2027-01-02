@@ -1,0 +1,91 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Fri, 1 Jan 2027 21:49:03 -0500
+Subject: [PATCH] Find four sounds under their misspelled names
+
+Abandoned gold mines and alchemist's labs, the home of the water
+elementals and the Sapphire of Health were always silent. The game's
+files have sounds for them, but spell their names differently.
+
+The cause was found by sushi-shi's decompilation of the game,
+https://github.com/sushi-shi/homm4-decomp (CC0-1.0). The code is ours.
+
+diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
+index eeabbc2e7485ef89ce50ca9162871e8a08206af5..cf385b27f7601d4b659dc4c0dde5f2ff1dd8561e 100644
+--- a/h4/CMakeLists.txt
++++ b/h4/CMakeLists.txt
+@@ -128,6 +128,7 @@ if(TARGET h4_lifted)
+   list(APPEND _h4_sources src/skill_texts.cpp)
+   list(APPEND _h4_sources src/dialog_sounds.cpp)
+   list(APPEND _h4_sources src/mine_sounds.cpp)
++  list(APPEND _h4_sources src/sound_names.cpp)
+   if(ANDROID OR IOS OR H4_DESKTOP_APP OR H4_WINDOWS_APP OR H4_SWITCH_APP)
+     # The in-app installer (src/install/installer.h): GOG download or the offline installer,
+     # unpacked by innoextract (platforms/deps.sh builds it into the prefix).
+diff --git a/h4/lifter.manifest b/h4/lifter.manifest
+index ca7f114d9539d53ebbc5d746919474047cfc6da4..a00e142aa5dc467c36e02af95aa7c7817c3a0994 100644
+--- a/h4/lifter.manifest
++++ b/h4/lifter.manifest
+@@ -258,6 +258,9 @@ replace 005022A0 get_dialog_sound
+ # Mines that fell silent (src/mine_sounds.cpp).
+ replace 00502470 get_major_sound
+ 
++# Sounds under a misspelled name (src/sound_names.cpp).
++replace 00502620 get_major_keyword
++
+ # === The end of the restorations ===
+ 
+ # Dev instrumentation (src/debug_hooks.cpp; uncomment together with
+diff --git a/h4/src/sound_names.cpp b/h4/src/sound_names.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..affb6a8a14ebd353f30c8b3ee222e364d9150be0
+--- /dev/null
++++ b/h4/src/sound_names.cpp
+@@ -0,0 +1,35 @@
++// Four places on the map that were silent, because the game's files spell their sounds in another way
++// than the game asks for them: the abandoned gold mine and alchemist's lab, the dwelling of the water
++// elementals and the sapphire of health.
++//
++// The cause was found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
++
++#include <cstdint>
++#include <string>
++#include <string_view>
++
++#include "game_text.h"
++#include "runtime/runtime.h"
++
++namespace recomp::gen {
++
++void f_00502620_lifted(::recomp::Ctx& c);
++
++// get_major_keyword(type), cdecl: a new string, whose place comes first.
++void f_00502620(::recomp::Ctx& c) {
++  constexpr struct {
++    std::string_view asked, in_files;
++  } kNames[] = {
++      {"adv_object.abandoned_mine.abandoned_gold_mine", "adv_object.abandoned_mine.gold_mine"},
++      {"adv_object.abandoned_mine.abandoned_alchemists_lab", "adv_object.abandoned_mine.abandoned_alchemist_lab"},
++      {"adv_object.creature_dwelling.water_elemental_dwelling", "adv_object.creature_dwelling.water_elemental"},
++      {"adv_object.magic_gem.sapphire_of_health", "adv_object.magic_gem.saphire_of_health"},
++  };
++  f_00502620_lifted(c);
++  const std::string name = ReadString(c.eax);
++  for (const auto& sound : kNames) {
++    if (name == sound.asked) WriteString(c, c.eax, std::string(sound.in_files));
++  }
++}
++
++}  // namespace recomp::gen
+diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
+index 4cacd75228e061d5406b08aebd54e72484ba26da..d2ee2a1ce08dc516edf8872cc17ac71c51946662 100644
+--- a/web/CMakeLists.txt
++++ b/web/CMakeLists.txt
+@@ -151,6 +151,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/new_levels.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/skill_texts.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/dialog_sounds.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/mine_sounds.cpp)
++target_sources(h4 PRIVATE ${H4_SRC}/sound_names.cpp)
+ include(${H4_ROOT}/h4/cmake/ui_text.cmake)  # the app's words (h4/src/ui_text.h)
+ h4_ui_text(h4)
+ include(${H4_ROOT}/h4/cmake/ui_fonts.cmake)  # the settings' own fonts (h4/src/app_ui/text.h)

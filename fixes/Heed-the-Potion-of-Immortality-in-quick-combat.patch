@@ -14,10 +14,10 @@ The cause was found by sushi-shi's decompilation of the game,
 https://github.com/sushi-shi/homm4-decomp (CC0-1.0). The code is ours.
 
 diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
-index acc4f52a247c8214dbfa965e1f49d4aa1ca3c261..ec5569b8349d82e11b5f43af2e24b1e86675e55b 100644
+index 041e4aa9b9914839843a7b9737d800705dd407cf..fb538214a56b08edba24c894ad4187f29e9e2448 100644
 --- a/h4/CMakeLists.txt
 +++ b/h4/CMakeLists.txt
-@@ -86,6 +86,7 @@ if(TARGET h4_lifted)
+@@ -98,6 +98,7 @@ if(TARGET h4_lifted)
    list(APPEND _h4_sources src/quick_mass_spells.cpp)
    list(APPEND _h4_sources src/quick_lasting_harm.cpp)
    list(APPEND _h4_sources src/quick_rebirth.cpp)
@@ -26,10 +26,10 @@ index acc4f52a247c8214dbfa965e1f49d4aa1ca3c261..ec5569b8349d82e11b5f43af2e24b1e8
    list(APPEND _h4_sources src/artifact_skills.cpp)
    list(APPEND _h4_sources src/angels_blade.cpp)
 diff --git a/h4/lifter.manifest b/h4/lifter.manifest
-index 8d6a96707d1f8ba09cba4570ab110e396335dbbb..a1a283fe6b895a5bbe7025dd1ad1b40b1ef74c99 100644
+index 7a8820e82e2f08f0fd2d7c7618585e85c7bccf0e..4a3a4fb505783135fe512f281403152c3979e65c 100644
 --- a/h4/lifter.manifest
 +++ b/h4/lifter.manifest
-@@ -129,6 +129,10 @@ replace 00846CF0 quick_cast_damage
+@@ -154,6 +154,10 @@ replace 00846CF0 quick_cast_damage
  # The Phoenix's Rebirth in quick combat (src/quick_rebirth.cpp).
  replace 00847E10 quick_spell_target
  
@@ -113,10 +113,10 @@ index 0000000000000000000000000000000000000000..d975a7dc11d211bb100cca3325e7bccf
 +
 +}  // namespace recomp::gen
 diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
-index 18ac2b2b7b1a608f2dedb7161613932cfd6e9817..495e9a59c63971d9d24993a1cf169ae97d17885d 100644
+index 61abb06d21f8bafa3311ee6cdfef4e13a01dbb7f..1cb6a915fbf33dd560572e9feb5dcf26b06cdd10 100644
 --- a/web/CMakeLists.txt
 +++ b/web/CMakeLists.txt
-@@ -109,6 +109,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/quick_mass_damage.cpp)
+@@ -121,6 +121,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/quick_mass_damage.cpp)
  target_sources(h4 PRIVATE ${H4_SRC}/quick_mass_spells.cpp)
  target_sources(h4 PRIVATE ${H4_SRC}/quick_lasting_harm.cpp)
  target_sources(h4 PRIVATE ${H4_SRC}/quick_rebirth.cpp)

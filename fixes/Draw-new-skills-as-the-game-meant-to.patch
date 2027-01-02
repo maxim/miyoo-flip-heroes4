@@ -1,0 +1,88 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Fri, 1 Jan 2027 21:42:25 -0500
+Subject: [PATCH] Draw new skills as the game meant to
+
+With a new level, the game draws one of the hero's primary skills and
+looks up which one it was. Then it forgot the answer, and drew from
+the skills of all of them. A hero with one thing left to learn in
+Nobility and several in Life was offered Life three times as often.
+
+Keep only the skills of the one that was drawn. The step that leaves
+skills out is there already.
+
+The cause was found by sushi-shi's decompilation of the game,
+https://github.com/sushi-shi/homm4-decomp (CC0-1.0). The code is ours.
+
+diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
+index 995c5d6da1391696fa9d2e67111b7d0f6deaffd1..f2d1e45796d4347eebfc4bbca6f1caba357ac0fd 100644
+--- a/h4/CMakeLists.txt
++++ b/h4/CMakeLists.txt
+@@ -124,6 +124,7 @@ if(TARGET h4_lifted)
+   list(APPEND _h4_sources src/random_dwelling_guards.cpp)
+   list(APPEND _h4_sources src/hero_namesakes.cpp)
+   list(APPEND _h4_sources src/blacksmith_weapon.cpp)
++  list(APPEND _h4_sources src/new_levels.cpp)
+   if(ANDROID OR IOS OR H4_DESKTOP_APP OR H4_WINDOWS_APP OR H4_SWITCH_APP)
+     # The in-app installer (src/install/installer.h): GOG download or the offline installer,
+     # unpacked by innoextract (platforms/deps.sh builds it into the prefix).
+diff --git a/h4/lifter.manifest b/h4/lifter.manifest
+index d392d82be0a4722523d19a75aa2930d7efef3fb1..afa8f98ad7759b8cbbf0f601e24b5076e3d855a1 100644
+--- a/h4/lifter.manifest
++++ b/h4/lifter.manifest
+@@ -246,6 +246,9 @@ replace 00733B80 set_built_in_events
+ replace 00438350 artifact_allowed
+ replace 00436940 create_items_list
+ 
++# The skills to choose from with a new level (src/new_levels.cpp).
++replace 00853B60 get_primary_skill
++
+ # === The end of the restorations ===
+ 
+ # Dev instrumentation (src/debug_hooks.cpp; uncomment together with
+diff --git a/h4/src/new_levels.cpp b/h4/src/new_levels.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..6a47ac1be9208c1ddd9663d5b05b5f773bb66e33
+--- /dev/null
++++ b/h4/src/new_levels.cpp
+@@ -0,0 +1,28 @@
++// The skills that a hero can choose from with a new level. The game draws one of the hero's primary
++// skills first, and then a skill that belongs to it. But it never used the first draw: a primary skill
++// with much left to learn came up far more often than the others. The same goes for every hero, yours
++// and the computer's.
++//
++// The cause was found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
++
++#include <cstdint>
++
++#include "runtime/runtime.h"
++
++namespace recomp::gen {
++
++void f_00853B60_lifted(::recomp::Ctx& c);
++
++// get_primary_skill(skill), cdecl.
++void f_00853B60(::recomp::Ctx& c) {
++  // Returns to where the skills are left out whose primary skill isn't available.
++  constexpr uint32_t kLeavesOut = 0x72B35B, kPrimarySkills = 9;
++  constexpr uint32_t kFrame = 8, kAvailable = 0x10, kDrawn = 0x18;  // above the argument, in its frame
++  if (Rd32(c.esp) == kLeavesOut) {
++    const uint32_t available = c.esp + kFrame + kAvailable, drawn = Rd32(c.esp + kFrame + kDrawn);
++    if (drawn < kPrimarySkills && Rd32(available) >> drawn & 1) Wr32(available, 1u << drawn);
++  }
++  f_00853B60_lifted(c);
++}
++
++}  // namespace recomp::gen
+diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
+index ce0908c9b0e0f5f3429c8d057244d24689edcfb1..142547c5f25facf390fa495f0791c54a1774c2a4 100644
+--- a/web/CMakeLists.txt
++++ b/web/CMakeLists.txt
+@@ -147,6 +147,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/random_town_hero.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/random_dwelling_guards.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/hero_namesakes.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/blacksmith_weapon.cpp)
++target_sources(h4 PRIVATE ${H4_SRC}/new_levels.cpp)
+ include(${H4_ROOT}/h4/cmake/ui_text.cmake)  # the app's words (h4/src/ui_text.h)
+ h4_ui_text(h4)
+ include(${H4_ROOT}/h4/cmake/ui_fonts.cmake)  # the settings' own fonts (h4/src/app_ui/text.h)

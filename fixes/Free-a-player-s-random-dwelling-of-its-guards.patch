@@ -1,0 +1,104 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Fri, 1 Jan 2027 21:42:24 -0500
+Subject: [PATCH] Free a player's random dwelling of its guards
+
+A dwelling gets guards if it belongs to nobody. A random one becomes
+a real one when the map starts, and that one only learned who owns it
+after it had its guards. So a player had to fight for a place that
+was already theirs.
+
+Take the guards away if the color belongs to somebody on the map.
+
+The cause was found by sushi-shi's decompilation of the game,
+https://github.com/sushi-shi/homm4-decomp (CC0-1.0). The code is ours.
+
+diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
+index e28ff3bd5f077de7d2216987b26cf8b31a50c4b6..2e99993d6d88987d517bcddeaff60a6cb1295fad 100644
+--- a/h4/CMakeLists.txt
++++ b/h4/CMakeLists.txt
+@@ -121,6 +121,7 @@ if(TARGET h4_lifted)
+   list(APPEND _h4_sources src/quest_gate_done.cpp)
+   list(APPEND _h4_sources src/hero_event_once.cpp)
+   list(APPEND _h4_sources src/random_town_hero.cpp)
++  list(APPEND _h4_sources src/random_dwelling_guards.cpp)
+   if(ANDROID OR IOS OR H4_DESKTOP_APP OR H4_WINDOWS_APP OR H4_SWITCH_APP)
+     # The in-app installer (src/install/installer.h): GOG download or the offline installer,
+     # unpacked by innoextract (platforms/deps.sh builds it into the prefix).
+diff --git a/h4/lifter.manifest b/h4/lifter.manifest
+index f6b535e85cba94fa9cca81782ef1fc234fba890f..f7cf5774087734e9f3b2cf86870370cdf393f2a7 100644
+--- a/h4/lifter.manifest
++++ b/h4/lifter.manifest
+@@ -235,6 +235,10 @@ replace 00732280 hero_execute_script
+ # A hero who starts a map in a random town (src/random_town_hero.cpp).
+ replace 00415630 abstract_town_from_other
+ 
++# A random dwelling that belongs to a player (src/random_dwelling_guards.cpp).
++replace 0043F4F0 place_random_dwelling
++replace 0043C1F0 dwelling_ctor
++
+ # === The end of the restorations ===
+ 
+ # Dev instrumentation (src/debug_hooks.cpp; uncomment together with
+diff --git a/h4/src/random_dwelling_guards.cpp b/h4/src/random_dwelling_guards.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..b3b2e1a456e46ee009c99cc6888e1e0eae1fa533
+--- /dev/null
++++ b/h4/src/random_dwelling_guards.cpp
+@@ -0,0 +1,44 @@
++// A random dwelling that belongs to a player. When a map starts, it becomes a real one. Dwellings get
++// guards if they belong to nobody, and the new one didn't know its owner yet: it got guards against
++// its own player.
++//
++// The cause was found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
++
++#include <cstdint>
++
++#include "runtime/runtime.h"
++
++namespace recomp::gen {
++
++void f_0043C1F0_lifted(::recomp::Ctx& c);
++void f_0043F4F0_lifted(::recomp::Ctx& c);
++
++namespace {
++uint32_t g_map = 0;  // where a random dwelling is being placed
++}
++
++// t_random_adv_dwelling::place(map, point), thiscall.
++void f_0043F4F0(::recomp::Ctx& c) {
++  const uint32_t outer = g_map;
++  g_map = Rd32(c.esp + 4);
++  f_0043F4F0_lifted(c);
++  g_map = outer;
++}
++
++// t_adv_dwelling(creature, color), thiscall. Only the function above makes one this way.
++void f_0043C1F0(::recomp::Ctx& c) {
++  constexpr uint32_t kGetPlayer = 0x4DA470, kClear = 0x63F830;
++  constexpr uint32_t kColors = 6, kCreatures = 0x64;
++  const uint32_t color = Rd32(c.esp + 8);
++  f_0043C1F0_lifted(c);
++  const uint32_t dwelling = c.eax;
++  if (!g_map || color >= kColors) return;
++  c.ecx = g_map;
++  if (int32_t(CallGuest(c, kGetPlayer, {color})) >= 0) {
++    c.ecx = dwelling + kCreatures;
++    CallGuest(c, kClear, {});
++  }
++  c.eax = dwelling;
++}
++
++}  // namespace recomp::gen
+diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
+index b19c1a52aec51e94764a3a140e796114b9d6c404..e93fd6a10397820ffb9f48eb758b27c79c3fbf50 100644
+--- a/web/CMakeLists.txt
++++ b/web/CMakeLists.txt
+@@ -144,6 +144,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/random_hero_guards.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/quest_gate_done.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/hero_event_once.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/random_town_hero.cpp)
++target_sources(h4 PRIVATE ${H4_SRC}/random_dwelling_guards.cpp)
+ include(${H4_ROOT}/h4/cmake/ui_text.cmake)  # the app's words (h4/src/ui_text.h)
+ h4_ui_text(h4)
+ include(${H4_ROOT}/h4/cmake/ui_fonts.cmake)  # the settings' own fonts (h4/src/app_ui/text.h)

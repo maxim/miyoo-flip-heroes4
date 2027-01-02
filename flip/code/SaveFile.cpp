@@ -4,6 +4,7 @@
 #include "SaveFile.h"
 #include "Hud.h"
 #include "Saves.h"
+#include "saved_notes.h"
 #include "runtime/runtime.h"
 #include "runtime/hle/kernel32_state.h"
 #include <algorithm>
@@ -15,7 +16,8 @@
 namespace flip::files {
 // H4S is gzip. Inflate to the end, checking both the trailer's CRC and
 // uncompressed length. gzread alone also accepts uncompressed data.
-size_t Complete(const std::string& path) {
+// In end, if it's given, come the last 8 bytes.
+size_t Complete(const std::string& path, std::string* end) {
   auto file = gzopen(path.c_str(), "rb");
   if (!file) return 0;
   char buffer[32768];
@@ -26,6 +28,10 @@ size_t Complete(const std::string& path) {
   size_t size = 0;
   while (valid && n > 0) {
     size += n;
+    if (end) {
+      end->append(buffer,n);
+      if (end->size() > 8) end->erase(0,end->size()-8);
+    }
     n = gzread(file, buffer, sizeof buffer);
   }
   return gzclose(file) == Z_OK && valid && n == 0 ? size : 0;
@@ -38,11 +44,20 @@ bool Flush(const std::string& path) {
   return close(fd) == 0 && ok;
 }
 
+// How much of a save is notes behind its end, by its last 8 bytes: see saved_notes.cpp.
+static size_t Notes(const std::string& end) {
+  uint32_t notes[2];
+  if (end.size() != sizeof notes) return 0;
+  std::memcpy(notes,end.data(),sizeof notes);
+  return notes[1] == h4::kSavedNotesEnd ? notes[0] : 0;
+}
+
 // Only compare successive quick saves from the map. The writer saves
 // the next object ID (world+25C) at 4D3131. Opening the save window
-// itself advances it. In a non-combat save 134 bytes follow that word.
-static bool SameMap(const std::string& a, const std::string& b, size_t size) {
-  if (a.empty() || size < 138) return false;
+// itself advances it. In a non-combat save 134 bytes follow that word, and then the notes.
+static bool SameMap(const std::string& a, const std::string& b, size_t size, size_t notes) {
+  const size_t rest = 138+notes;
+  if (a.empty() || size < rest) return false;
   auto first = gzopen(a.c_str(),"rb");
   if (!first) return false;
   auto second = gzopen(b.c_str(),"rb");
@@ -56,9 +71,9 @@ static bool SameMap(const std::string& a, const std::string& b, size_t size) {
     return true;
   };
   char id[4];
-  bool same = second && equal(size-138) &&
+  bool same = second && equal(size-rest) &&
               gzread(first,id,4) == 4 && gzread(second,id,4) == 4 &&
-              equal(134) && !gzread(first,id,1) && gzeof(first);
+              equal(rest-4) && !gzread(first,id,1) && gzeof(first);
   if (second) gzclose(second);
   return gzclose(first) == Z_OK && same;
 }
@@ -80,9 +95,10 @@ const char* Stage(uint32_t filename) {
 
 static bool Publish(bool quick) {
   static std::string last, label;
-  auto size = Complete(pending);
+  std::string end;
+  auto size = Complete(pending,&end);
   if (!size) return false;
-  if (quick && SameMap(last,pending,size)) {
+  if (quick && SameMap(last,pending,size,Notes(end))) {
     name = label;
     return true;
   }

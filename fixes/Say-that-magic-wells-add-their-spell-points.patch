@@ -1,0 +1,53 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Fri, 1 Jan 2027 21:49:03 -0500
+Subject: [PATCH] Say that magic wells add their spell points
+
+"Increase a hero's spell points to 35% of the maximum" sounds as if a
+hero with half of them gained nothing. But that much is added to what
+the hero has. The hero remembers which share the day has brought, so
+it was made that way.
+
+The cause was found by sushi-shi's decompilation of the game,
+https://github.com/sushi-shi/homm4-decomp (CC0-1.0). The code is ours.
+
+diff --git a/h4/src/place_texts.cpp b/h4/src/place_texts.cpp
+index 16004b35f078f4e375b253e829fdee4ee308a4c7..7b12ca1a6c554589c8e80be34ae80e71caeefaa3 100644
+--- a/h4/src/place_texts.cpp
++++ b/h4/src/place_texts.cpp
+@@ -9,6 +9,10 @@
+ //
+ // Sea Sanctuary: it takes 200 gold a day, as the one on land does. That one says so.
+ //
++// Magic Well, Fountain of Magic, Magician's Pool, Lake of the Scarlet Swan: "to 35% of the maximum",
++// and they add so much to what the hero has. That's how they were made: the hero remembers which share
++// the day has brought, and another such place adds only what its own share has on top.
++//
+ // The cause was found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
+ 
+ #include <cstdint>
+@@ -21,12 +25,12 @@ namespace recomp::gen {
+ 
+ void f_00450420_lifted(::recomp::Ctx& c);
+ 
+-// t_major_type_strings::add(minor, subtype, key, text), thiscall: a row of the table of places. The
+-// text is a copy, which is stored.
++// t_major_type_strings::add(kind, side, key, text), thiscall: a row of the table of places. The text is
++// a copy, which is stored.
+ void f_00450420(::recomp::Ctx& c) {
+-  constexpr uint32_t kBuoy = 11, kIdol = 35, kSeaSanctuary = 55;
++  constexpr uint32_t kBuoy = 11, kIdol = 35, kManaPlace = 40, kSeaSanctuary = 55;
+   const uint32_t place = Rd32(c.ecx), string = Rd32(c.esp + 16);
+-  if (place == kBuoy || place == kIdol || place == kSeaSanctuary) {
++  if (place == kBuoy || place == kIdol || place == kManaPlace || place == kSeaSanctuary) {
+     const std::string text = ReadString(string);
+     std::string mended = text;
+     if (place == kIdol) Replace(mended, "luck and morale", "luck or morale");
+@@ -38,6 +42,7 @@ void f_00450420(::recomp::Ctx& c) {
+       while (!mended.empty() && mended.back() == ' ') mended.pop_back();
+       mended += "  The shelter costs 200 gold per day.";
+     }
++    if (place == kManaPlace) Replace(mended, "spell points to %percentage", "spell points by %percentage");
+     if (mended != text) WriteString(c, string, mended);
+   }
+   f_00450420_lifted(c);

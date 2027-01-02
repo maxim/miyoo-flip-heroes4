@@ -1,0 +1,104 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Fri, 1 Jan 2027 21:42:24 -0500
+Subject: [PATCH] Keep forbidden weapons out of the Blacksmith's
+
+A map can forbid artifacts, and a Blacksmith asks it before he puts
+something on his shelf. For his weapon he drew a number, and looked up
+the thing with that number in the list of his other goods. So he could
+sell a Greatsword where the map forbids it. If the map forbade four
+of those other things, he looked for ever, and the map never started.
+
+Let him look in the list of weapons.
+
+The cause was found by sushi-shi's decompilation of the game,
+https://github.com/sushi-shi/homm4-decomp (CC0-1.0). The code is ours.
+
+diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
+index 657e92dd710762103ee2258af6a72d79f77ae761..995c5d6da1391696fa9d2e67111b7d0f6deaffd1 100644
+--- a/h4/CMakeLists.txt
++++ b/h4/CMakeLists.txt
+@@ -123,6 +123,7 @@ if(TARGET h4_lifted)
+   list(APPEND _h4_sources src/random_town_hero.cpp)
+   list(APPEND _h4_sources src/random_dwelling_guards.cpp)
+   list(APPEND _h4_sources src/hero_namesakes.cpp)
++  list(APPEND _h4_sources src/blacksmith_weapon.cpp)
+   if(ANDROID OR IOS OR H4_DESKTOP_APP OR H4_WINDOWS_APP OR H4_SWITCH_APP)
+     # The in-app installer (src/install/installer.h): GOG download or the offline installer,
+     # unpacked by innoextract (platforms/deps.sh builds it into the prefix).
+diff --git a/h4/lifter.manifest b/h4/lifter.manifest
+index 3b81f28cec1b3d0669de2dc8f5b91ba9512be96e..d392d82be0a4722523d19a75aa2930d7efef3fb1 100644
+--- a/h4/lifter.manifest
++++ b/h4/lifter.manifest
+@@ -242,6 +242,10 @@ replace 0043C1F0 dwelling_ctor
+ # A hero who comes along, and the tavern (src/hero_namesakes.cpp).
+ replace 00733B80 set_built_in_events
+ 
++# A Blacksmith's weapon, and what the map forbids (src/blacksmith_weapon.cpp).
++replace 00438350 artifact_allowed
++replace 00436940 create_items_list
++
+ # === The end of the restorations ===
+ 
+ # Dev instrumentation (src/debug_hooks.cpp; uncomment together with
+diff --git a/h4/src/blacksmith_weapon.cpp b/h4/src/blacksmith_weapon.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..2c3b94079a8babff3780b602c77142cdfe9743ce
+--- /dev/null
++++ b/h4/src/blacksmith_weapon.cpp
+@@ -0,0 +1,43 @@
++// A Blacksmith on the map, and what the map forbids. He sells a weapon and three other things. A map
++// can forbid any of them. For the weapon the game draws a number, but then looks whether the thing
++// with that number is allowed, and not the weapon. So he could sell a weapon that the map forbids, or
++// never one that it allows.
++//
++// The cause was found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
++
++#include <cstdint>
++
++#include "at_the_end.h"
++#include "runtime/runtime.h"
++
++namespace recomp::gen {
++
++void f_00436940_lifted(::recomp::Ctx& c);
++void f_00438350_lifted(::recomp::Ctx& c);
++
++namespace {
++constexpr uint32_t kThings = 0xA8EEFC, kWeapons = 0xA8EEEC;  // the lists, where they begin
++uint32_t g_things = 0;                                       // the first one, while the weapon is drawn
++}
++
++// bool bitset<248>::test(artifact), thiscall: whether the map allows it.
++void f_00438350(::recomp::Ctx& c) {
++  // Returns to where the allowed weapons are counted. By then the other things are chosen.
++  constexpr uint32_t kCountsWeapons = 0x436E5B;
++  if (Rd32(c.esp) == kCountsWeapons && !g_things) {
++    g_things = Rd32(kThings);
++    Wr32(kThings, Rd32(kWeapons));
++  }
++  f_00438350_lifted(c);
++}
++
++// t_adv_blacksmith::create_items_list(), thiscall.
++void f_00436940(::recomp::Ctx& c) {
++  const AtTheEnd restore{[] {
++    if (g_things) Wr32(kThings, g_things);
++    g_things = 0;
++  }};
++  f_00436940_lifted(c);
++}
++
++}  // namespace recomp::gen
+diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
+index 2f86bf836252a6fa2a876e723098228d31054fbe..ce0908c9b0e0f5f3429c8d057244d24689edcfb1 100644
+--- a/web/CMakeLists.txt
++++ b/web/CMakeLists.txt
+@@ -146,6 +146,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/hero_event_once.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/random_town_hero.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/random_dwelling_guards.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/hero_namesakes.cpp)
++target_sources(h4 PRIVATE ${H4_SRC}/blacksmith_weapon.cpp)
+ include(${H4_ROOT}/h4/cmake/ui_text.cmake)  # the app's words (h4/src/ui_text.h)
+ h4_ui_text(h4)
+ include(${H4_ROOT}/h4/cmake/ui_fonts.cmake)  # the settings' own fonts (h4/src/app_ui/text.h)

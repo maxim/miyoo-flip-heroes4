@@ -1,0 +1,87 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Fri, 1 Jan 2027 22:02:31 -0500
+Subject: [PATCH] Strike twice with the Sword of Swiftness
+
+The sword promises its hero an extra melee attack. In quick combat it
+gave only its attack and defense, because the game asked only who
+strikes twice by nature or skill.
+
+Everything else that a hero's own artifacts can do counts in quick
+combat, First Strike among it.
+
+The cause was found by sushi-shi's decompilation of the game,
+https://github.com/sushi-shi/homm4-decomp (CC0-1.0). The code is ours.
+
+diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
+index ec337cd64e221c2cc5dca17ca651eb8977d70214..87128b86d48545ab1fbef8e63fc2155d101c832d 100644
+--- a/h4/CMakeLists.txt
++++ b/h4/CMakeLists.txt
+@@ -153,6 +153,7 @@ if(TARGET h4_lifted)
+   list(APPEND _h4_sources src/advanced_pathfinding.cpp)
+   list(APPEND _h4_sources src/surrender_text.cpp)
+   list(APPEND _h4_sources src/resurrection_text.cpp)
++  list(APPEND _h4_sources src/quick_swiftness.cpp)
+   if(ANDROID OR IOS OR H4_DESKTOP_APP OR H4_WINDOWS_APP OR H4_SWITCH_APP)
+     # The in-app installer (src/install/installer.h): GOG download or the offline installer,
+     # unpacked by innoextract (platforms/deps.sh builds it into the prefix).
+diff --git a/h4/lifter.manifest b/h4/lifter.manifest
+index ed4542406c7229a5d2a72d961cced3f5704b2f95..6e688d3ea82fef12ff66b91466701de9a513abab 100644
+--- a/h4/lifter.manifest
++++ b/h4/lifter.manifest
+@@ -341,6 +341,9 @@ replace 006AC080 create_results_text
+ replace 00804360 resurrection_text
+ replace 008045F0 get_name_text
+ 
++# The Sword of Swiftness in quick combat (src/quick_swiftness.cpp).
++replace 00845C00 quick_attack
++
+ # === The end of the restorations ===
+ 
+ # Dev instrumentation (src/debug_hooks.cpp; uncomment together with
+diff --git a/h4/src/quick_swiftness.cpp b/h4/src/quick_swiftness.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..07563b685859164d288e77be693ec8e20ddbc62e
+--- /dev/null
++++ b/h4/src/quick_swiftness.cpp
+@@ -0,0 +1,28 @@
++// The Sword of Swiftness in quick combat, and in the fights that the computer only imagines. It gives its
++// hero a further strike with each attack. Quick combat asked only whether somebody strikes twice by
++// nature or skill, so there the sword gave nothing but its numbers. All else that a hero's own artifacts
++// can do counts there.
++//
++// The cause was found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
++
++#include <cstdint>
++
++#include "quick_fighters.h"
++
++namespace recomp::gen {
++
++void f_00845C00_lifted(::recomp::Ctx& c);
++
++// t_simulated_combat_creature::do_attack(target, first_strike, target_first_strike, attacks, turn), thiscall.
++void f_00845C00(::recomp::Ctx& c) {
++  constexpr uint32_t kPlace = 0x950;  // a double: the row
++  constexpr uint32_t kExtraMeleeAttack = 0x12;
++  const uint32_t fighter = c.ecx, target = Rd32(c.esp + 4), attacks = c.esp + 16;
++  const auto row = [](uint32_t who) { return int64_t(__builtin_bit_cast(double, Rd64(who + kPlace))); };
++  if (row(fighter) == row(target) && (quick::Ask(c, fighter, quick::kHasAbility, {kExtraMeleeAttack}) & 0xFF))
++    Wr32(attacks, Rd32(attacks) + 1);
++  c.ecx = fighter;
++  f_00845C00_lifted(c);
++}
++
++}  // namespace recomp::gen
+diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
+index 3f6c720e23d82223769d37306889763cadffadce..b1ee88fa88234debbea1bd4ddb2ac7b28758d901 100644
+--- a/web/CMakeLists.txt
++++ b/web/CMakeLists.txt
+@@ -176,6 +176,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/ready_spells.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/advanced_pathfinding.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/surrender_text.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/resurrection_text.cpp)
++target_sources(h4 PRIVATE ${H4_SRC}/quick_swiftness.cpp)
+ include(${H4_ROOT}/h4/cmake/ui_text.cmake)  # the app's words (h4/src/ui_text.h)
+ h4_ui_text(h4)
+ include(${H4_ROOT}/h4/cmake/ui_fonts.cmake)  # the settings' own fonts (h4/src/app_ui/text.h)

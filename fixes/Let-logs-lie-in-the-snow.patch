@@ -1,0 +1,105 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Fri, 1 Jan 2027 21:49:05 -0500
+Subject: [PATCH] Let logs lie in the snow
+
+The table that says what stands on a battlefield wants logs and trunks
+on snow, but spells them "snow logs", and the game knows "snow_log".
+So there never were any. Three more names of this kind are in the part
+that keeps burnt logs and the plants of swamps out of each other.
+
+They stand in the way like other logs, for the computer too.
+
+The cause was found by sushi-shi's decompilation of the game,
+https://github.com/sushi-shi/homm4-decomp (CC0-1.0). The code is ours.
+
+diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
+index 3528c7a3185db814e1eb47bd3d94f0256334b126..eaff52ec22da331854ccd7c6ce4cadb6178de26a 100644
+--- a/h4/CMakeLists.txt
++++ b/h4/CMakeLists.txt
+@@ -138,6 +138,7 @@ if(TARGET h4_lifted)
+   list(APPEND _h4_sources src/sound_names.cpp)
+   list(APPEND _h4_sources src/turn_music.cpp)
+   list(APPEND _h4_sources src/immortality_flask.cpp)
++  list(APPEND _h4_sources src/obstacle_names.cpp)
+   list(APPEND _h4_sources src/shown_income.cpp)
+   list(APPEND _h4_sources src/overview_hero.cpp)
+   if(ANDROID OR IOS OR H4_DESKTOP_APP OR H4_WINDOWS_APP OR H4_SWITCH_APP)
+diff --git a/h4/lifter.manifest b/h4/lifter.manifest
+index abe5c6c01844679acd924bcfc7ef7d5f217ea53d..fc08ae17f059bca3a32b4ed1fa55d94ea0be43b4 100644
+--- a/h4/lifter.manifest
++++ b/h4/lifter.manifest
+@@ -289,6 +289,9 @@ replace 007A4390 play_music
+ # The flask of the Potion of Immortality (src/immortality_flask.cpp).
+ replace 00550ED0 get_potion_effect
+ 
++# Logs in the snow (src/obstacle_names.cpp).
++replace 007C8830 get_obstacle_type
++
+ # The income that the thieves' guild and the kingdom overview show (src/shown_income.cpp).
+ replace 007E10F0 get_income
+ replace 0089A2B0 get_gold_production
+diff --git a/h4/src/obstacle_names.cpp b/h4/src/obstacle_names.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..4a637fc5d4a99c3b18b1f8daa23e43b1bffab44d
+--- /dev/null
++++ b/h4/src/obstacle_names.cpp
+@@ -0,0 +1,46 @@
++// Logs in the snow. The table that says what stands on a battlefield calls them "snow logs", and the
++// game knows a "snow_log". So none of the logs and trunks for snow ever appeared, though the table
++// wants a few. "burnt logs", "swamp logs" and "swamp shrub" are names of the same kind. They are in
++// the part that forbids these to grow into what stands there already.
++//
++// The cause was found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
++
++#include <cstdint>
++#include <string>
++#include <string_view>
++
++#include "game_text.h"
++#include "runtime/runtime.h"
++
++namespace recomp::gen {
++
++void f_007C8830_lifted(::recomp::Ctx& c);
++
++// get_obstacle_type(name), cdecl
++void f_007C8830(::recomp::Ctx& c) {
++  constexpr uint32_t kGetObstacleType = 0x7C8830;  // this one
++  constexpr struct {
++    std::string_view in_table, known;
++  } kNames[] = {
++      {"snow logs", "snow_log"},
++      {"burnt logs", "burnt_log"},
++      {"swamp logs", "swamp_log"},
++      {"swamp shrub", "swamp_shrub"},
++  };
++  const std::string name = ReadString(Rd32(c.esp + 4));
++  for (const auto& obstacle : kNames) {
++    if (name != obstacle.in_table) continue;
++    uint32_t type;
++    {
++      const Registers registers(c);
++      const GuestString known(c, std::string(obstacle.known));
++      type = CallGuest(c, kGetObstacleType, {known.at()});
++    }
++    c.eax = type;
++    c.esp += 4;
++    return;
++  }
++  f_007C8830_lifted(c);
++}
++
++}  // namespace recomp::gen
+diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
+index 7818a1f1b18dcd4feb19df636c81a25d18a790d5..1bbd29f8eb1254a62797cbb7777dc2ee2ccb3cf9 100644
+--- a/web/CMakeLists.txt
++++ b/web/CMakeLists.txt
+@@ -161,6 +161,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/mine_sounds.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/sound_names.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/turn_music.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/immortality_flask.cpp)
++target_sources(h4 PRIVATE ${H4_SRC}/obstacle_names.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/shown_income.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/overview_hero.cpp)
+ include(${H4_ROOT}/h4/cmake/ui_text.cmake)  # the app's words (h4/src/ui_text.h)

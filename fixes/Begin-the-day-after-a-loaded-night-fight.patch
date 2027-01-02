@@ -1,0 +1,148 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Fri, 1 Jan 2027 21:43:58 -0500
+Subject: [PATCH] Begin the day after a loaded night fight
+
+When all players have ended their turns, the armies of nobody move,
+and one of them may attack. A game saved in that fight went on with a
+broken day after loading: its timed events never came, caravans were a
+day late, there was no word about a new month and no automatic save.
+And the armies that had moved before the fight moved again.
+
+The game began the day, but left out what the end of a turn does for
+the first player. Without loading it does both. The armies that have
+moved are in the notes of the save.
+
+The cause was found by sushi-shi's decompilation of the game,
+https://github.com/sushi-shi/homm4-decomp (CC0-1.0). The code is ours.
+
+diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
+index 22a5e45a5b08f83179d7eb8cd37c01eb13758195..1ecdb4be46bf1376d8685031881c6ac4108bed34 100644
+--- a/h4/CMakeLists.txt
++++ b/h4/CMakeLists.txt
+@@ -78,6 +78,7 @@ if(TARGET h4_lifted)
+   list(APPEND _h4_sources src/score_so_far.cpp)
+   list(APPEND _h4_sources src/seen_dwellings.cpp)
+   list(APPEND _h4_sources src/weekly_goods.cpp)
++  list(APPEND _h4_sources src/day_after_fight.cpp)
+   if(ANDROID OR IOS OR H4_DESKTOP_APP OR H4_WINDOWS_APP OR H4_SWITCH_APP)
+     # The in-app installer (src/install/installer.h): GOG download or the offline installer,
+     # unpacked by innoextract (platforms/deps.sh builds it into the prefix).
+diff --git a/h4/lifter.manifest b/h4/lifter.manifest
+index 6c6d5307f61da37cebf7e08c2d876bdb9611bac4..ee2a38a6e1e106c322214320fb0fff5bffba499f 100644
+--- a/h4/lifter.manifest
++++ b/h4/lifter.manifest
+@@ -94,6 +94,12 @@ replace 004D44A0 read_map
+ replace 00478900 read_windmill
+ replace 00478720 place_windmill
+ 
++# A day that was interrupted by a saved fight (src/day_after_fight.cpp).
++replace 004810C0 wandering_army
++replace 004822D0 guarding_army
++replace 004E5B00 process_day_end
++replace 004E5D80 resume_turn
++
+ # Dev instrumentation (src/debug_hooks.cpp; uncomment together with
+ # H4_DEBUG_HOOKS=ON):
+ # replace 008D0F20 modal_pump
+diff --git a/h4/src/day_after_fight.cpp b/h4/src/day_after_fight.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..d6dacb96186162f2c659d559caa9a5cf8a1e7c63
+--- /dev/null
++++ b/h4/src/day_after_fight.cpp
+@@ -0,0 +1,83 @@
++// When all players have ended their turns, the armies of nobody move, and one of them may attack. A game
++// saved in that fight went on with a broken day: its timed events never came, caravans were a day late,
++// there was no word about the month, no automatic save, and all those armies moved a second time. Now the
++// new day begins as it does without loading. The armies that had already moved are in the notes of the
++// save.
++//
++// The cause was found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
++
++#include <set>
++
++#include "saved_notes.h"
++
++namespace {
++using namespace h4;
++constexpr uint32_t kTurnOfNobody = 0x271;  // on the map
++
++std::set<uint32_t> moved;      // armies of nobody that had their turn today
++uint32_t resumed_map = 0;      // where the day was interrupted in the middle of theirs
++
++const SavedNote note("MOVE",
++    [](const SavedGame& game, NoteWriter& out) {
++      if (!game.combat || !recomp::Rd8(game.map + kTurnOfNobody)) return;
++      for (uint32_t army : moved) out.Word(army);
++    },
++    [](const SavedGame& game, NoteReader* in) {
++      moved.clear();
++      resumed_map = game.combat && recomp::Rd8(game.map + kTurnOfNobody) ? game.map : 0;
++      while (in && in->More()) moved.insert(in->Word());
++    });
++
++// Says whether this army still has its turn, and notes that it's having it.
++bool HasTurn(uint32_t army) { return moved.insert(ThingId(army + kArmyBefore)).second; }
++}  // namespace
++
++namespace recomp::gen {
++
++void f_004810C0_lifted(::recomp::Ctx& c);
++void f_004822D0_lifted(::recomp::Ctx& c);
++void f_004E5B00_lifted(::recomp::Ctx& c);
++void f_004E5D80_lifted(::recomp::Ctx& c);
++
++// t_adventure_ai::process_wandering_army(army), thiscall, once for each in a day.
++void f_004810C0(::recomp::Ctx& c) {
++  if (HasTurn(Rd32(c.esp + 4))) return f_004810C0_lifted(c);
++  c.esp += 4 + 4;
++}
++
++// The same for an army that guards something.
++void f_004822D0(::recomp::Ctx& c) {
++  if (HasTurn(Rd32(c.esp + 4))) return f_004822D0_lifted(c);
++  c.esp += 4 + 4;
++}
++
++// t_adventure_map::process_day_end(frame), thiscall: the turn of those armies, then the new day.
++void f_004E5B00(::recomp::Ctx& c) {
++  if (c.ecx != resumed_map) moved.clear();
++  resumed_map = 0;
++  f_004E5B00_lifted(c);
++}
++
++// t_adventure_map::resume_turn(frame), thiscall, after a fight that was loaded.
++void f_004E5D80(::recomp::Ctx& c) {
++  constexpr uint32_t kProcessDayEnd = 0x4E5B00, kIsOver = 0x4E59B0, kGetPlayer = 0x4D8740;
++  constexpr uint32_t kIsLocal = 0x108, kBeginTurn = 0x7E3A70;  // of a player
++  constexpr uint32_t kDoEndTurn = 0x4B2CE0;  // with 1 it begins after the change of the player
++  const uint32_t map = c.ecx, frame = Rd32(c.esp + 4);
++  if (!Rd8(map + kTurnOfNobody)) return f_004E5D80_lifted(c);
++  const auto call = [&c](uint32_t address, uint32_t object, std::initializer_list<uint64_t> arguments = {}) {
++    c.ecx = object;
++    return uint32_t(CallGuest(c, address, arguments));
++  };
++  call(kProcessDayEnd, map, {frame});
++  if (!(call(kIsOver, map) & 0xFF)) {
++    const uint32_t player = call(kGetPlayer, map);
++    if (Rd8(player + kIsLocal)) {  // the others play at another computer
++      call(kBeginTurn, player);
++      call(kDoEndTurn, frame, {1});
++    }
++  }
++  c.esp += 4 + 4;
++}
++
++}  // namespace recomp::gen
+diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
+index f94f2af4cdc1ac5b1bdd7f8ef493e709b9d250d3..bb64101bc8fde27277bf9ad3723bd3c334446e9e 100644
+--- a/web/CMakeLists.txt
++++ b/web/CMakeLists.txt
+@@ -101,6 +101,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/event_under_army.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/score_so_far.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/seen_dwellings.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/weekly_goods.cpp)
++target_sources(h4 PRIVATE ${H4_SRC}/day_after_fight.cpp)
+ include(${H4_ROOT}/h4/cmake/ui_text.cmake)  # the app's words (h4/src/ui_text.h)
+ h4_ui_text(h4)
+ include(${H4_ROOT}/h4/cmake/ui_fonts.cmake)  # the settings' own fonts (h4/src/app_ui/text.h)

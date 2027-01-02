@@ -1,0 +1,127 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Fri, 1 Jan 2027 22:04:08 -0500
+Subject: [PATCH] Open the Great Library's spells everywhere
+
+The Great Library says that all of a player's Institutes of Magic have
+their spells as if they were at level 5. Only the one in its own town
+had them at once. The others looked at it when anything was built in
+them, and not before.
+
+They all open when it's built now, and when the town with the Library
+or another town of Order is conquered.
+
+The cause was found by sushi-shi's decompilation of the game,
+https://github.com/sushi-shi/homm4-decomp (CC0-1.0). The code is ours.
+
+diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
+index e3cd185c9cf1dfbf81d5206eba31bb878c0a84da..b2ae2270a7847ccad4f0a839b9420fb46cf0fbfb 100644
+--- a/h4/CMakeLists.txt
++++ b/h4/CMakeLists.txt
+@@ -165,6 +165,7 @@ if(TARGET h4_lifted)
+   list(APPEND _h4_sources src/bank_artifacts.cpp)
+   list(APPEND _h4_sources src/portal_cancel.cpp)
+   list(APPEND _h4_sources src/governor_refused.cpp)
++  list(APPEND _h4_sources src/great_library.cpp)
+   if(ANDROID OR IOS OR H4_DESKTOP_APP OR H4_WINDOWS_APP OR H4_SWITCH_APP)
+     # The in-app installer (src/install/installer.h): GOG download or the offline installer,
+     # unpacked by innoextract (platforms/deps.sh builds it into the prefix).
+diff --git a/h4/lifter.manifest b/h4/lifter.manifest
+index 49330e5b70b9536f88d898c693d69acded44f89e..bf12ba9d89af581afd2b36eac4da5c5822790044 100644
+--- a/h4/lifter.manifest
++++ b/h4/lifter.manifest
+@@ -378,6 +378,10 @@ replace 006FA300 get_selected_exit
+ # A governor whom a second town refuses (src/governor_refused.cpp).
+ replace 0069DEE0 choose_governor
+ 
++# The Great Library in every town of Order (src/great_library.cpp).
++replace 00894270 create_building
++replace 0089ABE0 set_town_owner
++
+ # === The end of the restorations ===
+ 
+ # Dev instrumentation (src/debug_hooks.cpp; uncomment together with
+diff --git a/h4/src/great_library.cpp b/h4/src/great_library.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..7475c8e427105b10693342425f3565496e999bf3
+--- /dev/null
++++ b/h4/src/great_library.cpp
+@@ -0,0 +1,66 @@
++// The Great Library says that all of the player's Institutes of Magic have their spells as if they
++// were at level 5. Only the one in its own town got them at once. Another had to wait until somebody
++// built anything there. Now they all open together, also when such a town or the Library's own is
++// conquered, and the heroes inside learn.
++//
++// The cause was found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
++
++#include <cstdint>
++
++#include "army_stacks.h"
++#include "runtime/runtime.h"
++
++namespace recomp::gen {
++
++void f_00894270_lifted(::recomp::Ctx& c);
++void f_0089ABE0_lifted(::recomp::Ctx& c);
++
++namespace {
++
++constexpr uint32_t kOrder = 1;
++constexpr uint32_t kMapInfo = 0x40, kType = 0x118;  // of a town
++
++// Opens the spells in every town of Order whose owner has the Library.
++void OpenInstitutes(::recomp::Ctx& c, uint32_t town) {
++  constexpr uint32_t kOwnerOf = 0x44C930, kGetTowns = 0x7E1020, kOpenSpells = 0x89B780, kTeach = 0x6402E0;
++  constexpr uint32_t kHasGrail = 4;                          // a method of a player, for a kind of town
++  constexpr uint32_t kFirst = 0x10, kLast = 0x14;            // of a player's towns
++  constexpr uint32_t kGarrison = 0x54, kSpells = 0x170, kUnread = 0x190;  // not read from the map yet
++  if (Rd32(town + kType) != kOrder) return;
++  c.ecx = town + kMapInfo + Rd32(Rd32(town + kMapInfo) + 8);
++  const uint32_t owner = CallGuest(c, kOwnerOf, {});
++  if (!owner) return;
++  c.ecx = owner;
++  if (!(CallGuest(c, Rd32(Rd32(owner) + kHasGrail), {kOrder}) & 0xFF)) return;
++  c.ecx = owner;
++  const uint32_t towns = CallGuest(c, kGetTowns, {});
++  for (uint32_t at = Rd32(towns + kFirst); at != Rd32(towns + kLast); at += 4) {
++    const uint32_t other = Rd32(at);
++    if (Rd32(other + kType) != kOrder || !Rd32(other + kSpells) || Rd32(other + kUnread)) continue;
++    c.ecx = other;
++    CallGuest(c, kOpenSpells, {});
++    c.ecx = other + kGarrison;
++    CallGuest(c, kTeach, {other});
++  }
++}
++
++}  // namespace
++
++// t_town::create_building(building), thiscall.
++void f_00894270(::recomp::Ctx& c) {
++  constexpr uint32_t kGrail = 11;
++  const uint32_t town = c.ecx, building = Rd32(c.esp + 4);
++  f_00894270_lifted(c);
++  if (building == kGrail) OpenInstitutes(c, town);
++}
++
++// t_town::set_owner(player_number), thiscall. A new map gives its towns away before they're on it.
++void f_0089ABE0(::recomp::Ctx& c) {
++  constexpr uint32_t kGetMap = 0x1C;
++  const uint32_t town = c.ecx;
++  f_0089ABE0_lifted(c);
++  c.ecx = town + kMapInfo + Rd32(Rd32(town + kMapInfo) + 8);
++  if (CallGuest(c, Rd32(Rd32(c.ecx) + kGetMap), {})) OpenInstitutes(c, town);
++}
++
++}  // namespace recomp::gen
+diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
+index 8a8111bb450293c51d213a738e6f0f00bdafda9e..b086691f56c12dcf1ddb3e1fe45d437841df3112 100644
+--- a/web/CMakeLists.txt
++++ b/web/CMakeLists.txt
+@@ -188,6 +188,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/joined_malus.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/bank_artifacts.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/portal_cancel.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/governor_refused.cpp)
++target_sources(h4 PRIVATE ${H4_SRC}/great_library.cpp)
+ include(${H4_ROOT}/h4/cmake/ui_text.cmake)  # the app's words (h4/src/ui_text.h)
+ h4_ui_text(h4)
+ include(${H4_ROOT}/h4/cmake/ui_fonts.cmake)  # the settings' own fonts (h4/src/app_ui/text.h)

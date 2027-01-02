@@ -1,0 +1,324 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Fri, 1 Jan 2027 21:43:57 -0500
+Subject: [PATCH] Keep notes behind the end of a saved game
+
+A saved game leaves out some things that it should remember. Its
+format can't take more, or other versions of the game couldn't load
+it. But the game reads a save up to its last number and never looks
+further. So there's room behind it, inside the packed stream.
+
+Each fix that has to remember something can keep a note there. The
+notes have a version and a checksum. Without them, or if they're
+damaged or newer, the save loads as it always did.
+
+The cause was found by sushi-shi's decompilation of the game,
+https://github.com/sushi-shi/homm4-decomp (CC0-1.0). The code is ours.
+
+diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
+index 0798e5eb1106127292febebe002a2807171fd132..086b4d0f9e703d196864aef34df1e0dc3bf88eb6 100644
+--- a/h4/CMakeLists.txt
++++ b/h4/CMakeLists.txt
+@@ -72,6 +72,7 @@ if(TARGET h4_lifted)
+   list(APPEND _h4_sources src/town_arrow.cpp)
+   list(APPEND _h4_sources src/overview_selection.cpp)
+   list(APPEND _h4_sources src/silent_prologue.cpp)
++  list(APPEND _h4_sources src/saved_notes.cpp)
+   if(ANDROID OR IOS OR H4_DESKTOP_APP OR H4_WINDOWS_APP OR H4_SWITCH_APP)
+     # The in-app installer (src/install/installer.h): GOG download or the offline installer,
+     # unpacked by innoextract (platforms/deps.sh builds it into the prefix).
+diff --git a/h4/lifter.manifest b/h4/lifter.manifest
+index 46272d01fc845acb70ce8be7fc6686aa8e6b7fcb..819bc6bdfefa90e20c5100a64b342b863a20ca22 100644
+--- a/h4/lifter.manifest
++++ b/h4/lifter.manifest
+@@ -86,6 +86,10 @@ replace 0075AB10 overview_pick_hero
+ replace 0067C6E0 prologue_pause
+ replace 0067C7A0 prologue_replay
+ 
++# What a saved game leaves out, behind its end (src/saved_notes.cpp).
++replace 004D2190 write_map
++replace 004D44A0 read_map
++
+ # Dev instrumentation (src/debug_hooks.cpp; uncomment together with
+ # H4_DEBUG_HOOKS=ON):
+ # replace 008D0F20 modal_pump
+diff --git a/h4/src/saved_notes.cpp b/h4/src/saved_notes.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..adc80611c61ff7f98044434a4038ff3e3c2a87db
+--- /dev/null
++++ b/h4/src/saved_notes.cpp
+@@ -0,0 +1,194 @@
++// Some things are missing from a saved game: which army sleeps, what a mill brings next week, how many
++// battles were won. This keeps them behind the end of the save, inside its packed stream:
++//
++//   "REHOMM4+"  version(4)  length(4)  checksum(4)  notes  length of all this(4)  "MH4+"
++//   a note:     tag(4)  length(4)  numbers of 4 bytes
++//
++// Only in files. Not in what the computers of a network game send each other.
++//
++// What's missing was found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
++
++#include "saved_notes.h"
++
++#include <algorithm>
++#include <cstring>
++
++namespace h4 {
++using namespace recomp;
++
++namespace {
++
++constexpr char kMagic[] = "REHOMM4+";
++constexpr uint32_t kMagicSize = 8, kHeadSize = kMagicSize + 12, kTailSize = 8;
++constexpr uint32_t kVersion = 1, kMostBytes = 1 << 20;
++constexpr uint32_t kReadBytes = 0x18, kWriteBytes = 0x1C;  // methods of a stream
++constexpr uint32_t kChunk = 1024;
++
++std::vector<const SavedNote*>& Notes() {
++  static std::vector<const SavedNote*> notes;
++  return notes;
++}
++
++uint32_t Checksum(const uint8_t* bytes, size_t size) {  // CRC-32
++  uint32_t sum = ~0u;
++  while (size--) {
++    sum ^= *bytes++;
++    for (int bit = 0; bit < 8; ++bit) sum = sum >> 1 ^ (sum & 1 ? 0xEDB88320 : 0);
++  }
++  return ~sum;
++}
++
++// Both stop where the stream does. The buffer is on the game's stack.
++void WriteTo(Ctx& c, uint32_t stream, const std::vector<uint8_t>& bytes) {
++  const Ctx before = c;
++  c.esp -= kChunk;
++  const uint32_t buffer = c.esp;
++  uint32_t done = 0;
++  while (done < bytes.size()) {
++    const uint32_t count = std::min<uint32_t>(kChunk, bytes.size() - done);
++    for (uint32_t i = 0; i < count; ++i) Wr8(buffer + i, bytes[done + i]);
++    c.ecx = stream;
++    if (uint32_t(CallGuest(c, Rd32(Rd32(stream) + kWriteBytes), {buffer, count})) != count) break;
++    done += count;
++  }
++  c = before;
++}
++
++std::vector<uint8_t> ReadFrom(Ctx& c, uint32_t stream, uint32_t size) {
++  const Ctx before = c;
++  c.esp -= kChunk;
++  const uint32_t buffer = c.esp;
++  std::vector<uint8_t> bytes;
++  while (bytes.size() < size) {
++    const uint32_t wanted = std::min<uint32_t>(kChunk, size - bytes.size());
++    c.ecx = stream;
++    const uint32_t count = std::min(wanted, uint32_t(CallGuest(c, Rd32(Rd32(stream) + kReadBytes), {buffer, wanted})));
++    for (uint32_t i = 0; i < count; ++i) bytes.push_back(Rd8(buffer + i));
++    if (count < wanted) break;
++  }
++  c = before;
++  return bytes;
++}
++
++void Append(std::vector<uint8_t>& to, const std::vector<uint8_t>& bytes) {
++  to.insert(to.end(), bytes.begin(), bytes.end());
++}
++
++// What comes behind the end of the save, or nothing.
++std::vector<uint8_t> AllNotes(const SavedGame& game) {
++  NoteWriter notes;
++  for (const SavedNote* note : Notes()) {
++    NoteWriter one;
++    note->write(game, one);
++    if (one.bytes.empty()) continue;
++    notes.Word(note->tag);
++    notes.Word(one.bytes.size());
++    Append(notes.bytes, one.bytes);
++  }
++  if (notes.bytes.empty() || notes.bytes.size() > kMostBytes) return {};
++  NoteWriter all;
++  all.bytes.assign(kMagic, kMagic + kMagicSize);
++  all.Word(kVersion);
++  all.Word(notes.bytes.size());
++  all.Word(Checksum(notes.bytes.data(), notes.bytes.size()));
++  Append(all.bytes, notes.bytes);
++  all.Word(all.bytes.size() + kTailSize);
++  all.Word(kSavedNotesEnd);
++  return all.bytes;
++}
++
++std::vector<uint8_t> ReadNotes(const SavedGame& game, uint32_t stream) {
++  const auto head = ReadFrom(game.c, stream, kHeadSize);
++  if (head.size() < kHeadSize || std::memcmp(head.data(), kMagic, kMagicSize)) return {};
++  NoteReader numbers(head.data() + kMagicSize, head.data() + kHeadSize);
++  const uint32_t version = numbers.Word(), size = numbers.Word(), sum = numbers.Word();
++  if (version != kVersion || size > kMostBytes) return {};
++  auto notes = ReadFrom(game.c, stream, size);
++  if (notes.size() < size || Checksum(notes.data(), size) != sum) return {};
++  const auto tail = ReadFrom(game.c, stream, kTailSize);
++  NoteReader end(tail.data(), tail.data() + tail.size());
++  if (end.Word() != kHeadSize + size + kTailSize || end.Word() != kSavedNotesEnd) return {};
++  return notes;
++}
++
++void UseNotes(const SavedGame& game, const std::vector<uint8_t>& notes) {
++  for (const SavedNote* note : Notes()) {
++    const uint8_t *at = notes.data(), *end = at + notes.size();
++    bool found = false;
++    while (!found && end - at >= 8) {
++      NoteReader head(at, at + 8);
++      const uint32_t tag = head.Word(), size = head.Word();
++      at += 8;
++      if (size > uint32_t(end - at)) break;
++      if (tag == note->tag) {
++        NoteReader one(at, at + size);
++        note->read(game, &one);
++        found = true;
++      }
++      at += size;
++    }
++    if (!found) note->read(game, nullptr);
++  }
++}
++
++}  // namespace
++
++void NoteWriter::Word(uint32_t value) {
++  for (int i = 0; i < 4; ++i) bytes.push_back(uint8_t(value >> 8 * i));
++}
++
++uint32_t NoteReader::Word() {
++  if (!More()) return 0;
++  const uint32_t value = at_[0] | at_[1] << 8 | at_[2] << 16 | uint32_t(at_[3]) << 24;
++  at_ += 4;
++  return value;
++}
++
++SavedNote::SavedNote(const char (&name)[5], Write write, Read read)
++    : tag(NoteReader(reinterpret_cast<const uint8_t*>(name), reinterpret_cast<const uint8_t*>(name) + 4).Word()),
++      write(write), read(read) {
++  Notes().push_back(this);
++}
++
++void SavedGame::EachThing(uint32_t methods, const std::function<void(uint32_t)>& each) const {
++  constexpr uint32_t kThings = 0x5FC, kThingsEnd = 0x600, kThingSize = 12;
++  for (uint32_t at = Rd32(map + kThings), end = Rd32(map + kThingsEnd); at < end; at += kThingSize)
++    if (const uint32_t thing = Rd32(at); thing && Rd32(thing) == methods) each(thing);
++}
++
++uint32_t SavedGame::Call(uint32_t address, uint32_t object, std::initializer_list<uint64_t> arguments) const {
++  const Ctx before = c;
++  c.ecx = object;
++  const uint32_t result = uint32_t(CallGuest(c, address, arguments));
++  c = before;
++  return result;
++}
++
++}  // namespace h4
++
++namespace recomp::gen {
++
++void f_004D2190_lifted(::recomp::Ctx& c);
++void f_004D44A0_lifted(::recomp::Ctx& c);
++
++// t_adventure_map::write(stream, progress, saved combat), thiscall.
++void f_004D2190(::recomp::Ctx& c) {
++  constexpr uint32_t kSavedByPlayer = 0x4B48E7, kSavedByItself = 0x4B5537;
++  const uint32_t from = Rd32(c.esp), map = c.ecx, stream = Rd32(c.esp + 4), combat = Rd32(c.esp + 12);
++  std::vector<uint8_t> notes;  // before, because afterwards the saved combat may be gone
++  if (from == kSavedByPlayer || from == kSavedByItself) notes = h4::AllNotes({c, map, combat});
++  f_004D2190_lifted(c);
++  h4::WriteTo(c, stream, notes);
++}
++
++// bool t_adventure_map::read(stream, progress, players), thiscall.
++void f_004D44A0(::recomp::Ctx& c) {
++  constexpr uint32_t kFromFile = 0x7702EA, kSavedCombat = 0x684;
++  const uint32_t from = Rd32(c.esp), map = c.ecx, stream = Rd32(c.esp + 4);
++  f_004D44A0_lifted(c);
++  if (from != kFromFile || !(c.eax & 0xFF)) return;
++  const h4::SavedGame game{c, map, Rd32(map + kSavedCombat)};
++  h4::UseNotes(game, h4::ReadNotes(game, stream));
++}
++
++}  // namespace recomp::gen
+diff --git a/h4/src/saved_notes.h b/h4/src/saved_notes.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..33a67d71140e63a9bce20e3e72ec95aac0849764
+--- /dev/null
++++ b/h4/src/saved_notes.h
+@@ -0,0 +1,62 @@
++// What a saved game leaves out, kept behind its end. The game reads a save up to its last number and
++// never looks further, so every version of it, old or new, loads a save with notes and doesn't see them.
++// A save without notes loads here as well, and so does one whose notes are damaged or of a newer kind.
++//
++// A fix that has to remember something makes one SavedNote, with a tag of its own. See saved_notes.cpp
++// for what the file looks like.
++#pragma once
++
++#include <cstddef>
++#include <cstdint>
++#include <functional>
++#include <vector>
++
++#include "runtime/runtime.h"
++
++namespace h4 {
++
++// The last 8 bytes of a save with notes: how long they are altogether, and this.
++constexpr uint32_t kSavedNotesEnd = 0x2B34484D;  // "MH4+"
++
++// The game that is saved or has been loaded.
++struct SavedGame {
++  recomp::Ctx& c;
++  uint32_t map;     // t_adventure_map
++  uint32_t combat;  // t_saved_combat, or 0
++  // Each thing on the map that has this table of methods: armies, dwellings, mills. By ThingId they are
++  // found again after loading.
++  void EachThing(uint32_t methods, const std::function<void(uint32_t thing)>& each) const;
++  uint32_t Call(uint32_t address, uint32_t object, std::initializer_list<uint64_t> arguments = {}) const;
++};
++
++constexpr uint32_t kArmyThing = 0x97ABA0;  // methods of an army, which begins kArmyBefore bytes earlier
++constexpr uint32_t kArmyBefore = 0x0C;
++inline uint32_t ThingId(uint32_t thing) { return recomp::Rd32(thing + 0x20); }
++
++class NoteWriter {
++ public:
++  void Word(uint32_t value);
++  std::vector<uint8_t> bytes;
++};
++
++class NoteReader {
++ public:
++  NoteReader(const uint8_t* begin, const uint8_t* end) : at_(begin), end_(end) {}
++  bool More() const { return end_ - at_ >= 4; }
++  uint32_t Word();  // 0 after the end
++
++ private:
++  const uint8_t *at_, *end_;
++};
++
++class SavedNote {
++ public:
++  using Write = void (*)(const SavedGame&, NoteWriter&);          // writes nothing if there's nothing to say
++  using Read = void (*)(const SavedGame&, NoteReader* /*or null*/);  // comes after each loading of a file
++  SavedNote(const char (&tag)[5], Write write, Read read);
++  uint32_t tag;
++  Write write;
++  Read read;
++};
++
++}  // namespace h4
+diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
+index a79cb0b352984522d49f1b3b61a8055fad791b2f..7b1f3c3cb87c9aecc410fc8589602f5be148b0c6 100644
+--- a/web/CMakeLists.txt
++++ b/web/CMakeLists.txt
+@@ -95,6 +95,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/loaded_bonuses.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/town_arrow.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/overview_selection.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/silent_prologue.cpp)
++target_sources(h4 PRIVATE ${H4_SRC}/saved_notes.cpp)
+ include(${H4_ROOT}/h4/cmake/ui_text.cmake)  # the app's words (h4/src/ui_text.h)
+ h4_ui_text(h4)
+ include(${H4_ROOT}/h4/cmake/ui_fonts.cmake)  # the settings' own fonts (h4/src/app_ui/text.h)

@@ -16,10 +16,10 @@ The cause was found by sushi-shi's decompilation of the game,
 https://github.com/sushi-shi/homm4-decomp (CC0-1.0). The code is ours.
 
 diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
-index b8ec0b2946e42875988f7d5b7f62132808354344..89bc58d89dba13b10409ef6c3b6470c36a7e1424 100644
+index 0e8afc86d1f041185d33ef94807e5f4fdc538d1a..11b33974695f859075cdd29b7711fdd6513319f6 100644
 --- a/h4/CMakeLists.txt
 +++ b/h4/CMakeLists.txt
-@@ -93,6 +93,7 @@ if(TARGET h4_lifted)
+@@ -105,6 +105,7 @@ if(TARGET h4_lifted)
    list(APPEND _h4_sources src/place_texts.cpp)
    list(APPEND _h4_sources src/strength_text.cpp)
    list(APPEND _h4_sources src/gone_cover.cpp)
@@ -28,10 +28,10 @@ index b8ec0b2946e42875988f7d5b7f62132808354344..89bc58d89dba13b10409ef6c3b6470c3
      # The in-app installer (src/install/installer.h): GOG download or the offline installer,
      # unpacked by innoextract (platforms/deps.sh builds it into the prefix).
 diff --git a/h4/lifter.manifest b/h4/lifter.manifest
-index 9e88edd6291e642c968bae8c4d0196529e63949d..d1c8252fbdd5783d82ad4a45862688b0640fbc6d 100644
+index f3eca695d788e360158bd367269bf6c245635d95..4a9fb23183f94738454f4a2150e187e477eae21f 100644
 --- a/h4/lifter.manifest
 +++ b/h4/lifter.manifest
-@@ -153,6 +153,11 @@ replace 00864C70 get_spell_help
+@@ -179,6 +179,11 @@ replace 00864C70 get_spell_help
  # Cover where nothing stands any more (src/gone_cover.cpp).
  replace 00583A40 update_obstacles
  
@@ -140,10 +140,10 @@ index 0000000000000000000000000000000000000000..c5d9b9b38fe9179124dc422df2d1df8c
 +
 +}  // namespace recomp::gen
 diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
-index 51a2a93dda900c8de89cdca701f38fe7bcada5ec..01c8f74b2be53a7e103c9b1dea2c34d8412897b5 100644
+index 18c4605e98526e7046bf8b8e9e39ea2b61bc06f2..88c502955298b94ff3b19a79e1d1da169827998e 100644
 --- a/web/CMakeLists.txt
 +++ b/web/CMakeLists.txt
-@@ -116,6 +116,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/divided_spells.cpp)
+@@ -128,6 +128,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/divided_spells.cpp)
  target_sources(h4 PRIVATE ${H4_SRC}/place_texts.cpp)
  target_sources(h4 PRIVATE ${H4_SRC}/strength_text.cpp)
  target_sources(h4 PRIVATE ${H4_SRC}/gone_cover.cpp)

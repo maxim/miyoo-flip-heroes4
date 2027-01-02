@@ -12,10 +12,10 @@ The cause was found by sushi-shi's decompilation of the game,
 https://github.com/sushi-shi/homm4-decomp (CC0-1.0). The code is ours.
 
 diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
-index 3b6c968229d954585bda762ba3db8da0fbe1f0f5..8a5df31099739d3d85d3dee7437ce981e0a7cc4c 100644
+index b63653761e071079b697073fec382789ac23a883..25fba9cb7b96c994bc08c7b3e0d1a76a1f7646a2 100644
 --- a/h4/CMakeLists.txt
 +++ b/h4/CMakeLists.txt
-@@ -91,6 +91,7 @@ if(TARGET h4_lifted)
+@@ -103,6 +103,7 @@ if(TARGET h4_lifted)
    list(APPEND _h4_sources src/visions_once.cpp)
    list(APPEND _h4_sources src/divided_spells.cpp)
    list(APPEND _h4_sources src/place_texts.cpp)
@@ -24,10 +24,10 @@ index 3b6c968229d954585bda762ba3db8da0fbe1f0f5..8a5df31099739d3d85d3dee7437ce981
      # The in-app installer (src/install/installer.h): GOG download or the offline installer,
      # unpacked by innoextract (platforms/deps.sh builds it into the prefix).
 diff --git a/h4/lifter.manifest b/h4/lifter.manifest
-index 2897653646728c40db948aa44922b6c07fb0cfea..ad0eb86eee4039e642b0665c05dfe434a31e8266 100644
+index 21820202a6b689069ffbb720527aad50443023ee..adeabcceba5b7c4a4c18ca2be4d42282028b9972 100644
 --- a/h4/lifter.manifest
 +++ b/h4/lifter.manifest
-@@ -148,6 +148,9 @@ replace 00652660 copy_bonuses
+@@ -173,6 +173,9 @@ replace 00652660 copy_bonuses
  # What places on the map say (src/place_texts.cpp).
  replace 00450420 add_place_text
  
@@ -73,10 +73,10 @@ index 0000000000000000000000000000000000000000..c771698fd49dc7bdaacdfd93443697c5
 +
 +}  // namespace recomp::gen
 diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
-index e5766cdcf48fd4104f4858664e53ed96ed7f04cf..b86e6b4bfecf0cf4b1170ecd285307772cafc4ec 100644
+index 627f261a572a8faa78fc27f86076f9fa203ed580..3002521991c160a623ee5c8bd9ea477a4b03a4e2 100644
 --- a/web/CMakeLists.txt
 +++ b/web/CMakeLists.txt
-@@ -114,6 +114,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/hut_class.cpp)
+@@ -126,6 +126,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/hut_class.cpp)
  target_sources(h4 PRIVATE ${H4_SRC}/visions_once.cpp)
  target_sources(h4 PRIVATE ${H4_SRC}/divided_spells.cpp)
  target_sources(h4 PRIVATE ${H4_SRC}/place_texts.cpp)

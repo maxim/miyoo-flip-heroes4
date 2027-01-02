@@ -1,0 +1,99 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Fri, 1 Jan 2027 21:44:24 -0500
+Subject: [PATCH] End Berserk after a deadly first shot
+
+Berserk lasts until its target attacks, as its description says. But
+elves and others who shoot before the enemy can answer kept it if that
+shot killed the enemy. So did those who shot somebody stunned. In
+their next turn they went for the nearest one again, friend or not.
+
+After such a shot, the game waits for an answer and then ends the
+attack, which ends the spell. The dead give no answer, and so the rest
+was left out as well.
+
+The cause was found by sushi-shi's decompilation of the game,
+https://github.com/sushi-shi/homm4-decomp (CC0-1.0). The code is ours.
+
+diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
+index 800c13fbc724b16d6674fb2d9f3b2645133ba3b2..df9eb41acdf077243f93d4b76a99de397457c02d 100644
+--- a/h4/CMakeLists.txt
++++ b/h4/CMakeLists.txt
+@@ -143,6 +143,7 @@ if(TARGET h4_lifted)
+   list(APPEND _h4_sources src/shown_income.cpp)
+   list(APPEND _h4_sources src/overview_hero.cpp)
+   list(APPEND _h4_sources src/smoke_room.cpp)
++  list(APPEND _h4_sources src/berserk_ends.cpp)
+   if(ANDROID OR IOS OR H4_DESKTOP_APP OR H4_WINDOWS_APP OR H4_SWITCH_APP)
+     # The in-app installer (src/install/installer.h): GOG download or the offline installer,
+     # unpacked by innoextract (platforms/deps.sh builds it into the prefix).
+diff --git a/h4/lifter.manifest b/h4/lifter.manifest
+index 107de96180fcad23c0b7ef5d8d782a0afff44b2b..cfa0d27cf8a0aaa9ab078ce80afe95d91e33b742 100644
+--- a/h4/lifter.manifest
++++ b/h4/lifter.manifest
+@@ -307,6 +307,9 @@ replace 00758310 display_hero_stats
+ # Smoke near the edge of the battlefield (src/smoke_room.cpp).
+ replace 0087B120 smoke_has_room
+ 
++# Berserk after a deadly shot (src/berserk_ends.cpp).
++replace 00569E80 await_shot_back
++
+ # === The end of the restorations ===
+ 
+ # Dev instrumentation (src/debug_hooks.cpp; uncomment together with
+diff --git a/h4/src/berserk_ends.cpp b/h4/src/berserk_ends.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..a1044b2053b1f86e646cf0a0755390ac5c4daece
+--- /dev/null
++++ b/h4/src/berserk_ends.cpp
+@@ -0,0 +1,38 @@
++// Berserk "lasts until the target attacks". Who shoots before the enemy can answer, for having Ranged
++// First Strike or because the enemy is stunned, and kills it with that, kept the spell, and went for
++// the nearest one again. The game waits for an answer there, and since the dead give none, it forgot
++// the end of the attack. Now the attack ends as it does in any other case.
++//
++// The cause was found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
++
++#include <cstdint>
++
++#include "runtime/runtime.h"
++
++namespace recomp::gen {
++
++void f_00569E80_lifted(::recomp::Ctx& c);
++
++// t_battlefield::begin_ranged_retaliation(), thiscall.
++void f_00569E80(::recomp::Ctx& c) {
++  constexpr uint32_t kActor = 0x28, kTarget = 0x504;
++  constexpr uint32_t kAttackable = 0x24;          // method of the target: itself, as one to attack
++  constexpr uint32_t kCreatureTarget = 0x982450;  // its methods, if it's a creature and not a gate
++  constexpr uint32_t kCreature = 0x9B4;           // from there back to the creature
++  constexpr uint32_t kNumber = 0xB0, kEndAttack = 0x569B10;
++  const uint32_t field = c.ecx;
++  const auto number = [](uint32_t creature) { return int32_t(Rd32(creature + kNumber)); };
++  c.ecx = Rd32(field + kTarget);
++  c.ecx = uint32_t(CallGuest(c, Rd32(Rd32(c.ecx) + kAttackable), {}));
++  const uint32_t target = c.ecx;
++  if (Rd32(target) == kCreatureTarget && number(target - kCreature) <= 0 && number(Rd32(field + kActor)) > 0) {
++    c.ecx = field;
++    CallGuest(c, kEndAttack, {0});
++    c.esp += 4;
++    return;
++  }
++  c.ecx = field;
++  f_00569E80_lifted(c);
++}
++
++}  // namespace recomp::gen
+diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
+index 5e1ac2b473d7022e46423a55b9fae24d52002ee6..63778366c92b6b0cc2cb3782922452f7e916138d 100644
+--- a/web/CMakeLists.txt
++++ b/web/CMakeLists.txt
+@@ -166,6 +166,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/creature_mood.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/shown_income.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/overview_hero.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/smoke_room.cpp)
++target_sources(h4 PRIVATE ${H4_SRC}/berserk_ends.cpp)
+ include(${H4_ROOT}/h4/cmake/ui_text.cmake)  # the app's words (h4/src/ui_text.h)
+ h4_ui_text(h4)
+ include(${H4_ROOT}/h4/cmake/ui_fonts.cmake)  # the settings' own fonts (h4/src/app_ui/text.h)

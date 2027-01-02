@@ -1,0 +1,103 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Fri, 1 Jan 2027 22:02:31 -0500
+Subject: [PATCH] Promise as many as Resurrection brings back
+
+With a spell strong enough for all the dead of a group, the line of
+help promised one creature more than had died, such as 3 for 2. The
+right number came back.
+
+The line always counted one more creature for the hit points that are
+left over, also when none were.
+
+The cause was found by sushi-shi's decompilation of the game,
+https://github.com/sushi-shi/homm4-decomp (CC0-1.0). The code is ours.
+
+diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
+index d80a97b207655380582ae892006d5cce0a9edf39..ec337cd64e221c2cc5dca17ca651eb8977d70214 100644
+--- a/h4/CMakeLists.txt
++++ b/h4/CMakeLists.txt
+@@ -152,6 +152,7 @@ if(TARGET h4_lifted)
+   list(APPEND _h4_sources src/ready_spells.cpp)
+   list(APPEND _h4_sources src/advanced_pathfinding.cpp)
+   list(APPEND _h4_sources src/surrender_text.cpp)
++  list(APPEND _h4_sources src/resurrection_text.cpp)
+   if(ANDROID OR IOS OR H4_DESKTOP_APP OR H4_WINDOWS_APP OR H4_SWITCH_APP)
+     # The in-app installer (src/install/installer.h): GOG download or the offline installer,
+     # unpacked by innoextract (platforms/deps.sh builds it into the prefix).
+diff --git a/h4/lifter.manifest b/h4/lifter.manifest
+index 1af68d5a26e7a0150c7332192b2f12e5dbca7d62..ed4542406c7229a5d2a72d961cced3f5704b2f95 100644
+--- a/h4/lifter.manifest
++++ b/h4/lifter.manifest
+@@ -337,6 +337,10 @@ replace 006257A0 ground_costs
+ replace 00579A30 surrender
+ replace 006AC080 create_results_text
+ 
++# How many creatures Resurrection brings back (src/resurrection_text.cpp).
++replace 00804360 resurrection_text
++replace 008045F0 get_name_text
++
+ # === The end of the restorations ===
+ 
+ # Dev instrumentation (src/debug_hooks.cpp; uncomment together with
+diff --git a/h4/src/resurrection_text.cpp b/h4/src/resurrection_text.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..e1fb7d35285ad3a4ae189d0f3c9f65fc336bb21c
+--- /dev/null
++++ b/h4/src/resurrection_text.cpp
+@@ -0,0 +1,43 @@
++// How many creatures Resurrection will bring back, in the line of help. If the spell was strong enough for
++// all the dead, the line counted one more than there were: 6 for 5 dead ones, and 5 came back. The division
++// that counts them always added one for the last creature, which comes back with what hit points are left,
++// even if none were left for it. The spell itself always gave the right number.
++//
++// The cause was found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
++
++#include <cstdint>
++
++#include "at_the_end.h"
++#include "runtime/runtime.h"
++
++namespace recomp::gen {
++
++void f_00804360_lifted(::recomp::Ctx& c);
++void f_008045F0_lifted(::recomp::Ctx& c);
++
++namespace {
++bool g_one_too_many = false;  // in the text that is being made
++}
++
++// string t_resurrection_spell::get_text(creature), thiscall, with the place for the string first.
++void f_00804360(::recomp::Ctx& c) {
++  constexpr uint32_t kHealthPower = 0x50, kCreature = 0x98, kHitPoints = 0x30, kBases = 0x9C, kWounds = 0xA0;
++  const uint32_t spell = c.ecx, target = Rd32(c.esp + 8);
++  const int32_t power = int32_t(CallGuest(c, Rd32(Rd32(spell) + kHealthPower), {target}));
++  c.ecx = target + kCreature;
++  const int32_t each = int32_t(CallGuest(c, Rd32(Rd32(c.ecx) + kHitPoints), {}));
++  const int32_t left = power - int32_t(Rd32(target + kWounds + Rd32(Rd32(target + kBases) + 8)));
++  c.ecx = spell;
++  const AtTheEnd over{[] { g_one_too_many = false; }};
++  g_one_too_many = left > 0 && each > 0 && left % each == 0;
++  f_00804360_lifted(c);
++}
++
++// get_name_text(creature, number), cdecl, with the place for the string first. Other spells use it, too.
++void f_008045F0(::recomp::Ctx& c) {
++  const uint32_t number = c.esp + 12;
++  if (g_one_too_many) Wr32(number, Rd32(number) - 1);
++  f_008045F0_lifted(c);
++}
++
++}  // namespace recomp::gen
+diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
+index 038cd12ddb002692cae0505ec5abdf3b79eaa477..3f6c720e23d82223769d37306889763cadffadce 100644
+--- a/web/CMakeLists.txt
++++ b/web/CMakeLists.txt
+@@ -175,6 +175,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/escaped_wands.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/ready_spells.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/advanced_pathfinding.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/surrender_text.cpp)
++target_sources(h4 PRIVATE ${H4_SRC}/resurrection_text.cpp)
+ include(${H4_ROOT}/h4/cmake/ui_text.cmake)  # the app's words (h4/src/ui_text.h)
+ h4_ui_text(h4)
+ include(${H4_ROOT}/h4/cmake/ui_fonts.cmake)  # the settings' own fonts (h4/src/app_ui/text.h)

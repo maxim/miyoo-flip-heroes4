@@ -1,0 +1,213 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Fri, 1 Jan 2027 22:04:06 -0500
+Subject: [PATCH] Let lodges give their movement at once
+
+Five lodges make one kind of ground easier for a week. Their dialog
+adds 2 points of movement, and nobody had them that day.
+
+The function that gives the points skips who already had them today.
+It looks for a visit to tell, and the lodge had noted its own a moment
+before. The Stables use it too, and note the visit afterwards, so they
+give what they say.
+
+The cause was found by sushi-shi's decompilation of the game,
+https://github.com/sushi-shi/homm4-decomp (CC0-1.0). The code is ours.
+
+diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
+index f8dcb02990718ef7b0c0bbf9112912f3a1f432c8..7953632c0a3ba19e64ae3e692ca0103d4ebdd6d9 100644
+--- a/h4/CMakeLists.txt
++++ b/h4/CMakeLists.txt
+@@ -155,6 +155,7 @@ if(TARGET h4_lifted)
+   list(APPEND _h4_sources src/resurrection_text.cpp)
+   list(APPEND _h4_sources src/quick_swiftness.cpp)
+   list(APPEND _h4_sources src/catapult_range.cpp)
++  list(APPEND _h4_sources src/lodge_movement.cpp)
+   if(ANDROID OR IOS OR H4_DESKTOP_APP OR H4_WINDOWS_APP OR H4_SWITCH_APP)
+     # The in-app installer (src/install/installer.h): GOG download or the offline installer,
+     # unpacked by innoextract (platforms/deps.sh builds it into the prefix).
+diff --git a/h4/lifter.manifest b/h4/lifter.manifest
+index f45595f763ba4bc530f2df564b36e42216511364..02c18c48987562b98d883cce60cc27aab45b5c78 100644
+--- a/h4/lifter.manifest
++++ b/h4/lifter.manifest
+@@ -347,6 +347,9 @@ replace 00845C00 quick_attack
+ # The range of the Catapult in quick combat (src/catapult_range.cpp).
+ replace 00650DC0 get_range_effect
+ 
++# The movement that lodges show (src/lodge_movement.cpp).
++replace 00448EA0 visit_lodge
++
+ # === The end of the restorations ===
+ 
+ # Dev instrumentation (src/debug_hooks.cpp; uncomment together with
+diff --git a/h4/src/army_stacks.h b/h4/src/army_stacks.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..f6dcd3b28c411996f0a88291b70583ace9b2e73e
+--- /dev/null
++++ b/h4/src/army_stacks.h
+@@ -0,0 +1,103 @@
++// The heroes and creatures of an army, for the files that mend what the game does with them.
++#pragma once
++
++#include <array>
++#include <cstdint>
++#include <cstring>
++
++#include "runtime/runtime.h"
++
++namespace armies {
++
++using recomp::CallGuest;
++using recomp::Ctx;
++using recomp::Rd32;
++using recomp::Rd8;
++using recomp::Wr32;
++
++constexpr uint32_t kSlots = 7;
++constexpr uint32_t kCreatures = 0x74;  // in an army, where its creature array begins
++constexpr uint32_t kStacks = 0x10;     // in a creature array: one for each slot, never 0
++constexpr uint32_t kMovement = 0x70;   // of a stack, what's left of it today, a float
++
++inline uint32_t StackAt(uint32_t creatures, uint32_t slot) { return Rd32(creatures + kStacks + 4 * slot); }
++
++inline float MovementOf(uint32_t stack) {
++  const uint32_t bits = Rd32(stack + kMovement);
++  float movement;
++  std::memcpy(&movement, &bits, sizeof movement);
++  return movement;
++}
++
++inline void SetMovement(uint32_t stack, float movement) {
++  uint32_t bits;
++  std::memcpy(&bits, &movement, sizeof bits);
++  Wr32(stack + kMovement, bits);
++}
++
++// A stack is of two kinds, and the second has most of its numbers.
++inline uint32_t AskNumbers(Ctx& c, uint32_t stack, uint32_t method) {
++  c.ecx = stack + 8;
++  return CallGuest(c, Rd32(Rd32(c.ecx) + method), {});
++}
++
++// How many creatures. A hero is one, and 0 is an empty slot.
++inline uint32_t NumberOf(Ctx& c, uint32_t stack) { return AskNumbers(c, stack, 0x40); }
++
++inline bool IsHero(uint32_t stack) {
++  constexpr uint32_t kHero = 0x989298;
++  return Rd32(stack + 8) == kHero;
++}
++
++inline bool IsDeadHero(uint32_t stack) {
++  constexpr uint32_t kIsDead = 0x61C;
++  return IsHero(stack) && Rd8(stack + kIsDead);
++}
++
++// The player, or 0 for whom nobody leads.
++inline uint32_t OwnerOf(Ctx& c, uint32_t army) {
++  c.ecx = army + 4 + Rd32(Rd32(army + 4) + 8);
++  return CallGuest(c, 0x44C930, {});
++}
++
++inline bool IsComputer(uint32_t player) { return Rd8(player + 0x88) != 0; }
++
++// An empty slot of the game's own, made once.
++inline uint32_t Nobody(Ctx& c) {
++  constexpr uint32_t kNew = 0x8D98A0, kMakeStack = 0x650F40, kSize = 0x7C, kWhole = 1, kReferences = 4;
++  static uint32_t nobody = 0;
++  if (!nobody) {
++    const uint32_t memory = CallGuest(c, kNew, {kSize});
++    c.ecx = memory;
++    nobody = CallGuest(c, kMakeStack, {kWhole});
++    Wr32(nobody + kReferences, 1);  // so that it stays
++  }
++  return nobody;
++}
++
++// While it lives, the dead heroes of a creature array are empty slots. For a question that the game
++// asks about them and shouldn't. Nobody may see or change the army meanwhile.
++class WithoutDead {
++ public:
++  WithoutDead(Ctx& c, uint32_t creatures) : creatures_(creatures) {
++    if (!creatures) return;
++    for (uint32_t slot = 0; slot < kSlots; ++slot) {
++      const uint32_t stack = StackAt(creatures, slot);
++      if (!IsDeadHero(stack)) continue;
++      dead_[slot] = stack;
++      Wr32(creatures + kStacks + 4 * slot, Nobody(c));
++    }
++  }
++  ~WithoutDead() {
++    for (uint32_t slot = 0; slot < kSlots; ++slot)
++      if (dead_[slot]) Wr32(creatures_ + kStacks + 4 * slot, dead_[slot]);
++  }
++  WithoutDead(const WithoutDead&) = delete;
++  WithoutDead& operator=(const WithoutDead&) = delete;
++
++ private:
++  uint32_t creatures_;
++  std::array<uint32_t, kSlots> dead_{};
++};
++
++}  // namespace armies
+diff --git a/h4/src/lodge_movement.cpp b/h4/src/lodge_movement.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..260b0db4509d2bcecb12f9573b3a2c47c6874564
+--- /dev/null
++++ b/h4/src/lodge_movement.cpp
+@@ -0,0 +1,44 @@
++// Five lodges make the ground of a country easier for a week, and their dialog adds 2 points of
++// movement. The army got none that day. The Stables, whose function gives the points, add them at once
++// and then remember the visit. But the lodge has noted its own visit first, so the function takes the
++// army for one that had today's points already. The computer's armies never got any.
++//
++// The cause was found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
++
++#include <cstdint>
++
++#include "army_stacks.h"
++#include "runtime/runtime.h"
++
++namespace recomp::gen {
++
++void f_00448EA0_lifted(::recomp::Ctx& c);
++
++// t_adv_pathfinder::activate_trigger(army, point, direction, frame), thiscall.
++void f_00448EA0(::recomp::Ctx& c) {
++  constexpr uint32_t kGetType = 0x875CA0;       // what kind of place it is, for the notes of a visit
++  constexpr uint32_t kTimeLeft = 0x651E10;      // of a visit, for one stack
++  constexpr uint32_t kGiveMovement = 0x641FC0;  // (amount, place, days) to all
++  constexpr uint32_t kPoints = 200, kDays = 7;
++  const uint32_t lodge = c.ecx, army = Rd32(c.esp + 4);
++  const uint32_t creatures = army + armies::kCreatures;
++
++  const uint32_t type = CallGuest(c, kGetType, {});
++  const uint32_t owner = armies::OwnerOf(c, army);
++  if (!owner || armies::IsComputer(owner)) {
++    c.ecx = creatures;
++    CallGuest(c, kGiveMovement, {kPoints, type, kDays});
++  } else {
++    for (uint32_t slot = 0; slot < armies::kSlots; ++slot) {
++      const uint32_t stack = armies::StackAt(creatures, slot);
++      if (!armies::NumberOf(c, stack)) continue;
++      c.ecx = stack;
++      if (CallGuest(c, kTimeLeft, {type})) continue;
++      armies::SetMovement(stack, armies::MovementOf(stack) + float(kPoints));
++    }
++  }
++  c.ecx = lodge;
++  f_00448EA0_lifted(c);
++}
++
++}  // namespace recomp::gen
+diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
+index 8b06454299e28faa7137710cd9f96bc52aa85f3f..5fe5b8f9f3ddae8548797f1b1e267e6e685fe574 100644
+--- a/web/CMakeLists.txt
++++ b/web/CMakeLists.txt
+@@ -178,6 +178,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/surrender_text.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/resurrection_text.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/quick_swiftness.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/catapult_range.cpp)
++target_sources(h4 PRIVATE ${H4_SRC}/lodge_movement.cpp)
+ include(${H4_ROOT}/h4/cmake/ui_text.cmake)  # the app's words (h4/src/ui_text.h)
+ h4_ui_text(h4)
+ include(${H4_ROOT}/h4/cmake/ui_fonts.cmake)  # the settings' own fonts (h4/src/app_ui/text.h)

@@ -1,0 +1,111 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Fri, 1 Jan 2027 22:04:09 -0500
+Subject: [PATCH] Show who is left in the army at a smith
+
+From a Blacksmith or a Conservatory on the map one can open the window
+of the army. Who dismissed the selected creatures there found them
+still shown and selected by the smith. What was bought then cost its
+gold and went to nobody.
+
+The smith looks at the army again when its window closes now, and
+selects somebody who's there, as the one in a town does.
+
+The cause was found by sushi-shi's decompilation of the game,
+https://github.com/sushi-shi/homm4-decomp (CC0-1.0). The code is ours.
+
+diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
+index 6101ab67c5cafe50ac4f0b6ee32505e01d9aafe8..bef777bf8537d256f14ec09115855df5f8baa8b1 100644
+--- a/h4/CMakeLists.txt
++++ b/h4/CMakeLists.txt
+@@ -169,6 +169,7 @@ if(TARGET h4_lifted)
+   list(APPEND _h4_sources src/festival_of_life.cpp)
+   list(APPEND _h4_sources src/transformer_text.cpp)
+   list(APPEND _h4_sources src/army_arrows.cpp)
++  list(APPEND _h4_sources src/smith_dismissed.cpp)
+   if(ANDROID OR IOS OR H4_DESKTOP_APP OR H4_WINDOWS_APP OR H4_SWITCH_APP)
+     # The in-app installer (src/install/installer.h): GOG download or the offline installer,
+     # unpacked by innoextract (platforms/deps.sh builds it into the prefix).
+diff --git a/h4/lifter.manifest b/h4/lifter.manifest
+index d1349de47b667416ff2354f4d6bc76e6ea5b59bd..2b562d9b7c94424437de990d444e5c1a65eb7267 100644
+--- a/h4/lifter.manifest
++++ b/h4/lifter.manifest
+@@ -392,6 +392,9 @@ replace 0084BAB0 open_transformer
+ replace 00647280 merge_armies
+ replace 00647660 swap_armies
+ 
++# Creatures dismissed at a Blacksmith (src/smith_dismissed.cpp).
++replace 006741A0 open_army_at_smith
++
+ # === The end of the restorations ===
+ 
+ # Dev instrumentation (src/debug_hooks.cpp; uncomment together with
+diff --git a/h4/src/smith_dismissed.cpp b/h4/src/smith_dismissed.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..7aa24a5bb91e4c2142f4016d364e7d7599e00f02
+--- /dev/null
++++ b/h4/src/smith_dismissed.cpp
+@@ -0,0 +1,51 @@
++// From a Blacksmith or a Conservatory one can open the army's window. Who dismissed or moved the
++// selected creatures there came back to a smith who still showed them: what was bought for them cost its
++// gold and went to nobody. The window looks at the army again now, as it does in a town, and selects
++// somebody who's there.
++//
++// The cause was found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
++
++#include <cstdint>
++
++#include "army_stacks.h"
++#include "runtime/runtime.h"
++
++namespace recomp::gen {
++
++void f_006741A0_lifted(::recomp::Ctx& c);
++
++// t_dialog_blacksmith::creature_double_click(creature_window, slot), thiscall. Opens the army's window.
++void f_006741A0(::recomp::Ctx& c) {
++  constexpr uint32_t kReferences = 4, kIsOpen = 0x5D, kCreatures = 0xE4, kShown = 0x5C8;  // of the dialog
++  constexpr uint32_t kArmy = 0xD0, kSelected = 0x110;  // of its row of creatures
++  constexpr uint32_t kUpdate = 0x644CD0, kSelectFirst = 0x645960;
++  constexpr uint32_t kCheckBuyButton = 0x6740C0, kShowCreature = 0x673BD0;
++  const uint32_t dialog = c.ecx;
++  Wr32(dialog + kReferences, Rd32(dialog + kReferences) + 1);
++  f_006741A0_lifted(c);
++
++  if (Rd8(dialog + kIsOpen)) {
++    const uint32_t creatures = Rd32(dialog + kCreatures);
++    c.ecx = creatures;
++    CallGuest(c, kUpdate, {0});
++    const int32_t slot = int32_t(Rd32(creatures + kSelected));
++    if (slot < 0 || !armies::NumberOf(c, armies::StackAt(Rd32(creatures + kArmy), uint32_t(slot)))) {
++      c.ecx = creatures;
++      CallGuest(c, kSelectFirst, {});
++    }
++    Wr32(dialog + kShown, Rd32(creatures + kSelected));
++    for (const uint32_t refresh : {kCheckBuyButton, kShowCreature}) {
++      c.ecx = dialog;
++      CallGuest(c, refresh, {});
++    }
++  }
++
++  const uint32_t references = Rd32(dialog + kReferences) - 1;
++  Wr32(dialog + kReferences, references);
++  if (!references) {
++    c.ecx = dialog;
++    CallGuest(c, Rd32(Rd32(dialog)), {1});
++  }
++}
++
++}  // namespace recomp::gen
+diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
+index 6042c9f66e811d1d162df752b30d1354b6cc4341..d8fe3479b16117bbf06520b2f3aca63249bad158 100644
+--- a/web/CMakeLists.txt
++++ b/web/CMakeLists.txt
+@@ -192,6 +192,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/great_library.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/festival_of_life.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/transformer_text.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/army_arrows.cpp)
++target_sources(h4 PRIVATE ${H4_SRC}/smith_dismissed.cpp)
+ include(${H4_ROOT}/h4/cmake/ui_text.cmake)  # the app's words (h4/src/ui_text.h)
+ h4_ui_text(h4)
+ include(${H4_ROOT}/h4/cmake/ui_fonts.cmake)  # the settings' own fonts (h4/src/app_ui/text.h)

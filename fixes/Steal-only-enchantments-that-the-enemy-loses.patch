@@ -1,0 +1,105 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Fri, 1 Jan 2027 21:44:24 -0500
+Subject: [PATCH] Steal only enchantments that the enemy loses
+
+The two spells remove an enchantment from an enemy and place it on a
+friend. An enchantment that comes from an artifact or from somebody
+nearby can't be removed. But if the enemy had another one as well, the
+game could pick that one. Then your side got a copy, and the enemy
+kept the original.
+
+Before it lets anybody cast the spell, the game does look for an
+enchantment that can go. Now it also picks only from those.
+
+The cause was found by sushi-shi's decompilation of the game,
+https://github.com/sushi-shi/homm4-decomp (CC0-1.0). The code is ours.
+
+diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
+index d43e618e90f07ceb99df22151a16982fb8ca5090..77e4f04548ced9472166e08160f953569438af9f 100644
+--- a/h4/CMakeLists.txt
++++ b/h4/CMakeLists.txt
+@@ -145,6 +145,7 @@ if(TARGET h4_lifted)
+   list(APPEND _h4_sources src/smoke_room.cpp)
+   list(APPEND _h4_sources src/berserk_ends.cpp)
+   list(APPEND _h4_sources src/stunned_shooter.cpp)
++  list(APPEND _h4_sources src/steal_what_goes.cpp)
+   if(ANDROID OR IOS OR H4_DESKTOP_APP OR H4_WINDOWS_APP OR H4_SWITCH_APP)
+     # The in-app installer (src/install/installer.h): GOG download or the offline installer,
+     # unpacked by innoextract (platforms/deps.sh builds it into the prefix).
+diff --git a/h4/lifter.manifest b/h4/lifter.manifest
+index c653ee8d4820bc0911efa6f62f36cadfc42ded9a..44c257e825b3a06d60082550dcea8e98eb090acb 100644
+--- a/h4/lifter.manifest
++++ b/h4/lifter.manifest
+@@ -313,6 +313,10 @@ replace 00569E80 await_shot_back
+ # The second shot of somebody who was stunned (src/stunned_shooter.cpp).
+ replace 00569B10 end_shot
+ 
++# Stealing what the enemy can't lose (src/steal_what_goes.cpp).
++replace 00878040 steal_spell
++replace 005B26C0 can_steal_spell
++
+ # === The end of the restorations ===
+ 
+ # Dev instrumentation (src/debug_hooks.cpp; uncomment together with
+diff --git a/h4/src/steal_what_goes.cpp b/h4/src/steal_what_goes.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..e69da73d6854bb51072c6602eebcc0ec8c98c85d
+--- /dev/null
++++ b/h4/src/steal_what_goes.cpp
+@@ -0,0 +1,43 @@
++// Steal Enchantment "removes" a spell from an enemy and gives it to a friend. Some effects can't be taken,
++// like those of a hero's class, an artifact or a creature's nature. The game knows that when it asks
++// whether there's anything to steal, but not when it picks what. So your side got a copy, and the enemy
++// kept the spell. Steal All Enchantments did the same. Now only what the enemy loses is picked.
++//
++// The cause was found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
++
++#include <cstdint>
++
++#include "runtime/runtime.h"
++
++namespace recomp::gen {
++
++void f_00878040_lifted(::recomp::Ctx& c);
++void f_005B26C0_lifted(::recomp::Ctx& c);
++
++static thread_local uint32_t t_victim = 0;
++
++// bool t_steal_enchantment::steal(caster, target, set_text, message), thiscall.
++void f_00878040(::recomp::Ctx& c) {
++  struct Victim {
++    uint32_t before;
++    ~Victim() { t_victim = before; }
++  } victim{t_victim};
++  t_victim = Rd32(c.esp + 8);
++  f_00878040_lifted(c);
++}
++
++// bool check_steal_enchantment(caster, spell), cdecl.
++void f_005B26C0(::recomp::Ctx& c) {
++  constexpr uint32_t kCreature = 0x98, kCanRemove = 0x5B5780;
++  if (t_victim) {
++    c.ecx = t_victim + kCreature;
++    if (!(CallGuest(c, kCanRemove, {Rd32(c.esp + 8)}) & 0xFF)) {
++      c.eax = 0;
++      c.esp += 4;
++      return;
++    }
++  }
++  f_005B26C0_lifted(c);
++}
++
++}  // namespace recomp::gen
+diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
+index e62b6debaedf425728cd7a9a8ef2dd6a293b527e..80af106df1d5ea0a053eb8ebb5ad0f966e7fa840 100644
+--- a/web/CMakeLists.txt
++++ b/web/CMakeLists.txt
+@@ -168,6 +168,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/overview_hero.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/smoke_room.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/berserk_ends.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/stunned_shooter.cpp)
++target_sources(h4 PRIVATE ${H4_SRC}/steal_what_goes.cpp)
+ include(${H4_ROOT}/h4/cmake/ui_text.cmake)  # the app's words (h4/src/ui_text.h)
+ h4_ui_text(h4)
+ include(${H4_ROOT}/h4/cmake/ui_fonts.cmake)  # the settings' own fonts (h4/src/app_ui/text.h)

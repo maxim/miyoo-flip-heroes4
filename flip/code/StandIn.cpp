@@ -64,12 +64,12 @@ static void NameBuilding(Pieces& pieces) {
 // Where a hasty yes loses creatures, a hero, gold or a file. The
 // game keeps its texts under keys, resolved by the time one is asked.
 static bool Loses(Window front, const std::string& text) {
-  constexpr game::Address dismiss = 0xA99BB8, overwrite = 0xAB9C58, resetScores = 0xAB9238;
+  constexpr game::Address dismiss = 0xA99BB8, overwrite = 0xAB9C58, resetScores = 0xAB9238, leave = 0xA987D0;
   constexpr game::Address retreat = 0xAA0E30, homeless = 0xAA0E90, surrender = 0xAA0D70, surrenderHomeless = 0xAA0DB8;
   // Auto combat supplies its own question to the same retreat dialog.
   constexpr game::Address hopeless = 0xAA6A88, instead = 0xAA6AB8, refused = 0xAA6AA0;
   if (front.Table() == vt::Coliseum) return true;
-  for (auto key : {dismiss, overwrite, resetScores, retreat, homeless, surrender, surrenderHomeless,
+  for (auto key : {dismiss, overwrite, resetScores, leave, retreat, homeless, surrender, surrenderHomeless,
                    hopeless, instead, refused}) {
     auto question = game::String(key);
     question.resize(std::min(question.find('%'), question.size())); // up to a name

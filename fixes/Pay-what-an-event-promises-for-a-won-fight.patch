@@ -1,0 +1,172 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Fri, 1 Jan 2027 21:42:18 -0500
+Subject: [PATCH] Pay what an event promises for a won fight
+
+An event of a map can start a fight, with one part for a victory and
+one for a defeat. The game keeps the result of the fight and never
+looks at it: the defeat always follows. So 100,000 gold in a guarded
+box are never paid, and bandits rob those who beat them.
+
+Some makers tried it out and wrote the parts the other way round.
+There, a victory by the book would lose the map. So the first part
+only counts if it does something and loses nobody the game, while the
+second does nothing, or only harm. That fits all 27 such events of
+the game's maps, and leaves those alone that work as they are.
+
+The cause was found by sushi-shi's decompilation of the game,
+https://github.com/sushi-shi/homm4-decomp (CC0-1.0). The code is ours.
+
+diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
+index 931ce4167c28c17a26177434cd8542f5a9c7f2a3..ccb0374a6a34aca8fc2148c378dba2dcd86183b5 100644
+--- a/h4/CMakeLists.txt
++++ b/h4/CMakeLists.txt
+@@ -115,6 +115,7 @@ if(TARGET h4_lifted)
+   list(APPEND _h4_sources src/unharmed_intervention.cpp)
+   list(APPEND _h4_sources src/second_immortality.cpp)
+   list(APPEND _h4_sources src/angels_count.cpp)
++  list(APPEND _h4_sources src/fight_rewards.cpp)
+   if(ANDROID OR IOS OR H4_DESKTOP_APP OR H4_WINDOWS_APP OR H4_SWITCH_APP)
+     # The in-app installer (src/install/installer.h): GOG download or the offline installer,
+     # unpacked by innoextract (platforms/deps.sh builds it into the prefix).
+diff --git a/h4/lifter.manifest b/h4/lifter.manifest
+index 425b76267b7d49fa6ba097d6e864bbfbcf3852d5..5fc130d58785d336f81d79fe51696c345dc08734 100644
+--- a/h4/lifter.manifest
++++ b/h4/lifter.manifest
+@@ -214,6 +214,10 @@ replace 005B5D10 check_existing
+ replace 005F3D20 kill_permanently
+ replace 005F4F20 use_guardian_angel
+ 
++# What a map promises for winning a fight (src/fight_rewards.cpp).
++replace 00824320 script_combat_end
++replace 00824330 script_combat
++
+ # === The end of the restorations ===
+ 
+ # Dev instrumentation (src/debug_hooks.cpp; uncomment together with
+diff --git a/h4/src/at_the_end.h b/h4/src/at_the_end.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..d2a2b51d938d1bb10bb21593eb24f4873ba6e506
+--- /dev/null
++++ b/h4/src/at_the_end.h
+@@ -0,0 +1,16 @@
++// Puts something back at the end of a block, also when an exception of the game ends it:
++//   const AtTheEnd restore{[&] { Wr32(place, before); }};
++// It can run while an exception is on its way, so it may not call the game.
++#pragma once
++
++namespace recomp::gen {
++
++template <typename Do>
++struct AtTheEnd {
++  Do act;
++  ~AtTheEnd() { act(); }
++};
++template <typename Do>
++AtTheEnd(Do) -> AtTheEnd<Do>;
++
++}  // namespace recomp::gen
+diff --git a/h4/src/fight_rewards.cpp b/h4/src/fight_rewards.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..9aeb7fe515013e9815108dfbc3f0a2590768afea
+--- /dev/null
++++ b/h4/src/fight_rewards.cpp
+@@ -0,0 +1,86 @@
++// What a map promises for winning a fight. An event can start a fight, with one part for a victory
++// and one for a defeat. The game never looks at how the fight ended: the second part always follows.
++// Whoever beats the guards of a box gets nothing of the 100,000 gold in it, or is punished for a
++// defeat.
++//
++// Some makers tested their maps in the game, and wrote the two parts the other way round: there, the
++// first part loses the map, and the second holds the reward. So a victory leads to the first part
++// only if that can't turn a working event upside down: the first part does something and loses
++// nobody the game, and the second does nothing, or only harm.
++//
++// The cause was found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
++
++#include <cstdint>
++
++#include "at_the_end.h"
++#include "runtime/runtime.h"
++
++namespace recomp::gen {
++
++void f_00824320_lifted(::recomp::Ctx& c);
++void f_00824330_lifted(::recomp::Ctx& c);
++
++namespace {
++
++constexpr uint32_t kNone = 0xFFFFFFFF;
++uint32_t g_result = kNone;  // how the script's last fight ended
++
++// What a part of an event does, all of it together.
++struct Part {
++  bool acts = false, gives = false, harms = false, loses = false, other = false;
++};
++
++// The kinds of action, as the game numbers them.
++bool Takes(uint32_t kind) { return (kind >= 8 && kind <= 15) || (kind >= 49 && kind <= 51); }
++bool Gives(uint32_t kind) { return kind >= 20 && kind <= 36; }
++
++void Look(::recomp::Ctx& c, uint32_t action, Part& part) {
++  constexpr uint32_t kKind = 8;                               // a method of every action
++  constexpr uint32_t kFight = 6, kIf = 7, kText = 18, kNothing = 37, kLose = 38, kAsk = 39, kSteps = 42;
++  constexpr uint32_t kFirst = 8, kSecond = 0xC;               // the two parts of a fight, if and ask
++  constexpr uint32_t kBegin = 0xC, kEnd = 0x10;               // the steps of a sequence, and of a text
++  if (!action) return;
++  c.ecx = action;
++  const uint32_t kind = CallGuest(c, Rd32(Rd32(action) + kKind), {});
++  if (kind == kNothing) return;
++  if (kind != kSteps) part.acts = true;
++  if (kind == kLose) part.loses = true;
++  else if (Takes(kind)) part.harms = true;
++  else if (Gives(kind)) part.gives = true;
++  else if (kind == kFight || kind == kIf || kind == kAsk) {
++    part.other = true;
++    Look(c, Rd32(action + kFirst), part);
++    Look(c, Rd32(action + kSecond), part);
++  } else if (kind == kSteps || kind == kText) {
++    for (uint32_t step = Rd32(action + kBegin); step != Rd32(action + kEnd); step += 4) Look(c, Rd32(step), part);
++  } else {
++    part.other = true;
++  }
++}
++
++}  // namespace
++
++// t_combat_context_script::on_combat_end(result), thiscall. Only a script's fight has this one.
++void f_00824320(::recomp::Ctx& c) {
++  g_result = Rd32(c.esp + 4);
++  f_00824320_lifted(c);
++}
++
++// bool t_script_combat::do_action(map, creatures, player, point), thiscall. True is the first part.
++void f_00824330(::recomp::Ctx& c) {
++  constexpr uint32_t kFirst = 8, kSecond = 0xC;
++  constexpr uint32_t kLastVictory = 3;  // the results 0 to 3 are defeats of the attacker, the map's creatures
++  const uint32_t fight = c.ecx;
++  Part victory, defeat;
++  Look(c, Rd32(fight + kFirst), victory);
++  Look(c, Rd32(fight + kSecond), defeat);
++  const bool as_written = victory.acts && !victory.loses &&
++                          (!defeat.acts || ((defeat.harms || defeat.loses) && !defeat.gives && !defeat.other));
++  const AtTheEnd restore{[outer = g_result] { g_result = outer; }};
++  g_result = kNone;
++  c.ecx = fight;
++  f_00824330_lifted(c);
++  if (as_written && g_result <= kLastVictory) c.eax = 1;
++}
++
++}  // namespace recomp::gen
+diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
+index 8750b95a6488da90cdf585df1f80a79d3270abe6..faa8ff3529f95e598c95687495c99c1a237f2ac9 100644
+--- a/web/CMakeLists.txt
++++ b/web/CMakeLists.txt
+@@ -138,6 +138,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/dry_bridge.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/unharmed_intervention.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/second_immortality.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/angels_count.cpp)
++target_sources(h4 PRIVATE ${H4_SRC}/fight_rewards.cpp)
+ include(${H4_ROOT}/h4/cmake/ui_text.cmake)  # the app's words (h4/src/ui_text.h)
+ h4_ui_text(h4)
+ include(${H4_ROOT}/h4/cmake/ui_fonts.cmake)  # the settings' own fonts (h4/src/app_ui/text.h)

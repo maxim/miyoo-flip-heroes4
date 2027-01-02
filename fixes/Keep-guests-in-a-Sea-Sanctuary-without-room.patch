@@ -12,10 +12,10 @@ The cause was found by sushi-shi's decompilation of the game,
 https://github.com/sushi-shi/homm4-decomp (CC0-1.0). The code is ours.
 
 diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
-index d372528e4b7b40c23f18dedd7b05e61c927e5ea6..892f078cec8c47121885e26c4cecab36326e8cc6 100644
+index e8cb913c8eb927ee22fe4adb4d4aff7d40e66d62..1538169089abd429eb6061140d9924f78708e73e 100644
 --- a/h4/CMakeLists.txt
 +++ b/h4/CMakeLists.txt
-@@ -75,6 +75,7 @@ if(TARGET h4_lifted)
+@@ -87,6 +87,7 @@ if(TARGET h4_lifted)
    # Restorations: rules, numbers and texts as they were meant. Everything above only makes the game stable.
    list(APPEND _h4_sources src/split_return.cpp)
    list(APPEND _h4_sources src/sanctuary_heroes.cpp)
@@ -24,10 +24,10 @@ index d372528e4b7b40c23f18dedd7b05e61c927e5ea6..892f078cec8c47121885e26c4cecab36
    list(APPEND _h4_sources src/second_strike.cpp)
    list(APPEND _h4_sources src/own_mirror.cpp)
 diff --git a/h4/lifter.manifest b/h4/lifter.manifest
-index 6bc322b3e65db45159ce819a451317251cc4d741..05a16e63c91d34713627ce9871759aacf3f2ba18 100644
+index b48c38aeb21672957c63123875bda0dbe530dd40..7118a0318ea061a87f86ad692d87870c49f57ea8 100644
 --- a/h4/lifter.manifest
 +++ b/h4/lifter.manifest
-@@ -94,6 +94,10 @@ replace 00646680 add_creatures
+@@ -119,6 +119,10 @@ replace 00646680 add_creatures
  # Heroes in a Sanctuary when a campaign's map is won (src/sanctuary_heroes.cpp).
  replace 007E0D50 everybody
  
@@ -88,10 +88,10 @@ index 0000000000000000000000000000000000000000..745279f71fe61dc8e6fb65ea7cb17a26
 +
 +}  // namespace recomp::gen
 diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
-index ce855b57063cdbb9bc9d7ed1ea2c73e9270b56d1..3b6ce58550ac26aaa4e5f5e355ebb2d6d4eec3a3 100644
+index 2b1f2910310e4c735932f8cf5c3d6cb98c955e0c..c6535f5ee4063dac1ba3437c767cbc903dc37ab4 100644
 --- a/web/CMakeLists.txt
 +++ b/web/CMakeLists.txt
-@@ -98,6 +98,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/silent_prologue.cpp)
+@@ -110,6 +110,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/smoke_goes_on.cpp)
  # Restorations: rules, numbers and texts as they were meant. Everything above only makes the game stable.
  target_sources(h4 PRIVATE ${H4_SRC}/split_return.cpp)
  target_sources(h4 PRIVATE ${H4_SRC}/sanctuary_heroes.cpp)

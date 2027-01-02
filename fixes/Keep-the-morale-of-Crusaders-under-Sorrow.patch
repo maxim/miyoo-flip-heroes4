@@ -1,0 +1,89 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Fri, 1 Jan 2027 21:44:25 -0500
+Subject: [PATCH] Keep the morale of Crusaders under Sorrow
+
+Crusaders always have maximum morale, as their class says, and the
+Harmonic Chainmail grants Mirth. But Sorrow gave both the worst morale
+there is.
+
+Sorrow and Mirth end each other, and the later one counts. This Mirth
+can't be ended, so both were there at once, and the game asked for
+Sorrow first. With Fortune and Misfortune it asks for the good one
+first, which is why a Bard always keeps the best luck.
+
+The cause was found by sushi-shi's decompilation of the game,
+https://github.com/sushi-shi/homm4-decomp (CC0-1.0). The code is ours.
+
+diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
+index 77e4f04548ced9472166e08160f953569438af9f..6e0dd9c430c16c478be4d1224ceaa09fc08abe23 100644
+--- a/h4/CMakeLists.txt
++++ b/h4/CMakeLists.txt
+@@ -146,6 +146,7 @@ if(TARGET h4_lifted)
+   list(APPEND _h4_sources src/berserk_ends.cpp)
+   list(APPEND _h4_sources src/stunned_shooter.cpp)
+   list(APPEND _h4_sources src/steal_what_goes.cpp)
++  list(APPEND _h4_sources src/lasting_mirth.cpp)
+   if(ANDROID OR IOS OR H4_DESKTOP_APP OR H4_WINDOWS_APP OR H4_SWITCH_APP)
+     # The in-app installer (src/install/installer.h): GOG download or the offline installer,
+     # unpacked by innoextract (platforms/deps.sh builds it into the prefix).
+diff --git a/h4/lifter.manifest b/h4/lifter.manifest
+index 44c257e825b3a06d60082550dcea8e98eb090acb..eba60363741b39e6166b18127b3ca4c6d67704c4 100644
+--- a/h4/lifter.manifest
++++ b/h4/lifter.manifest
+@@ -317,6 +317,9 @@ replace 00569B10 end_shot
+ replace 00878040 steal_spell
+ replace 005B26C0 can_steal_spell
+ 
++# Sorrow on Crusaders (src/lasting_mirth.cpp).
++replace 005F0020 get_morale
++
+ # === The end of the restorations ===
+ 
+ # Dev instrumentation (src/debug_hooks.cpp; uncomment together with
+diff --git a/h4/src/lasting_mirth.cpp b/h4/src/lasting_mirth.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..462e781a4e767e6f4dec977de4e1c77bdd41e466
+--- /dev/null
++++ b/h4/src/lasting_mirth.cpp
+@@ -0,0 +1,28 @@
++// Morale of those whose Mirth nobody can end. "Crusaders always have maximum morale", and the Harmonic
++// Chainmail "grants Mirth". Sorrow and Mirth end each other, but this Mirth stays, so both are there at
++// once, and the game asked for Sorrow first: the worst morale of all. With luck it asks for the good
++// spell first, and a Bard keeps the best luck under Misfortune. Now morale goes the same way.
++//
++// The cause was found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
++
++#include <cstdint>
++
++#include "runtime/runtime.h"
++
++namespace recomp::gen {
++
++void f_005F0020_lifted(::recomp::Ctx& c);
++
++// int t_combat_creature::get_morale(), thiscall.
++void f_005F0020(::recomp::Ctx& c) {
++  constexpr int32_t kWorst = -10, kBest = 10;
++  constexpr uint32_t kEffects = 0x9C, kBase = 8, kIsActive = 8, kMirth = 0x94;
++  const uint32_t effects = c.ecx + kEffects;
++  f_005F0020_lifted(c);
++  if (int32_t(c.eax) != kWorst) return;
++  // Mirth alone would have been the best already, so if it's there, Sorrow is, too.
++  c.ecx = effects + Rd32(Rd32(effects) + kBase);
++  c.eax = uint32_t((CallGuest(c, Rd32(Rd32(c.ecx) + kIsActive), {kMirth}) & 0xFF) ? kBest : kWorst);
++}
++
++}  // namespace recomp::gen
+diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
+index 80af106df1d5ea0a053eb8ebb5ad0f966e7fa840..564c0ef63bc438861f8aa9a35aadedabdb3d5d48 100644
+--- a/web/CMakeLists.txt
++++ b/web/CMakeLists.txt
+@@ -169,6 +169,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/smoke_room.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/berserk_ends.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/stunned_shooter.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/steal_what_goes.cpp)
++target_sources(h4 PRIVATE ${H4_SRC}/lasting_mirth.cpp)
+ include(${H4_ROOT}/h4/cmake/ui_text.cmake)  # the app's words (h4/src/ui_text.h)
+ h4_ui_text(h4)
+ include(${H4_ROOT}/h4/cmake/ui_fonts.cmake)  # the settings' own fonts (h4/src/app_ui/text.h)

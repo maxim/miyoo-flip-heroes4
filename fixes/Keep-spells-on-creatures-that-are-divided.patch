@@ -14,10 +14,10 @@ The cause was found by sushi-shi's decompilation of the game,
 https://github.com/sushi-shi/homm4-decomp (CC0-1.0). The code is ours.
 
 diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
-index f686bab72ff7597c04c490321328d06e4a5a35d2..175500cc634d16f23147b45be1eafc855033aa84 100644
+index d435d386c88a97909354a26d1efc7b2efb1d3a2c..9e539e0ddae26bf6b036b8de2bf374c502c22e51 100644
 --- a/h4/CMakeLists.txt
 +++ b/h4/CMakeLists.txt
-@@ -89,6 +89,7 @@ if(TARGET h4_lifted)
+@@ -101,6 +101,7 @@ if(TARGET h4_lifted)
    list(APPEND _h4_sources src/fountain_numbers.cpp)
    list(APPEND _h4_sources src/hut_class.cpp)
    list(APPEND _h4_sources src/visions_once.cpp)
@@ -26,10 +26,10 @@ index f686bab72ff7597c04c490321328d06e4a5a35d2..175500cc634d16f23147b45be1eafc85
      # The in-app installer (src/install/installer.h): GOG download or the offline installer,
      # unpacked by innoextract (platforms/deps.sh builds it into the prefix).
 diff --git a/h4/lifter.manifest b/h4/lifter.manifest
-index 2565c5900cd3e1049baed22af41b783871c27e62..bb3bb32272f2cbf9c3f38f410469c087a94dc5de 100644
+index b54d2767ca4b7c2fac7344532da02d45da37edc7..be0978f59422e376c09b3899bb8fb7fb837337cd 100644
 --- a/h4/lifter.manifest
 +++ b/h4/lifter.manifest
-@@ -142,6 +142,9 @@ replace 0058AE80 hut_trigger
+@@ -167,6 +167,9 @@ replace 0058AE80 hut_trigger
  # Visions when it's already cast (src/visions_once.cpp).
  replace 00508FD0 cast_adventure_spell
  
@@ -76,10 +76,10 @@ index 0000000000000000000000000000000000000000..003e27d4b0ae63a13a81027220268481
 +
 +}  // namespace recomp::gen
 diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
-index 097c3ef73088e36b4aaf6fd3dee74e5680d41e15..2614947920c14e0067b80e0b3a6e4f62a3cd2e56 100644
+index 29acf289fb280c47b73d3272d4b5dd2e2cdce9eb..e13bcff0598294d340c71d628799f2d40f4ed82c 100644
 --- a/web/CMakeLists.txt
 +++ b/web/CMakeLists.txt
-@@ -112,6 +112,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/giantslayer_text.cpp)
+@@ -124,6 +124,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/giantslayer_text.cpp)
  target_sources(h4 PRIVATE ${H4_SRC}/fountain_numbers.cpp)
  target_sources(h4 PRIVATE ${H4_SRC}/hut_class.cpp)
  target_sources(h4 PRIVATE ${H4_SRC}/visions_once.cpp)

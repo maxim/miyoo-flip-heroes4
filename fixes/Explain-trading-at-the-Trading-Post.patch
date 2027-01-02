@@ -1,0 +1,81 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Fri, 1 Jan 2027 21:49:03 -0500
+Subject: [PATCH] Explain trading at the Trading Post
+
+Where a town's marketplace explains how to trade, the same window of a
+Trading Post had its own name for a second time. Show the explanation
+there too.
+
+The cause was found by sushi-shi's decompilation of the game,
+https://github.com/sushi-shi/homm4-decomp (CC0-1.0). The code is ours.
+
+diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
+index 9ab0fd1b448b9e594e67f80526a09700a6000711..f83d8e86ce512177dfe709ef849a8d2bc8230584 100644
+--- a/h4/CMakeLists.txt
++++ b/h4/CMakeLists.txt
+@@ -127,6 +127,7 @@ if(TARGET h4_lifted)
+   list(APPEND _h4_sources src/new_levels.cpp)
+   list(APPEND _h4_sources src/skill_texts.cpp)
+   list(APPEND _h4_sources src/cartographer_text.cpp)
++  list(APPEND _h4_sources src/trading_post_text.cpp)
+   list(APPEND _h4_sources src/creature_movement.cpp)
+   list(APPEND _h4_sources src/shown_growth.cpp)
+   list(APPEND _h4_sources src/dialog_sounds.cpp)
+diff --git a/h4/lifter.manifest b/h4/lifter.manifest
+index 2a21d49e10fc2bcb94e7b04dea18bbaa5816a310..ee385cd414dfcde20a99488442209b045eaf4380 100644
+--- a/h4/lifter.manifest
++++ b/h4/lifter.manifest
+@@ -255,6 +255,9 @@ replace 00855600 get_skill_help
+ # The Cartographer's own text (src/cartographer_text.cpp).
+ replace 008425E0 cartographer_dialog
+ 
++# The explanation of trading at a Trading Post (src/trading_post_text.cpp).
++replace 00474110 visit_trading_post
++
+ # The numbers of creatures for sale (src/creature_movement.cpp).
+ replace 005C5C00 update_creature_stats
+ replace 007F99C0 recruit_dialog_stats
+diff --git a/h4/src/trading_post_text.cpp b/h4/src/trading_post_text.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..2c799a9a6c1d09ced8b98651e6037fa32327d09a
+--- /dev/null
++++ b/h4/src/trading_post_text.cpp
+@@ -0,0 +1,25 @@
++// The Trading Post shows how to trade. Its window has room for an explanation, as it's the same as
++// the one of a town's marketplace, but got its own name there for a second time. Now it gets the
++// explanation of the marketplace.
++//
++// The cause was found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
++
++#include <cstdint>
++#include <string>
++
++#include "game_text.h"
++#include "runtime/runtime.h"
++
++namespace recomp::gen {
++
++void f_00474110_lifted(::recomp::Ctx& c);
++
++// t_adv_trading_post::activate_trigger(army, place, direction, frame), thiscall
++void f_00474110(::recomp::Ctx& c) {
++  constexpr uint32_t kTradingPost = 0xA97F48, kMarketplace = 0xA98590;  // texts that are loaded late
++  const std::string explanation = LoadedText(c, kMarketplace);
++  if (!explanation.empty() && LoadedText(c, kTradingPost) != explanation) WriteString(c, kTradingPost, explanation);
++  f_00474110_lifted(c);
++}
++
++}  // namespace recomp::gen
+diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
+index c0adf6288632fd1bd7d5a4587b363d2ebfd23334..96bdf07436a2859cd9533a7507247e10aaf1ba3e 100644
+--- a/web/CMakeLists.txt
++++ b/web/CMakeLists.txt
+@@ -150,6 +150,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/blacksmith_weapon.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/new_levels.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/skill_texts.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/cartographer_text.cpp)
++target_sources(h4 PRIVATE ${H4_SRC}/trading_post_text.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/creature_movement.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/shown_growth.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/dialog_sounds.cpp)

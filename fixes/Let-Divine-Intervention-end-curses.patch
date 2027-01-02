@@ -15,10 +15,10 @@ The cause was found by sushi-shi's decompilation of the game,
 https://github.com/sushi-shi/homm4-decomp (CC0-1.0). The code is ours.
 
 diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
-index 89bc58d89dba13b10409ef6c3b6470c36a7e1424..e2c858bce8d8bcf8007720904654099f723e9e22 100644
+index 11b33974695f859075cdd29b7711fdd6513319f6..986087a7a040657856e4530a5e3a70b38153918f 100644
 --- a/h4/CMakeLists.txt
 +++ b/h4/CMakeLists.txt
-@@ -94,6 +94,7 @@ if(TARGET h4_lifted)
+@@ -106,6 +106,7 @@ if(TARGET h4_lifted)
    list(APPEND _h4_sources src/strength_text.cpp)
    list(APPEND _h4_sources src/gone_cover.cpp)
    list(APPEND _h4_sources src/dry_bridge.cpp)
@@ -27,10 +27,10 @@ index 89bc58d89dba13b10409ef6c3b6470c36a7e1424..e2c858bce8d8bcf8007720904654099f
      # The in-app installer (src/install/installer.h): GOG download or the offline installer,
      # unpacked by innoextract (platforms/deps.sh builds it into the prefix).
 diff --git a/h4/lifter.manifest b/h4/lifter.manifest
-index d1c8252fbdd5783d82ad4a45862688b0640fbc6d..8fdf8d6ce50b8a56b1307e88b8508d761b0f6ee5 100644
+index 4a9fb23183f94738454f4a2150e187e477eae21f..b30755d4367ce053087d91272bfd2353d60e3ffb 100644
 --- a/h4/lifter.manifest
 +++ b/h4/lifter.manifest
-@@ -158,6 +158,9 @@ replace 005F1CC0 set_influence
+@@ -184,6 +184,9 @@ replace 005F1CC0 set_influence
  replace 00577BA0 open_gate
  replace 005BFF70 gate_damage
  
@@ -78,10 +78,10 @@ index 0000000000000000000000000000000000000000..91df538d12eb2f9c243ab49f7c65dbcf
 +
 +}  // namespace recomp::gen
 diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
-index 01c8f74b2be53a7e103c9b1dea2c34d8412897b5..d5356ba5be28ffbd60b0cccecd62757939e8c127 100644
+index 88c502955298b94ff3b19a79e1d1da169827998e..58cb1a4fcfcaf73b1ec46ea36c30eadba8c4fbc9 100644
 --- a/web/CMakeLists.txt
 +++ b/web/CMakeLists.txt
-@@ -117,6 +117,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/place_texts.cpp)
+@@ -129,6 +129,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/place_texts.cpp)
  target_sources(h4 PRIVATE ${H4_SRC}/strength_text.cpp)
  target_sources(h4 PRIVATE ${H4_SRC}/gone_cover.cpp)
  target_sources(h4 PRIVATE ${H4_SRC}/dry_bridge.cpp)

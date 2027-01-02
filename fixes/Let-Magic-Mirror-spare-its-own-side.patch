@@ -11,10 +11,10 @@ The cause was found by sushi-shi's decompilation of the game,
 https://github.com/sushi-shi/homm4-decomp (CC0-1.0). The code is ours.
 
 diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
-index b48501c86fc4fd37636eb2f65ccc05e16cfa860f..65324ff547283e8b52853c460bc4040bf436f14e 100644
+index e9f8c2a49e24f35f4e901dabb43b0ba89bcae734..9bb06b5b663c12a77c46f780357cb49a6173580c 100644
 --- a/h4/CMakeLists.txt
 +++ b/h4/CMakeLists.txt
-@@ -77,6 +77,7 @@ if(TARGET h4_lifted)
+@@ -89,6 +89,7 @@ if(TARGET h4_lifted)
    list(APPEND _h4_sources src/sanctuary_heroes.cpp)
    list(APPEND _h4_sources src/armageddon_cost.cpp)
    list(APPEND _h4_sources src/second_strike.cpp)
@@ -23,10 +23,10 @@ index b48501c86fc4fd37636eb2f65ccc05e16cfa860f..65324ff547283e8b52853c460bc4040b
      # The in-app installer (src/install/installer.h): GOG download or the offline installer,
      # unpacked by innoextract (platforms/deps.sh builds it into the prefix).
 diff --git a/h4/lifter.manifest b/h4/lifter.manifest
-index 098c8e1eae4e8b45d0962a2967afb4c059aabbba..1582432f693bb531b190cdc30897daf8dfde818b 100644
+index 5c337bdd0f1a3557ddcfca457b37a07f87eb5e58..b8f3441877780803d1e588bdc7100460892eab7c 100644
 --- a/h4/lifter.manifest
 +++ b/h4/lifter.manifest
-@@ -100,6 +100,9 @@ replace 00718D60 armageddon
+@@ -125,6 +125,9 @@ replace 00718D60 armageddon
  # The second strike at a stunned target (src/second_strike.cpp).
  replace 0056F290 melee_retaliation
  
@@ -83,10 +83,10 @@ index 0000000000000000000000000000000000000000..0279adc9d845a9ae2992f06b4c59d26e
 +
 +}  // namespace recomp::gen
 diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
-index 08c4bb73684768e864ea736348fe0a89a41bd1a9..4a5758996676c33730c273805f0a2e059bdb8004 100644
+index 378945c4cc46b19ef4b5ab85ad78a1969c924ddc..8b25101d182ce0b7ef59537a89c2637ab01915d8 100644
 --- a/web/CMakeLists.txt
 +++ b/web/CMakeLists.txt
-@@ -100,6 +100,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/split_return.cpp)
+@@ -112,6 +112,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/split_return.cpp)
  target_sources(h4 PRIVATE ${H4_SRC}/sanctuary_heroes.cpp)
  target_sources(h4 PRIVATE ${H4_SRC}/armageddon_cost.cpp)
  target_sources(h4 PRIVATE ${H4_SRC}/second_strike.cpp)

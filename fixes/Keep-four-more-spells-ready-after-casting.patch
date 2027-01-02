@@ -1,0 +1,103 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Fri, 1 Jan 2027 21:44:25 -0500
+Subject: [PATCH] Keep four more spells ready after casting
+
+In battle the game remembers which spell a hero cast last, and has it
+ready in the next turn. After Fire Ring, Teleport, Martyr and
+Quicksand it still had the one before.
+
+The game's table of spells marks which ones can be ready, and these
+four are among them. Each spell has to say that it was cast, and they
+didn't.
+
+The cause was found by sushi-shi's decompilation of the game,
+https://github.com/sushi-shi/homm4-decomp (CC0-1.0). The code is ours.
+
+diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
+index ef6fba4267e383234d0e0b0822081e2aef74da55..008a2efd87783bcd552f24b45323cc9e1ca8d082 100644
+--- a/h4/CMakeLists.txt
++++ b/h4/CMakeLists.txt
+@@ -149,6 +149,7 @@ if(TARGET h4_lifted)
+   list(APPEND _h4_sources src/lasting_mirth.cpp)
+   list(APPEND _h4_sources src/last_hit_point.cpp)
+   list(APPEND _h4_sources src/escaped_wands.cpp)
++  list(APPEND _h4_sources src/ready_spells.cpp)
+   if(ANDROID OR IOS OR H4_DESKTOP_APP OR H4_WINDOWS_APP OR H4_SWITCH_APP)
+     # The in-app installer (src/install/installer.h): GOG download or the offline installer,
+     # unpacked by innoextract (platforms/deps.sh builds it into the prefix).
+diff --git a/h4/lifter.manifest b/h4/lifter.manifest
+index ee633c08d5f532bb9cf1df69e5a307eca2b68342..f40c1b5412d0630168933a2a609abd88a5d0b617 100644
+--- a/h4/lifter.manifest
++++ b/h4/lifter.manifest
+@@ -326,6 +326,10 @@ replace 0072BCA0 check_level
+ # Wands after Town Gate (src/escaped_wands.cpp).
+ replace 00572F90 end_combat
+ 
++# The spell that's ready in the next turn (src/ready_spells.cpp).
++replace 00574970 cast_at_cell
++replace 00574C60 cast_at_creature
++
+ # === The end of the restorations ===
+ 
+ # Dev instrumentation (src/debug_hooks.cpp; uncomment together with
+diff --git a/h4/src/ready_spells.cpp b/h4/src/ready_spells.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..d0850f94f20ae7633792a4d2623b657af7483961
+--- /dev/null
++++ b/h4/src/ready_spells.cpp
+@@ -0,0 +1,42 @@
++// The spell that a hero has ready. The game remembers what somebody cast last, and has it at hand in the
++// next turn. Its table of the spells says which ones can be that. But Fire Ring, Teleport, Martyr and
++// Quicksand never told the game that they were cast, so the one before stayed ready. Now they do. The
++// table has Smoke as well, but the game can't point with it before it's been chosen, so it stays out.
++//
++// The cause was found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
++
++#include <cstdint>
++
++#include "runtime/runtime.h"
++
++namespace recomp::gen {
++
++void f_00574970_lifted(::recomp::Ctx& c);
++void f_00574C60_lifted(::recomp::Ctx& c);
++
++static void Remember(uint32_t field) {
++  constexpr uint32_t kState = 0x500, kPlayersTurn = 2;
++  constexpr uint32_t kSpell = 0x4E0, kCaster = 0x2C, kFromArtifact = 0x30, kWhich = 0x34;
++  constexpr uint32_t kFireRing = 41, kMartyr = 79, kQuicksand = 123, kTeleport = 178;
++  constexpr uint32_t kReady = 0xA34, kPreferredAction = 0xB6C, kCast = 3;  // of a creature
++  const uint32_t spell = Rd32(field + kSpell);
++  if (!spell || Rd32(field + kState) != kPlayersTurn || Rd8(spell + kFromArtifact)) return;
++  const uint32_t which = Rd32(spell + kWhich), caster = Rd32(spell + kCaster);
++  if (which != kFireRing && which != kMartyr && which != kQuicksand && which != kTeleport) return;
++  Wr32(caster + kReady, which);
++  Wr32(caster + kPreferredAction, kCast);
++}
++
++// t_battlefield::begin_spell(cell), thiscall.
++void f_00574970(::recomp::Ctx& c) {
++  Remember(c.ecx);
++  f_00574970_lifted(c);
++}
++
++// t_battlefield::begin_spell(target, or nobody), thiscall.
++void f_00574C60(::recomp::Ctx& c) {
++  Remember(c.ecx);
++  f_00574C60_lifted(c);
++}
++
++}  // namespace recomp::gen
+diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
+index 7217604b59ac0dab2f31df9003aba1ee6905b3d5..64ab71d803f31de285956df6a7ad3ff591e88892 100644
+--- a/web/CMakeLists.txt
++++ b/web/CMakeLists.txt
+@@ -172,6 +172,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/steal_what_goes.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/lasting_mirth.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/last_hit_point.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/escaped_wands.cpp)
++target_sources(h4 PRIVATE ${H4_SRC}/ready_spells.cpp)
+ include(${H4_ROOT}/h4/cmake/ui_text.cmake)  # the app's words (h4/src/ui_text.h)
+ h4_ui_text(h4)
+ include(${H4_ROOT}/h4/cmake/ui_fonts.cmake)  # the settings' own fonts (h4/src/app_ui/text.h)

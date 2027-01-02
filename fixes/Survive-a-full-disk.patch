@@ -1,0 +1,149 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Fri, 1 Jan 2027 21:43:58 -0500
+Subject: [PATCH] Survive a full disk
+
+A full disk ended the game at the next turn. Its automatic save
+couldn't be written, and nobody caught that. The older one had been
+removed by then. The list of high scores was emptied without a word,
+and an empty one ended the game at the end of every map.
+
+Look for room first. Without it, say with the game's own words that
+the save or the list failed, and leave what was there. A list that's
+empty or cut off counts as none, as one that's missing always did.
+
+The cause was found by sushi-shi's decompilation of the game,
+https://github.com/sushi-shi/homm4-decomp (CC0-1.0). The code is ours.
+
+diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
+index b26b916070bb70a82b404fd63a1eb079ec69d965..7d7b02bd1c566f8ff9d22b7ef81de1fd94eddc93 100644
+--- a/h4/CMakeLists.txt
++++ b/h4/CMakeLists.txt
+@@ -81,6 +81,7 @@ if(TARGET h4_lifted)
+   list(APPEND _h4_sources src/day_after_fight.cpp)
+   list(APPEND _h4_sources src/rough_ground.cpp)
+   list(APPEND _h4_sources src/town_gate.cpp)
++  list(APPEND _h4_sources src/full_disk.cpp)
+   if(ANDROID OR IOS OR H4_DESKTOP_APP OR H4_WINDOWS_APP OR H4_SWITCH_APP)
+     # The in-app installer (src/install/installer.h): GOG download or the offline installer,
+     # unpacked by innoextract (platforms/deps.sh builds it into the prefix).
+diff --git a/h4/lifter.manifest b/h4/lifter.manifest
+index ee2a38a6e1e106c322214320fb0fff5bffba499f..d5184bbc526b6e2c02e7b891167df265ece15f5f 100644
+--- a/h4/lifter.manifest
++++ b/h4/lifter.manifest
+@@ -100,6 +100,11 @@ replace 004822D0 guarding_army
+ replace 004E5B00 process_day_end
+ replace 004E5D80 resume_turn
+ 
++# A full disk, for the automatic save and the list of high scores (src/full_disk.cpp).
++replace 004B5060 autosave_game
++replace 007436A0 write_high_scores
++replace 007413E0 high_scores_name
++
+ # Dev instrumentation (src/debug_hooks.cpp; uncomment together with
+ # H4_DEBUG_HOOKS=ON):
+ # replace 008D0F20 modal_pump
+diff --git a/h4/src/full_disk.cpp b/h4/src/full_disk.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..c7fa7644e6380b28df2a70041d521e9b8d7bbf3e
+--- /dev/null
++++ b/h4/src/full_disk.cpp
+@@ -0,0 +1,86 @@
++// A full disk ended the game at the next turn, as its automatic save couldn't be written and nobody noticed.
++// The older automatic save was gone by then, too. And it left an empty list of high scores, without a word.
++// From then on, the game ended whenever it needed that list: at the end of every map, and in the menu.
++//
++// Now the game looks for room first. If there is none, it says with its own words that the save or the list
++// couldn't be written, and leaves what was there. A list that's empty or cut off counts as none.
++//
++// The cause was found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
++
++#include <cstdint>
++#include <filesystem>
++#include <fstream>
++#include <string>
++
++#include "runtime/hle/kernel32_state.h"
++#include "runtime/runtime.h"
++
++namespace recomp::gen {
++
++void f_004B5060_lifted(::recomp::Ctx& c);
++void f_007413E0_lifted(::recomp::Ctx& c);
++void f_007436A0_lifted(::recomp::Ctx& c);
++
++namespace {
++
++// More than an automatic save of the largest maps.
++constexpr uint64_t kRoom = 2 << 20;
++
++// Without an answer, the game tries as it always did.
++bool DiskIsFull() {
++  std::error_code error;
++  const auto space = std::filesystem::space(DataDir(), error);
++  return !error && space.available < kRoom;
++}
++
++// A packed file ends with its unpacked length. The list has 20 entries, so that can't be large.
++bool IsBroken(const std::string& path) {
++  constexpr uint32_t kShortest = 18, kLongest = 1 << 16;
++  std::ifstream file(path, std::ios::binary | std::ios::ate);
++  if (!file) return false;
++  if (file.tellg() < std::streamoff(kShortest)) return true;
++  uint8_t length[4] = {};
++  file.seekg(-4, std::ios::end);
++  file.read(reinterpret_cast<char*>(length), sizeof length);
++  const uint32_t unpacked = length[0] | length[1] << 8 | length[2] << 16 | uint32_t(length[3]) << 24;
++  return !file || !unpacked || unpacked > kLongest;
++}
++
++}  // namespace
++
++// t_adventure_frame::autosave_game(), thiscall.
++void f_004B5060(::recomp::Ctx& c) {
++  constexpr uint32_t kFailure = 0xA98830, kText = 0x4A6590, kOkDialog = 0x844CE0, kStringSize = 16;
++  if (!DiskIsFull()) return f_004B5060_lifted(c);
++  const uint32_t esp = c.esp;
++  c.ecx = kFailure;
++  const uint32_t text = uint32_t(CallGuest(c, kText, {}));
++  c.esp = esp - kStringSize;
++  const uint32_t picture = c.esp;  // none: an empty string
++  for (uint32_t i = 0; i < kStringSize; i += 4) Wr32(picture + i, 0);
++  CallGuest(c, kOkDialog, {text, 1, picture, 0});
++  c.esp = esp + 4;
++}
++
++// bool write_high_scores_file(list), cdecl. The list is counted, and this gives it back.
++void f_007436A0(::recomp::Ctx& c) {
++  constexpr uint32_t kGiveBack = 0x4043D0;
++  if (!DiskIsFull()) return f_007436A0_lifted(c);
++  const uint32_t esp = c.esp;
++  c.ecx = Rd32(esp + 4);
++  CallGuest(c, kGiveBack, {});
++  c.esp = esp + 4;
++  c.eax = 0;
++}
++
++// string get_file_name() of the list, cdecl. The reader gets no name for a broken one.
++void f_007413E0(::recomp::Ctx& c) {
++  constexpr uint32_t kForReading = 0x7434D7, kCharacters = 4, kLength = 8;
++  const uint32_t from = Rd32(c.esp), name = Rd32(c.esp + 4);
++  f_007413E0_lifted(c);
++  if (from != kForReading || !IsBroken(HostPath(GStr(Rd32(name + kCharacters))))) return;
++  Wr8(Rd32(name + kCharacters), 0);
++  Wr32(name + kLength, 0);
++}
++
++}  // namespace recomp::gen
+diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
+index 607e1c3a1f331e4c9cdfb97caa96649a5723c26e..bd114ac1680733b2d558a20056b95526349d3710 100644
+--- a/web/CMakeLists.txt
++++ b/web/CMakeLists.txt
+@@ -104,6 +104,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/weekly_goods.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/day_after_fight.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/rough_ground.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/town_gate.cpp)
++target_sources(h4 PRIVATE ${H4_SRC}/full_disk.cpp)
+ include(${H4_ROOT}/h4/cmake/ui_text.cmake)  # the app's words (h4/src/ui_text.h)
+ h4_ui_text(h4)
+ include(${H4_ROOT}/h4/cmake/ui_fonts.cmake)  # the settings' own fonts (h4/src/app_ui/text.h)

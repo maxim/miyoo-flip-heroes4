@@ -1,0 +1,90 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Fri, 1 Jan 2027 22:04:08 -0500
+Subject: [PATCH] Say that the Transformer makes vampires
+
+The window of the Undead Transformer promised ghosts for creatures of
+level four. They become vampires, as the building's own description
+says. The English text is corrected.
+
+The cause was found by sushi-shi's decompilation of the game,
+https://github.com/sushi-shi/homm4-decomp (CC0-1.0). The code is ours.
+
+diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
+index 64f4ccd9f37a5c23aa738c795266ae1f4b5f294d..0ff1ea024857ad675357de900d06bc04ebd1aa32 100644
+--- a/h4/CMakeLists.txt
++++ b/h4/CMakeLists.txt
+@@ -167,6 +167,7 @@ if(TARGET h4_lifted)
+   list(APPEND _h4_sources src/governor_refused.cpp)
+   list(APPEND _h4_sources src/great_library.cpp)
+   list(APPEND _h4_sources src/festival_of_life.cpp)
++  list(APPEND _h4_sources src/transformer_text.cpp)
+   if(ANDROID OR IOS OR H4_DESKTOP_APP OR H4_WINDOWS_APP OR H4_SWITCH_APP)
+     # The in-app installer (src/install/installer.h): GOG download or the offline installer,
+     # unpacked by innoextract (platforms/deps.sh builds it into the prefix).
+diff --git a/h4/lifter.manifest b/h4/lifter.manifest
+index 6391a5ccef35eaf0c3345e43f133ce225086f218..a0e970cf3254724cc4bad23e6f90f3f6b25e5e35 100644
+--- a/h4/lifter.manifest
++++ b/h4/lifter.manifest
+@@ -385,6 +385,9 @@ replace 0089ABE0 set_town_owner
+ # The Festival of Life in Strongholds only (src/festival_of_life.cpp).
+ replace 004165B0 gets_grail_effects
+ 
++# What the Undead Transformer promises (src/transformer_text.cpp).
++replace 0084BAB0 open_transformer
++
+ # === The end of the restorations ===
+ 
+ # Dev instrumentation (src/debug_hooks.cpp; uncomment together with
+diff --git a/h4/src/transformer_text.cpp b/h4/src/transformer_text.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..b8a2bf57f5368c1e8b5ded58529883783c58fc21
+--- /dev/null
++++ b/h4/src/transformer_text.cpp
+@@ -0,0 +1,34 @@
++// The window of the Undead Transformer promises ghosts for creatures of level 4. They become vampires, and
++// the building's own description says so. Only the English words change.
++//
++// The cause was found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
++
++#include <cstdint>
++#include <string>
++
++#include "game_text.h"
++#include "runtime/runtime.h"
++
++namespace recomp::gen {
++
++void f_0084BAB0_lifted(::recomp::Ctx& c);
++
++// t_skeleton_transformer_window(...), thiscall.
++void f_0084BAB0(::recomp::Ctx& c) {
++  constexpr uint32_t kIntroduction = 0xAC3CF8, kLoaded = 0x10, kLoad = 0x713BF0;
++  {
++    const Registers registers(c);
++    if (!Rd8(kIntroduction + kLoaded)) {
++      c.ecx = kIntroduction;
++      CallGuest(c, kLoad, {});
++    }
++    const std::string text = ReadString(kIntroduction);
++    std::string mended = text;
++    Replace(mended, " and Level Three and Four creatures into ghosts",
++            ", Level Three creatures into ghosts, and Level Four creatures into vampires");
++    if (mended != text) WriteString(c, kIntroduction, mended);
++  }
++  f_0084BAB0_lifted(c);
++}
++
++}  // namespace recomp::gen
+diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
+index a6ae0081ec374c8d2b9135023779ea2292bbcd9a..521d373fea33001c2faba679f6f82cb6d3561b08 100644
+--- a/web/CMakeLists.txt
++++ b/web/CMakeLists.txt
+@@ -190,6 +190,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/portal_cancel.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/governor_refused.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/great_library.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/festival_of_life.cpp)
++target_sources(h4 PRIVATE ${H4_SRC}/transformer_text.cpp)
+ include(${H4_ROOT}/h4/cmake/ui_text.cmake)  # the app's words (h4/src/ui_text.h)
+ h4_ui_text(h4)
+ include(${H4_ROOT}/h4/cmake/ui_fonts.cmake)  # the settings' own fonts (h4/src/app_ui/text.h)

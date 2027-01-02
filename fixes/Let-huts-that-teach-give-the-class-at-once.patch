@@ -12,10 +12,10 @@ The cause was found by sushi-shi's decompilation of the game,
 https://github.com/sushi-shi/homm4-decomp (CC0-1.0). The code is ours.
 
 diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
-index 258d2538c64240fb3b3a902b4f61068cbe910786..ffce7eccd22cfded5a5a4eac5550ab829e97c60b 100644
+index 4d1404a4bfe2a622d1daa9cdd1a6ff892d14afeb..f6b84e56947fe0610d0af7f19c7f149f12233a4e 100644
 --- a/h4/CMakeLists.txt
 +++ b/h4/CMakeLists.txt
-@@ -87,6 +87,7 @@ if(TARGET h4_lifted)
+@@ -99,6 +99,7 @@ if(TARGET h4_lifted)
    list(APPEND _h4_sources src/angels_blade.cpp)
    list(APPEND _h4_sources src/giantslayer_text.cpp)
    list(APPEND _h4_sources src/fountain_numbers.cpp)
@@ -24,10 +24,10 @@ index 258d2538c64240fb3b3a902b4f61068cbe910786..ffce7eccd22cfded5a5a4eac5550ab82
      # The in-app installer (src/install/installer.h): GOG download or the offline installer,
      # unpacked by innoextract (platforms/deps.sh builds it into the prefix).
 diff --git a/h4/lifter.manifest b/h4/lifter.manifest
-index 028a0dfa809a23b088508c1bc0f27ee84d449a9a..f0ceed5d616c7bbea62ebc4cc54512849da19198 100644
+index 1f445eceefd766e275989a0e39b82bdceb305bad..d09a20ad3c0b48034a7c4e894fcc5b9aeb46effe 100644
 --- a/h4/lifter.manifest
 +++ b/h4/lifter.manifest
-@@ -136,6 +136,9 @@ replace 0055B530 add_damage
+@@ -161,6 +161,9 @@ replace 0055B530 add_damage
  replace 0055C200 add_hit_points
  replace 0055B220 add_speed
  
@@ -92,10 +92,10 @@ index 0000000000000000000000000000000000000000..a66d6dfcec5f3a1cfbd8a7bf39b319a0
 +
 +}  // namespace recomp::gen
 diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
-index ae8f476a742d9a1354be9b6970b7c19bbd6f4d8c..64733538659247ccab8d54f020254e141060f3ea 100644
+index 42aaa3bf744d2762efbd8734172582333cc5c478..004182dcdea958f10dd7cf14dddce4d8cd748d3d 100644
 --- a/web/CMakeLists.txt
 +++ b/web/CMakeLists.txt
-@@ -110,6 +110,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/artifact_skills.cpp)
+@@ -122,6 +122,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/artifact_skills.cpp)
  target_sources(h4 PRIVATE ${H4_SRC}/angels_blade.cpp)
  target_sources(h4 PRIVATE ${H4_SRC}/giantslayer_text.cpp)
  target_sources(h4 PRIVATE ${H4_SRC}/fountain_numbers.cpp)

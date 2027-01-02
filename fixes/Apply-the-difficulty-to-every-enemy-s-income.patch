@@ -1,0 +1,132 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Fri, 1 Jan 2027 21:42:23 -0500
+Subject: [PATCH] Apply the difficulty to every enemy's income
+
+Your enemies are meant to earn 75, 100, 125, 150 or 200% of their
+income, depending on the difficulty. The game notes which teams have
+a human player, so that your allies are left out. But then it asks
+for team 1 if the player is in team 0, and for team 0 otherwise. If
+you aren't in one of these, nobody feels the difficulty. If you're in
+team 1, only team 0 does.
+
+Ask for the player's own team. The sums are the game's.
+
+The cause was found by sushi-shi's decompilation of the game,
+https://github.com/sushi-shi/homm4-decomp (CC0-1.0). The code is ours.
+
+diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
+index ccb0374a6a34aca8fc2148c378dba2dcd86183b5..208335ade8f893aec064f5b10a5462eee68dede2 100644
+--- a/h4/CMakeLists.txt
++++ b/h4/CMakeLists.txt
+@@ -116,6 +116,7 @@ if(TARGET h4_lifted)
+   list(APPEND _h4_sources src/second_immortality.cpp)
+   list(APPEND _h4_sources src/angels_count.cpp)
+   list(APPEND _h4_sources src/fight_rewards.cpp)
++  list(APPEND _h4_sources src/enemy_income.cpp)
+   if(ANDROID OR IOS OR H4_DESKTOP_APP OR H4_WINDOWS_APP OR H4_SWITCH_APP)
+     # The in-app installer (src/install/installer.h): GOG download or the offline installer,
+     # unpacked by innoextract (platforms/deps.sh builds it into the prefix).
+diff --git a/h4/lifter.manifest b/h4/lifter.manifest
+index 5fc130d58785d336f81d79fe51696c345dc08734..44eecdf84eb6bbbca4ad4ed9539db7d9daea5b07 100644
+--- a/h4/lifter.manifest
++++ b/h4/lifter.manifest
+@@ -218,6 +218,9 @@ replace 005F4F20 use_guardian_angel
+ replace 00824320 script_combat_end
+ replace 00824330 script_combat
+ 
++# The difficulty and the computer's income (src/enemy_income.cpp).
++replace 004D8910 process_new_day
++
+ # === The end of the restorations ===
+ 
+ # Dev instrumentation (src/debug_hooks.cpp; uncomment together with
+diff --git a/h4/src/enemy_income.cpp b/h4/src/enemy_income.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..f5e5dceed0be38b8230f12805e34616a05364cf0
+--- /dev/null
++++ b/h4/src/enemy_income.cpp
+@@ -0,0 +1,71 @@
++// The difficulty and the computer's income. On the lower levels the computer's players are meant to
++// earn less than their places give, on the higher ones more, unless they're on your side. The game
++// notes which teams have a human player, but then asks for the wrong team. In most campaigns only
++// some of your enemies felt the difficulty, in some none did.
++//
++// The cause was found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
++
++#include <algorithm>
++#include <bit>
++#include <cstdint>
++
++#include "runtime/runtime.h"
++
++namespace recomp::gen {
++
++void f_004D8910_lifted(::recomp::Ctx& c);
++
++namespace {
++
++constexpr uint32_t kMaterials = 7, kWeek = 7;
++constexpr uint32_t kIsComputer = 0x88, kFunds = 0xC8, kTeam = 0x2B8;  // in a player
++
++// What the game itself does with the players that it picks.
++void Adjust(::recomp::Ctx& c, uint32_t player, uint32_t day, double change) {
++  constexpr uint32_t kGetIncome = 0x7E10F0, kGain = 0x7E3DD0;
++  c.esp -= 4 * kMaterials;
++  const uint32_t income = c.esp;
++  c.ecx = player;
++  CallGuest(c, kGetIncome, {income, day});
++  int32_t weekday = int32_t(day);
++  for (uint32_t material = 0; material < kMaterials; ++material) {
++    const double amount = int32_t(Rd32(income + 4 * material)) * change;
++    int32_t gain = int32_t(amount);
++    // The rest of a whole number is spread over the days of the week.
++    const int32_t days = int32_t(amount * kWeek - double(gain) * kWeek + 0.5);
++    weekday = (weekday - int32_t(material) + 6) % int32_t(kWeek);
++    if (weekday < days) ++gain;
++    gain = std::max(gain, -int32_t(Rd32(player + kFunds + 4 * material)));
++    c.ecx = player;
++    CallGuest(c, kGain, {material, uint32_t(gain)});
++  }
++  c.esp += 4 * kMaterials;
++}
++
++}  // namespace
++
++// t_adventure_map::process_new_day(), thiscall.
++void f_004D8910(::recomp::Ctx& c) {
++  constexpr uint32_t kDay = 0xEC, kPlayers = 0x640, kPlayersEnd = 0x644, kDifficulty = 0x64C;
++  constexpr uint32_t kShares = 0x979ACC, kTeams = 32;
++  const uint32_t map = c.ecx;
++  f_004D8910_lifted(c);
++  const double change = double(std::bit_cast<float>(Rd32(kShares + 4 * Rd32(map + kDifficulty)))) - 1;
++  if (change == 0) return;
++  const auto each = [map](auto&& act) {
++    for (uint32_t at = Rd32(map + kPlayers); at != Rd32(map + kPlayersEnd); at += 4)
++      if (Rd32(at)) act(Rd32(at) - 4);
++  };
++  bool has_human[kTeams] = {};
++  each([&](uint32_t player) {
++    if (!Rd8(player + kIsComputer) && Rd32(player + kTeam) < kTeams) has_human[Rd32(player + kTeam)] = true;
++  });
++  const uint32_t day = Rd32(map + kDay);
++  each([&](uint32_t player) {
++    const uint32_t team = Rd32(player + kTeam);
++    if (!Rd8(player + kIsComputer) || team >= kTeams || has_human[team]) return;
++    if (!has_human[team == 0]) Adjust(c, player, day, change);  // else the game did it
++  });
++}
++
++}  // namespace recomp::gen
+diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
+index faa8ff3529f95e598c95687495c99c1a237f2ac9..363dffc15fba85cf7d8f34bafd87d9a76b584aa1 100644
+--- a/web/CMakeLists.txt
++++ b/web/CMakeLists.txt
+@@ -139,6 +139,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/unharmed_intervention.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/second_immortality.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/angels_count.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/fight_rewards.cpp)
++target_sources(h4 PRIVATE ${H4_SRC}/enemy_income.cpp)
+ include(${H4_ROOT}/h4/cmake/ui_text.cmake)  # the app's words (h4/src/ui_text.h)
+ h4_ui_text(h4)
+ include(${H4_ROOT}/h4/cmake/ui_fonts.cmake)  # the settings' own fonts (h4/src/app_ui/text.h)

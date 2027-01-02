@@ -11,10 +11,10 @@ The cause was found by sushi-shi's decompilation of the game,
 https://github.com/sushi-shi/homm4-decomp (CC0-1.0). The code is ours.
 
 diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
-index de4bf3c98affb0c66aeaa7efb17f2716a6605061..2dd306804b28a5331312a9379213cddd07f0014f 100644
+index 70d790eff4e7392d7fa9a51fad3ffead27f2bf29..6acbce77b31b44eae20aa214d2dbed7722604e51 100644
 --- a/h4/CMakeLists.txt
 +++ b/h4/CMakeLists.txt
-@@ -79,6 +79,7 @@ if(TARGET h4_lifted)
+@@ -91,6 +91,7 @@ if(TARGET h4_lifted)
    list(APPEND _h4_sources src/second_strike.cpp)
    list(APPEND _h4_sources src/own_mirror.cpp)
    list(APPEND _h4_sources src/quick_defense.cpp)
@@ -23,10 +23,10 @@ index de4bf3c98affb0c66aeaa7efb17f2716a6605061..2dd306804b28a5331312a9379213cddd
      # The in-app installer (src/install/installer.h): GOG download or the offline installer,
      # unpacked by innoextract (platforms/deps.sh builds it into the prefix).
 diff --git a/h4/lifter.manifest b/h4/lifter.manifest
-index b207a3d0031760a1447983167b78288a8a64e9b6..5a1045aff74c1940656bf82e6363bf62fe708495 100644
+index 2f2b14c3a1ccc3691733395e8f26f17789aaeef1..a8e008cf8d87fecd073ec173b9618ea4be9aa367 100644
 --- a/h4/lifter.manifest
 +++ b/h4/lifter.manifest
-@@ -106,6 +106,9 @@ replace 00575BB0 add_action
+@@ -131,6 +131,9 @@ replace 00575BB0 add_action
  # Defense in quick combat (src/quick_defense.cpp).
  replace 00845D90 quick_damage
  
@@ -75,10 +75,10 @@ index 0000000000000000000000000000000000000000..ad386205705b7acdef69753107c27f36
 +
 +}  // namespace recomp::gen
 diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
-index f0324f8beb8768f33b0efa266a8cdb90ae76fe8b..170358086e34fb91546bd46572310793ebf655c0 100644
+index 0fb87dbc2d9849aa97afb38830c3d2d415547bb3..32f14a072109fa76e005c7d5da33b159bb5ef60d 100644
 --- a/web/CMakeLists.txt
 +++ b/web/CMakeLists.txt
-@@ -102,6 +102,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/armageddon_cost.cpp)
+@@ -114,6 +114,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/armageddon_cost.cpp)
  target_sources(h4 PRIVATE ${H4_SRC}/second_strike.cpp)
  target_sources(h4 PRIVATE ${H4_SRC}/own_mirror.cpp)
  target_sources(h4 PRIVATE ${H4_SRC}/quick_defense.cpp)

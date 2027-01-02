@@ -1,0 +1,68 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Fri, 1 Jan 2027 21:43:57 -0500
+Subject: [PATCH] Let an army sleep on after loading
+
+An army that was sent to sleep was awake after loading. The button for
+the next army stopped at it again, and the end of the turn warned that
+it could still move. A save doesn't say who sleeps, so note it.
+
+The cause was found by sushi-shi's decompilation of the game,
+https://github.com/sushi-shi/homm4-decomp (CC0-1.0). The code is ours.
+
+diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
+index 086b4d0f9e703d196864aef34df1e0dc3bf88eb6..7b669a30fb7b30a9240611b992d741794d30c899 100644
+--- a/h4/CMakeLists.txt
++++ b/h4/CMakeLists.txt
+@@ -73,6 +73,7 @@ if(TARGET h4_lifted)
+   list(APPEND _h4_sources src/overview_selection.cpp)
+   list(APPEND _h4_sources src/silent_prologue.cpp)
+   list(APPEND _h4_sources src/saved_notes.cpp)
++  list(APPEND _h4_sources src/army_sleeps.cpp)
+   if(ANDROID OR IOS OR H4_DESKTOP_APP OR H4_WINDOWS_APP OR H4_SWITCH_APP)
+     # The in-app installer (src/install/installer.h): GOG download or the offline installer,
+     # unpacked by innoextract (platforms/deps.sh builds it into the prefix).
+diff --git a/h4/src/army_sleeps.cpp b/h4/src/army_sleeps.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..4cf669df48c1012844f11c8905bcbeb8e54e288a
+--- /dev/null
++++ b/h4/src/army_sleeps.cpp
+@@ -0,0 +1,26 @@
++// An army that was sent to sleep was awake after loading: the button for the next army stopped at it
++// again, and the end of the turn warned that it could still move.
++//
++// The cause was found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
++
++#include "saved_notes.h"
++
++namespace {
++using namespace h4;
++constexpr uint32_t kSleeps = 0x13C;  // in an army
++
++const SavedNote note("SLEP",
++    [](const SavedGame& game, NoteWriter& out) {
++      game.EachThing(kArmyThing, [&](uint32_t thing) {
++        if (recomp::Rd8(thing - kArmyBefore + kSleeps)) out.Word(ThingId(thing));
++      });
++    },
++    [](const SavedGame& game, NoteReader* in) {
++      while (in && in->More()) {
++        const uint32_t sleeper = in->Word();
++        game.EachThing(kArmyThing, [&](uint32_t thing) {
++          if (ThingId(thing) == sleeper) recomp::Wr8(thing - kArmyBefore + kSleeps, 1);
++        });
++      }
++    });
++}  // namespace
+diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
+index 7b1f3c3cb87c9aecc410fc8589602f5be148b0c6..9ddab50fb5f5ca34dee1b731bf38496180b3c3c8 100644
+--- a/web/CMakeLists.txt
++++ b/web/CMakeLists.txt
+@@ -96,6 +96,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/town_arrow.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/overview_selection.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/silent_prologue.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/saved_notes.cpp)
++target_sources(h4 PRIVATE ${H4_SRC}/army_sleeps.cpp)
+ include(${H4_ROOT}/h4/cmake/ui_text.cmake)  # the app's words (h4/src/ui_text.h)
+ h4_ui_text(h4)
+ include(${H4_ROOT}/h4/cmake/ui_fonts.cmake)  # the settings' own fonts (h4/src/app_ui/text.h)

@@ -15,10 +15,10 @@ The cause was found by sushi-shi's decompilation of the game,
 https://github.com/sushi-shi/homm4-decomp (CC0-1.0). The code is ours.
 
 diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
-index 7133a1be986423d40db2a957a93cedeee6d72cd9..0f6644380fc7d3b89503f2e601db717776be3a8a 100644
+index 6117bcdece6442495a055c8fa4c1c4203872cddc..5ee7cad74f502095697cccd9a71a578a95ccf3c6 100644
 --- a/h4/CMakeLists.txt
 +++ b/h4/CMakeLists.txt
-@@ -82,6 +82,7 @@ if(TARGET h4_lifted)
+@@ -94,6 +94,7 @@ if(TARGET h4_lifted)
    list(APPEND _h4_sources src/quick_defense.cpp)
    list(APPEND _h4_sources src/fire_shield_ward.cpp)
    list(APPEND _h4_sources src/quick_boosts.cpp)
@@ -27,10 +27,10 @@ index 7133a1be986423d40db2a957a93cedeee6d72cd9..0f6644380fc7d3b89503f2e601db7177
    list(APPEND _h4_sources src/artifact_skills.cpp)
    list(APPEND _h4_sources src/angels_blade.cpp)
 diff --git a/h4/lifter.manifest b/h4/lifter.manifest
-index 241538930c964de4f972e8c820c53a43a8cd7272..e05f12b88ba889567ffe3675fefcea3604789a44 100644
+index ef0e4e76a04152921c50798536ecd148303f7210..5ee4d428b1281746d73e26612358ffc45d2cb813 100644
 --- a/h4/lifter.manifest
 +++ b/h4/lifter.manifest
-@@ -116,6 +116,9 @@ replace 00554450 delayed_effect
+@@ -141,6 +141,9 @@ replace 00554450 delayed_effect
  # Boosts that end with a quick combat (src/quick_boosts.cpp).
  replace 008489F0 finalize_quick_combat
  
@@ -161,10 +161,10 @@ index 0000000000000000000000000000000000000000..67159d9100b8f3025c3512049914a543
 +
 +}  // namespace recomp::gen
 diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
-index 9d402e14ac51a1ffbd6374c663768f652e5eab03..4c48ae11b646d50c0e9f6216db3b45bbd02d6937 100644
+index 68940107ec8cab5d2f79274f94ad071a0f978ebd..f3b3e4146b207f9c33bd5c024b1c6f38abf8645a 100644
 --- a/web/CMakeLists.txt
 +++ b/web/CMakeLists.txt
-@@ -105,6 +105,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/own_mirror.cpp)
+@@ -117,6 +117,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/own_mirror.cpp)
  target_sources(h4 PRIVATE ${H4_SRC}/quick_defense.cpp)
  target_sources(h4 PRIVATE ${H4_SRC}/fire_shield_ward.cpp)
  target_sources(h4 PRIVATE ${H4_SRC}/quick_boosts.cpp)

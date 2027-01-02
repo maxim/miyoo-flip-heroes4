@@ -1,0 +1,125 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Fri, 1 Jan 2027 21:43:58 -0500
+Subject: [PATCH] Keep what a week brings after loading
+
+Windmills and places such as a Woodcutter's Cottage draw a week ahead
+what they bring next. After loading, they drew again. A save has what
+a windmill brings, but putting the mill on the map draws anew, also
+when it was just read. Keep what was read. For the others, note it.
+
+The cause was found by sushi-shi's decompilation of the game,
+https://github.com/sushi-shi/homm4-decomp (CC0-1.0). The code is ours.
+
+diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
+index 6e402b04b6d7401b55f44d092be974e63c3ee66d..22a5e45a5b08f83179d7eb8cd37c01eb13758195 100644
+--- a/h4/CMakeLists.txt
++++ b/h4/CMakeLists.txt
+@@ -77,6 +77,7 @@ if(TARGET h4_lifted)
+   list(APPEND _h4_sources src/event_under_army.cpp)
+   list(APPEND _h4_sources src/score_so_far.cpp)
+   list(APPEND _h4_sources src/seen_dwellings.cpp)
++  list(APPEND _h4_sources src/weekly_goods.cpp)
+   if(ANDROID OR IOS OR H4_DESKTOP_APP OR H4_WINDOWS_APP OR H4_SWITCH_APP)
+     # The in-app installer (src/install/installer.h): GOG download or the offline installer,
+     # unpacked by innoextract (platforms/deps.sh builds it into the prefix).
+diff --git a/h4/lifter.manifest b/h4/lifter.manifest
+index 819bc6bdfefa90e20c5100a64b342b863a20ca22..6c6d5307f61da37cebf7e08c2d876bdb9611bac4 100644
+--- a/h4/lifter.manifest
++++ b/h4/lifter.manifest
+@@ -90,6 +90,10 @@ replace 0067C7A0 prologue_replay
+ replace 004D2190 write_map
+ replace 004D44A0 read_map
+ 
++# What a windmill brings, after loading (src/weekly_goods.cpp).
++replace 00478900 read_windmill
++replace 00478720 place_windmill
++
+ # Dev instrumentation (src/debug_hooks.cpp; uncomment together with
+ # H4_DEBUG_HOOKS=ON):
+ # replace 008D0F20 modal_pump
+diff --git a/h4/src/weekly_goods.cpp b/h4/src/weekly_goods.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..279ad2b498a855bf98c093e1895f1565ef545b6a
+--- /dev/null
++++ b/h4/src/weekly_goods.cpp
+@@ -0,0 +1,67 @@
++// What a windmill or a weekly place such as a Woodcutter's Cottage brings next is drawn a week ahead. After
++// loading it was drawn again. The save has what a windmill brings, but putting the mill on the map draws
++// anew, also when it has just been read. For the other places it's in the notes of the save.
++//
++// The cause was found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
++
++#include <map>
++#include <utility>
++
++#include "saved_notes.h"
++
++namespace {
++using namespace h4;
++using recomp::Rd32, recomp::Wr32;
++constexpr uint32_t kWeeklyPlace = 0x9980E8;        // its methods
++constexpr uint32_t kGoods = 0x64, kAmount = 0x68;  // in it, and in a windmill
++constexpr uint32_t kKindsOfGoods = 7;
++
++uint32_t loaded_mill = 0;
++
++const SavedNote note("WEEK",
++    [](const SavedGame& game, NoteWriter& out) {
++      game.EachThing(kWeeklyPlace, [&](uint32_t thing) {
++        out.Word(ThingId(thing));
++        out.Word(Rd32(thing + kGoods));
++        out.Word(Rd32(thing + kAmount));
++      });
++    },
++    [](const SavedGame& game, NoteReader* in) {
++      std::map<uint32_t, std::pair<uint32_t, uint32_t>> goods;
++      while (in && in->More()) {
++        const uint32_t id = in->Word(), kind = in->Word(), amount = in->Word();
++        if (kind < kKindsOfGoods) goods[id] = {kind, amount};
++      }
++      game.EachThing(kWeeklyPlace, [&](uint32_t thing) {
++        const auto found = goods.find(ThingId(thing));
++        if (found == goods.end()) return;
++        Wr32(thing + kGoods, found->second.first);
++        Wr32(thing + kAmount, found->second.second);
++      });
++    });
++}  // namespace
++
++namespace recomp::gen {
++
++void f_00478900_lifted(::recomp::Ctx& c);
++void f_00478720_lifted(::recomp::Ctx& c);
++
++// bool t_adv_windmill::read(stream, type, version), thiscall. Version 0 has no goods.
++void f_00478900(::recomp::Ctx& c) {
++  const uint32_t mill = c.ecx, version = Rd32(c.esp + 12);
++  f_00478900_lifted(c);
++  loaded_mill = (c.eax & 0xFF) && version >= 1 ? mill : 0;
++}
++
++// t_adv_windmill::place(map, position), thiscall. The next thing that happens to one that was read.
++void f_00478720(::recomp::Ctx& c) {
++  const uint32_t mill = c.ecx, goods = Rd32(mill + kGoods), amount = Rd32(mill + kAmount);
++  f_00478720_lifted(c);
++  if (loaded_mill == mill) {
++    Wr32(mill + kGoods, goods);
++    Wr32(mill + kAmount, amount);
++  }
++  loaded_mill = 0;
++}
++
++}  // namespace recomp::gen
+diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
+index b56b7ddf85b407461197e29e32ab6cb98d568eb6..f94f2af4cdc1ac5b1bdd7f8ef493e709b9d250d3 100644
+--- a/web/CMakeLists.txt
++++ b/web/CMakeLists.txt
+@@ -100,6 +100,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/army_sleeps.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/event_under_army.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/score_so_far.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/seen_dwellings.cpp)
++target_sources(h4 PRIVATE ${H4_SRC}/weekly_goods.cpp)
+ include(${H4_ROOT}/h4/cmake/ui_text.cmake)  # the app's words (h4/src/ui_text.h)
+ h4_ui_text(h4)
+ include(${H4_ROOT}/h4/cmake/ui_fonts.cmake)  # the settings' own fonts (h4/src/app_ui/text.h)

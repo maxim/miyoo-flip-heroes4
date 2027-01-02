@@ -1,0 +1,121 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Fri, 1 Jan 2027 22:02:31 -0500
+Subject: [PATCH] Say when an enemy surrenders, and for how much
+
+The results of a battle said that the enemy had run away, also when
+the enemy had surrendered and paid for it. So the gold that came with
+it was never mentioned.
+
+The game has a text of its own for this, with a place for the amount,
+but it took the one for a retreat in both cases.
+
+The cause was found by sushi-shi's decompilation of the game,
+https://github.com/sushi-shi/homm4-decomp (CC0-1.0). The code is ours.
+
+diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
+index 09b6c1115501815147fa53e6e0e2d4dbaea50bf1..d80a97b207655380582ae892006d5cce0a9edf39 100644
+--- a/h4/CMakeLists.txt
++++ b/h4/CMakeLists.txt
+@@ -151,6 +151,7 @@ if(TARGET h4_lifted)
+   list(APPEND _h4_sources src/escaped_wands.cpp)
+   list(APPEND _h4_sources src/ready_spells.cpp)
+   list(APPEND _h4_sources src/advanced_pathfinding.cpp)
++  list(APPEND _h4_sources src/surrender_text.cpp)
+   if(ANDROID OR IOS OR H4_DESKTOP_APP OR H4_WINDOWS_APP OR H4_SWITCH_APP)
+     # The in-app installer (src/install/installer.h): GOG download or the offline installer,
+     # unpacked by innoextract (platforms/deps.sh builds it into the prefix).
+diff --git a/h4/lifter.manifest b/h4/lifter.manifest
+index 5b12478e73d184e84b4119d9433ae0812883003b..1af68d5a26e7a0150c7332192b2f12e5dbca7d62 100644
+--- a/h4/lifter.manifest
++++ b/h4/lifter.manifest
+@@ -333,6 +333,10 @@ replace 00574C60 cast_at_creature
+ # Advanced Pathfinding in battle (src/advanced_pathfinding.cpp).
+ replace 006257A0 ground_costs
+ 
++# An enemy who surrenders (src/surrender_text.cpp).
++replace 00579A30 surrender
++replace 006AC080 create_results_text
++
+ # === The end of the restorations ===
+ 
+ # Dev instrumentation (src/debug_hooks.cpp; uncomment together with
+diff --git a/h4/src/surrender_text.cpp b/h4/src/surrender_text.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..53bf2899f8e51a531cceb323316dabfc9e7a5b07
+--- /dev/null
++++ b/h4/src/surrender_text.cpp
+@@ -0,0 +1,61 @@
++// An enemy who surrenders. The results of the battle said that the enemy had run away, because the game
++// shows the text for that one in both cases. It has a text of its own for a surrender, with the gold that
++// the enemy pays, which nothing ever showed. Now it does.
++//
++// The cause was found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
++
++#include <cstdint>
++
++#include "game_text.h"
++#include "runtime/runtime.h"
++
++namespace recomp::gen {
++
++void f_00579A30_lifted(::recomp::Ctx& c);
++void f_006AC080_lifted(::recomp::Ctx& c);
++
++namespace {
++int32_t g_paid = 0;  // for the results that come next
++}
++
++// t_battlefield::surrender(), thiscall.
++void f_00579A30(::recomp::Ctx& c) {
++  constexpr uint32_t kCost = 0x5798C0;  // calculate_surrender_cost(defender)
++  constexpr uint32_t kActor = 0x28, kCreature = 0x98, kIsDefender = 0x74;
++  const uint32_t field = c.ecx, creature = Rd32(field + kActor) + kCreature;
++  c.ecx = creature;
++  const uint32_t defender = CallGuest(c, Rd32(Rd32(creature) + kIsDefender), {}) & 0xFF;
++  c.ecx = field;
++  g_paid = int32_t(CallGuest(c, kCost, {defender}));
++  c.ecx = field;
++  f_00579A30_lifted(c);
++}
++
++// t_combat_results_dialog::create_text(escape_data), thiscall.
++void f_006AC080(::recomp::Ctx& c) {
++  constexpr uint32_t kText = 0x4A6590;  // t_external_string's own string, loaded
++  constexpr uint32_t kRetreats = 0xAB90A8, kSurrenders = 0xAB90C0;
++  constexpr uint32_t kIsDefender = 0xF8, kResult = 0xFC, kAttackerSurrendered = 2, kDefenderSurrendered = 6;
++  const uint32_t dialog = c.ecx, result = Rd32(dialog + kResult);
++  const bool won = result == (Rd8(dialog + kIsDefender) ? kAttackerSurrendered : kDefenderSurrendered);
++  const int32_t paid = g_paid;
++  g_paid = 0;
++  std::string text;
++  if (won && paid > 0) {
++    c.ecx = kSurrenders;
++    text = ReadString(CallGuest(c, kText, {}));
++    Replace(text, "%amount", std::to_string(paid));
++  }
++  c.ecx = dialog;
++  if (text.empty()) return f_006AC080_lifted(c);
++
++  c.ecx = kRetreats;
++  const uint32_t shown = CallGuest(c, kText, {});
++  const std::string retreats = ReadString(shown);
++  WriteString(c, shown, text);
++  c.ecx = dialog;
++  f_006AC080_lifted(c);
++  WriteString(c, shown, retreats);
++}
++
++}  // namespace recomp::gen
+diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
+index 888f4fd70c860714ce300ff6ffb2ff5de515c722..038cd12ddb002692cae0505ec5abdf3b79eaa477 100644
+--- a/web/CMakeLists.txt
++++ b/web/CMakeLists.txt
+@@ -174,6 +174,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/last_hit_point.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/escaped_wands.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/ready_spells.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/advanced_pathfinding.cpp)
++target_sources(h4 PRIVATE ${H4_SRC}/surrender_text.cpp)
+ include(${H4_ROOT}/h4/cmake/ui_text.cmake)  # the app's words (h4/src/ui_text.h)
+ h4_ui_text(h4)
+ include(${H4_ROOT}/h4/cmake/ui_fonts.cmake)  # the settings' own fonts (h4/src/app_ui/text.h)

@@ -15,10 +15,10 @@ The cause was found by sushi-shi's decompilation of the game,
 https://github.com/sushi-shi/homm4-decomp (CC0-1.0). The code is ours.
 
 diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
-index 34b33758827eec66b9baf54e34269ecbfb967ae9..7133a1be986423d40db2a957a93cedeee6d72cd9 100644
+index c06e72ae91571caa1e1367eeda352d004c7f9e47..6117bcdece6442495a055c8fa4c1c4203872cddc 100644
 --- a/h4/CMakeLists.txt
 +++ b/h4/CMakeLists.txt
-@@ -96,6 +96,7 @@ if(TARGET h4_lifted)
+@@ -108,6 +108,7 @@ if(TARGET h4_lifted)
    list(APPEND _h4_sources src/dry_bridge.cpp)
    list(APPEND _h4_sources src/unharmed_intervention.cpp)
    list(APPEND _h4_sources src/second_immortality.cpp)
@@ -27,10 +27,10 @@ index 34b33758827eec66b9baf54e34269ecbfb967ae9..7133a1be986423d40db2a957a93cedee
      # The in-app installer (src/install/installer.h): GOG download or the offline installer,
      # unpacked by innoextract (platforms/deps.sh builds it into the prefix).
 diff --git a/h4/lifter.manifest b/h4/lifter.manifest
-index 2075b78aec14661d3d8954bc41d1d025823d799e..241538930c964de4f972e8c820c53a43a8cd7272 100644
+index 052c9b8df1763dd874f071f7305629a188070373..ef0e4e76a04152921c50798536ecd148303f7210 100644
 --- a/h4/lifter.manifest
 +++ b/h4/lifter.manifest
-@@ -164,6 +164,10 @@ replace 005B4A00 check_spell
+@@ -190,6 +190,10 @@ replace 005B4A00 check_spell
  # A second Potion of Immortality (src/second_immortality.cpp).
  replace 005B5D10 check_existing
  
@@ -90,10 +90,10 @@ index 0000000000000000000000000000000000000000..d5eed7077e90549aea65bc2b3a5a382a
 +
 +}  // namespace recomp::gen
 diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
-index 648de6a4a36c0323ce17f7ce423e9e65b360e3fc..9d402e14ac51a1ffbd6374c663768f652e5eab03 100644
+index 86803723d6af2133e8c3999fbc260a1e0e050c26..68940107ec8cab5d2f79274f94ad071a0f978ebd 100644
 --- a/web/CMakeLists.txt
 +++ b/web/CMakeLists.txt
-@@ -119,6 +119,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/gone_cover.cpp)
+@@ -131,6 +131,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/gone_cover.cpp)
  target_sources(h4 PRIVATE ${H4_SRC}/dry_bridge.cpp)
  target_sources(h4 PRIVATE ${H4_SRC}/unharmed_intervention.cpp)
  target_sources(h4 PRIVATE ${H4_SRC}/second_immortality.cpp)

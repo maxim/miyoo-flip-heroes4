@@ -1,0 +1,96 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Fri, 1 Jan 2027 21:42:17 -0500
+Subject: [PATCH] Ask before a campaign victory is thrown away
+
+Cancel in front of the next map of a campaign went straight back to
+the main menu. The map before it had just been won, and nothing was
+saved, so it had to be won again.
+
+Everywhere else the game asks before the current game is lost. It has
+a question for the way to the main menu, and skips it here because
+the map counts as over. Ask it, and go back to the window on no.
+
+The cause was found by sushi-shi's decompilation of the game,
+https://github.com/sushi-shi/homm4-decomp (CC0-1.0). The code is ours.
+
+diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
+index 7d7b02bd1c566f8ff9d22b7ef81de1fd94eddc93..7231330081b3e2c15bc3beab83b9d76e7426cd1e 100644
+--- a/h4/CMakeLists.txt
++++ b/h4/CMakeLists.txt
+@@ -82,6 +82,7 @@ if(TARGET h4_lifted)
+   list(APPEND _h4_sources src/rough_ground.cpp)
+   list(APPEND _h4_sources src/town_gate.cpp)
+   list(APPEND _h4_sources src/full_disk.cpp)
++  list(APPEND _h4_sources src/keep_victory.cpp)
+   if(ANDROID OR IOS OR H4_DESKTOP_APP OR H4_WINDOWS_APP OR H4_SWITCH_APP)
+     # The in-app installer (src/install/installer.h): GOG download or the offline installer,
+     # unpacked by innoextract (platforms/deps.sh builds it into the prefix).
+diff --git a/h4/lifter.manifest b/h4/lifter.manifest
+index d5184bbc526b6e2c02e7b891167df265ece15f5f..23f5b9ac893be7a6db488c21841f1067d197fe6a 100644
+--- a/h4/lifter.manifest
++++ b/h4/lifter.manifest
+@@ -105,6 +105,9 @@ replace 004B5060 autosave_game
+ replace 007436A0 write_high_scores
+ replace 007413E0 high_scores_name
+ 
++# "Cancel" in front of the next map of a campaign (src/keep_victory.cpp).
++replace 00679200 cancel_clicked
++
+ # Dev instrumentation (src/debug_hooks.cpp; uncomment together with
+ # H4_DEBUG_HOOKS=ON):
+ # replace 008D0F20 modal_pump
+diff --git a/h4/src/keep_victory.cpp b/h4/src/keep_victory.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..8dfe771c67a46c2f901bead20461718ddefc4368
+--- /dev/null
++++ b/h4/src/keep_victory.cpp
+@@ -0,0 +1,36 @@
++// "Cancel" in front of the next map of a campaign. The map before it was just won, and the game goes
++// back to the main menu with nothing saved: the victory is lost, without a word. Where else a game
++// would be lost, the game asks first. Now it asks here too, with the same question, and "No" goes
++// back to the window.
++//
++// The cause was found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
++
++#include <cstdint>
++
++#include "runtime/runtime.h"
++
++namespace recomp::gen {
++
++void f_00679200_lifted(::recomp::Ctx& c);
++
++// t_scenario_dialog::cancel_clicked(button), thiscall.
++void f_00679200(::recomp::Ctx& c) {
++  constexpr uint32_t kWonMap = 0xC4;  // none in front of a campaign's first map, and after its last
++  constexpr uint32_t kQuestion = 0xA987D0, kLoaded = 0x10, kLoad = 0x713BF0;  // the main menu's
++  constexpr uint32_t kYesNo = 0x844EC0;                                       // (text, in the middle)
++  const uint32_t window = c.ecx;
++  if (Rd32(window + kWonMap)) {
++    if (!Rd8(kQuestion + kLoaded)) {
++      c.ecx = kQuestion;
++      CallGuest(c, kLoad, {});
++    }
++    if (!(CallGuest(c, kYesNo, {kQuestion, 1}) & 0xFF)) {
++      c.esp += 4 + 4;
++      return;
++    }
++    c.ecx = window;
++  }
++  f_00679200_lifted(c);
++}
++
++}  // namespace recomp::gen
+diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
+index bd114ac1680733b2d558a20056b95526349d3710..b96872518921582aad93f77d3b9f076ecfd80522 100644
+--- a/web/CMakeLists.txt
++++ b/web/CMakeLists.txt
+@@ -105,6 +105,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/day_after_fight.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/rough_ground.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/town_gate.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/full_disk.cpp)
++target_sources(h4 PRIVATE ${H4_SRC}/keep_victory.cpp)
+ include(${H4_ROOT}/h4/cmake/ui_text.cmake)  # the app's words (h4/src/ui_text.h)
+ h4_ui_text(h4)
+ include(${H4_ROOT}/h4/cmake/ui_fonts.cmake)  # the settings' own fonts (h4/src/app_ui/text.h)

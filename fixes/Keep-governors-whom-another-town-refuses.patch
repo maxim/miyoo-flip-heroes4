@@ -1,0 +1,95 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Fri, 1 Jan 2027 22:04:07 -0500
+Subject: [PATCH] Keep governors whom another town refuses
+
+A town takes its best Noble for a governor. Who was named for a second
+town and is less able than the one there is told that they concede it.
+They had given up their first town for that, and neither had them now.
+
+They left the old town before the new one was asked. Now they return
+to it when it refuses. A Noble who merely visits a town stays governor
+of another, too.
+
+The cause was found by sushi-shi's decompilation of the game,
+https://github.com/sushi-shi/homm4-decomp (CC0-1.0). The code is ours.
+
+diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
+index 908702f2261df03bd4a8a888e76da2ae76c8ff82..e3cd185c9cf1dfbf81d5206eba31bb878c0a84da 100644
+--- a/h4/CMakeLists.txt
++++ b/h4/CMakeLists.txt
+@@ -164,6 +164,7 @@ if(TARGET h4_lifted)
+   list(APPEND _h4_sources src/joined_malus.cpp)
+   list(APPEND _h4_sources src/bank_artifacts.cpp)
+   list(APPEND _h4_sources src/portal_cancel.cpp)
++  list(APPEND _h4_sources src/governor_refused.cpp)
+   if(ANDROID OR IOS OR H4_DESKTOP_APP OR H4_WINDOWS_APP OR H4_SWITCH_APP)
+     # The in-app installer (src/install/installer.h): GOG download or the offline installer,
+     # unpacked by innoextract (platforms/deps.sh builds it into the prefix).
+diff --git a/h4/lifter.manifest b/h4/lifter.manifest
+index 70078323b29a4a8f66bf29bc3b99c648a505630c..49330e5b70b9536f88d898c693d69acded44f89e 100644
+--- a/h4/lifter.manifest
++++ b/h4/lifter.manifest
+@@ -375,6 +375,9 @@ replace 00649F20 create_bank_artifacts
+ # Closing the dialog of a One-Way Portal (src/portal_cancel.cpp).
+ replace 006FA300 get_selected_exit
+ 
++# A governor whom a second town refuses (src/governor_refused.cpp).
++replace 0069DEE0 choose_governor
++
+ # === The end of the restorations ===
+ 
+ # Dev instrumentation (src/debug_hooks.cpp; uncomment together with
+diff --git a/h4/src/governor_refused.cpp b/h4/src/governor_refused.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..513f24fc05d95ea8e5bee12a2592eeb132f63e82
+--- /dev/null
++++ b/h4/src/governor_refused.cpp
+@@ -0,0 +1,35 @@
++// A town takes its best Noble for a governor. Who was named for a second town, and refused because
++// it has a better one, had given up the first town for that, and was a governor nowhere. They stay
++// where they were now. The dialog only says that nothing changes, and a Noble who just visits a town
++// never leaves another for it either.
++//
++// The cause was found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
++
++#include <cstdint>
++
++#include "runtime/runtime.h"
++
++namespace recomp::gen {
++
++void f_0069DEE0_lifted(::recomp::Ctx& c);
++
++// t_dialog_choose_lord::ok_clicked(button), thiscall.
++void f_0069DEE0(::recomp::Ctx& c) {
++  constexpr uint32_t kHeroes = 0x15C, kSelected = 0xD4, kTown = 0x16C;    // of the dialog
++  constexpr uint32_t kTownOfHero = 0x6C0, kPriority = 0x6BC;              // of a hero
++  constexpr uint32_t kBestNoble = 0x416260, kSetTownOfHero = 0x732EE0;
++  const uint32_t dialog = c.ecx;
++  const uint32_t hero = Rd32(Rd32(dialog + kHeroes) + 4 * Rd32(dialog + kSelected)), town = Rd32(dialog + kTown);
++  const uint32_t before = Rd32(hero + kTownOfHero), priority = Rd32(hero + kPriority);
++
++  f_0069DEE0_lifted(c);
++
++  if (!before || before == town) return;
++  c.ecx = town;
++  if (CallGuest(c, kBestNoble, {}) == hero) return;
++  c.ecx = hero;
++  CallGuest(c, kSetTownOfHero, {before});
++  Wr32(hero + kPriority, priority);
++}
++
++}  // namespace recomp::gen
+diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
+index 59c9300c85bb1f92f9c19a1ece20967cd94d3d68..8a8111bb450293c51d213a738e6f0f00bdafda9e 100644
+--- a/web/CMakeLists.txt
++++ b/web/CMakeLists.txt
+@@ -187,6 +187,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/healing_the_dead.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/joined_malus.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/bank_artifacts.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/portal_cancel.cpp)
++target_sources(h4 PRIVATE ${H4_SRC}/governor_refused.cpp)
+ include(${H4_ROOT}/h4/cmake/ui_text.cmake)  # the app's words (h4/src/ui_text.h)
+ h4_ui_text(h4)
+ include(${H4_ROOT}/h4/cmake/ui_fonts.cmake)  # the settings' own fonts (h4/src/app_ui/text.h)

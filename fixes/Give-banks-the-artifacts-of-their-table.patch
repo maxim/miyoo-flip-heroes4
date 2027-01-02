@@ -1,0 +1,149 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Fri, 1 Jan 2027 22:04:07 -0500
+Subject: [PATCH] Give banks the artifacts of their table
+
+A treasure bank turns what it's worth into artifacts. When there are
+more than its table allows, it takes the cheapest away and looks for a
+better one to spend their value on. But it only looked at kinds that
+were there too often already, and never found one. So the artifact was
+lost. A new Lair had 2 for 2,500, and its table allows 3.
+
+It looks at kinds that still have room now. The Lair has 3 for 3,000,
+of the 4,060 that it's worth.
+
+The cause was found by sushi-shi's decompilation of the game,
+https://github.com/sushi-shi/homm4-decomp (CC0-1.0). The code is ours.
+
+diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
+index 94812437ebc5b747d9cff867d3fe9dd071f5b074..e49879d0ae2b1153e78d9bf6d102898f8c815955 100644
+--- a/h4/CMakeLists.txt
++++ b/h4/CMakeLists.txt
+@@ -162,6 +162,7 @@ if(TARGET h4_lifted)
+   list(APPEND _h4_sources src/dead_at_wells.cpp)
+   list(APPEND _h4_sources src/healing_the_dead.cpp)
+   list(APPEND _h4_sources src/joined_malus.cpp)
++  list(APPEND _h4_sources src/bank_artifacts.cpp)
+   if(ANDROID OR IOS OR H4_DESKTOP_APP OR H4_WINDOWS_APP OR H4_SWITCH_APP)
+     # The in-app installer (src/install/installer.h): GOG download or the offline installer,
+     # unpacked by innoextract (platforms/deps.sh builds it into the prefix).
+diff --git a/h4/lifter.manifest b/h4/lifter.manifest
+index 04e8335bf22ccd35a1cf865f95c16bae976a2fc6..5415119fef22575bf491710a144e377754370af6 100644
+--- a/h4/lifter.manifest
++++ b/h4/lifter.manifest
+@@ -369,6 +369,9 @@ replace 00507440 cast_mass_healing
+ # What weakens one of two groups that join (src/joined_malus.cpp).
+ replace 0063D300 join_creatures
+ 
++# Artifacts of treasure banks (src/bank_artifacts.cpp).
++replace 00649F20 create_bank_artifacts
++
+ # === The end of the restorations ===
+ 
+ # Dev instrumentation (src/debug_hooks.cpp; uncomment together with
+diff --git a/h4/src/bank_artifacts.cpp b/h4/src/bank_artifacts.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..5756c027d84b3d2e7f61defaf5a9ed49fbab5e83
+--- /dev/null
++++ b/h4/src/bank_artifacts.cpp
+@@ -0,0 +1,88 @@
++// A Lair, a Crypt or another treasure bank turns what it's worth into artifacts. When they are more
++// than it may hold, it takes the cheapest away, to have a better one for it. But the search for the
++// better one asked whether too many of its kind were there, instead of too few, and never found any.
++// So the artifact was lost: a new Lair had 2, though its table says 3.
++//
++// The cause was found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
++
++#include <algorithm>
++#include <array>
++#include <cstdint>
++
++#include "runtime/runtime.h"
++
++namespace recomp::gen {
++
++void f_00649F20_lifted(::recomp::Ctx& c);
++
++// t_creature_bank::create_artifacts(value), thiscall. It returns how much of the value it used.
++void f_00649F20(::recomp::Ctx& c) {
++  constexpr uint32_t kKinds = 15;  // parchments, potions, scrolls and others, from cheap to dear
++  constexpr uint32_t kValues = 0x984DE8;
++  constexpr uint32_t kTable = 0xAAFCD8, kRow = 0xB4, kTableReady = 0xAB0B9C;  // one row for each sort of bank
++  constexpr uint32_t kMost = 0x74, kMostOfAll = 0xB0;                         // in a row
++  constexpr uint32_t kSort = 0xD4, kMake = 0x64A140;                          // of a bank, (counts)
++  if (!(Rd8(kTableReady) & 1)) return f_00649F20_lifted(c);
++
++  const uint32_t bank = c.ecx, row = kTable + kRow * Rd32(bank + kSort);
++  const int32_t total = int32_t(Rd32(c.esp + 4)), most_of_all = int32_t(Rd32(row + kMostOfAll));
++  std::array<int32_t, kKinds> value, most, count{};
++  for (uint32_t kind = 0; kind < kKinds; ++kind) {
++    value[kind] = int32_t(Rd32(kValues + 4 * kind));
++    most[kind] = int32_t(Rd32(row + kMost + 4 * kind));
++  }
++
++  // As many of each kind as possible, the same number of all, until nothing more can be paid.
++  int32_t left = total;
++  for (bool more = true; more && left > 0;) {
++    more = false;
++    int32_t one_of_each = 0;
++    for (uint32_t kind = 0; kind < kKinds; ++kind)
++      if (most[kind] > count[kind]) one_of_each += value[kind];
++    for (uint32_t kind = kKinds; kind-- > 0;) {
++      if (most[kind] <= count[kind]) continue;
++      const int32_t number = std::min(left / one_of_each, most[kind] - count[kind]);
++      if (number > 0) {
++        count[kind] += number;
++        left -= number * value[kind];
++        more = true;
++      }
++      one_of_each -= value[kind];
++    }
++  }
++
++  // Cheap ones make room for a better one, as long as there is any.
++  int32_t number = 0;
++  for (const int32_t one : count) number += one;
++  int32_t cheapest = -1;
++  while (number > most_of_all || left > 0) {
++    if (number >= most_of_all) {
++      cheapest = 0;
++      while (cheapest < int32_t(kKinds) && count[cheapest] <= 0) ++cheapest;
++      if (cheapest == int32_t(kKinds)) break;
++      const int32_t away = std::min(std::max(number - most_of_all, 1), count[cheapest]);
++      count[cheapest] -= away;
++      number -= away;
++      left += away * value[cheapest];
++      continue;
++    }
++    int32_t better = kKinds - 1;
++    while (better >= 0 && (value[better] > left || most[better] <= count[better])) --better;
++    if (better < 0) break;
++    ++count[better];
++    ++number;
++    left -= value[better];
++    if (better <= cheapest) break;
++  }
++
++  c.esp -= 4 * kKinds;
++  const uint32_t counts = c.esp;
++  for (uint32_t kind = 0; kind < kKinds; ++kind) Wr32(counts + 4 * kind, uint32_t(count[kind]));
++  c.ecx = bank;
++  CallGuest(c, kMake, {counts});
++  c.esp += 4 * kKinds;
++  c.eax = uint32_t(total - left);
++  c.esp += 4 + 4;
++}
++
++}  // namespace recomp::gen
+diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
+index 4300420578748792847ee2e48d2d7d0cf335e2f8..0b417b10590338a28ddba29fabb592b56ac7544f 100644
+--- a/web/CMakeLists.txt
++++ b/web/CMakeLists.txt
+@@ -185,6 +185,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/dead_students.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/dead_at_wells.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/healing_the_dead.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/joined_malus.cpp)
++target_sources(h4 PRIVATE ${H4_SRC}/bank_artifacts.cpp)
+ include(${H4_ROOT}/h4/cmake/ui_text.cmake)  # the app's words (h4/src/ui_text.h)
+ h4_ui_text(h4)
+ include(${H4_ROOT}/h4/cmake/ui_fonts.cmake)  # the settings' own fonts (h4/src/app_ui/text.h)

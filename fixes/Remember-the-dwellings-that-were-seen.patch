@@ -1,0 +1,86 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Fri, 1 Jan 2027 21:43:58 -0500
+Subject: [PATCH] Remember the dwellings that were seen
+
+Once you've been to a dwelling, its description says how many
+creatures wait there. A save has that for mines and creature banks,
+but not for dwellings. Note who has been where.
+
+The cause was found by sushi-shi's decompilation of the game,
+https://github.com/sushi-shi/homm4-decomp (CC0-1.0). The code is ours.
+
+diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
+index 0278082edb7d8061d601a20f35f77d246333b4fc..6e402b04b6d7401b55f44d092be974e63c3ee66d 100644
+--- a/h4/CMakeLists.txt
++++ b/h4/CMakeLists.txt
+@@ -76,6 +76,7 @@ if(TARGET h4_lifted)
+   list(APPEND _h4_sources src/army_sleeps.cpp)
+   list(APPEND _h4_sources src/event_under_army.cpp)
+   list(APPEND _h4_sources src/score_so_far.cpp)
++  list(APPEND _h4_sources src/seen_dwellings.cpp)
+   if(ANDROID OR IOS OR H4_DESKTOP_APP OR H4_WINDOWS_APP OR H4_SWITCH_APP)
+     # The in-app installer (src/install/installer.h): GOG download or the offline installer,
+     # unpacked by innoextract (platforms/deps.sh builds it into the prefix).
+diff --git a/h4/src/seen_dwellings.cpp b/h4/src/seen_dwellings.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..157770b6c4702691ad13ad18140abd28ac5ad8ea
+--- /dev/null
++++ b/h4/src/seen_dwellings.cpp
+@@ -0,0 +1,44 @@
++// Once you've been to a dwelling, its description says how many creatures wait there. After loading nobody
++// remembered where they had been.
++//
++// The cause was found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
++
++#include <map>
++
++#include "saved_notes.h"
++
++namespace {
++using namespace h4;
++using recomp::Rd32, recomp::Rd8, recomp::Wr8;
++constexpr uint32_t kDwelling = 0x974310;  // its methods
++constexpr uint32_t kSeenBy = 0xB0, kBegin = 0xB4, kEnd = 0xB8;  // in it: a byte for each player
++constexpr uint32_t kFlagOf = 0x432D10;    // of a list of flags, which grows when needed
++constexpr uint32_t kMostPlayers = 6;
++
++const SavedNote note("SEEN",
++    [](const SavedGame& game, NoteWriter& out) {
++      game.EachThing(kDwelling, [&](uint32_t thing) {
++        uint32_t players = 0;
++        const uint32_t begin = Rd32(thing + kBegin), end = Rd32(thing + kEnd);
++        for (uint32_t i = 0; i < kMostPlayers && begin + i < end; ++i)
++          if (Rd8(begin + i)) players |= 1 << i;
++        if (!players) return;
++        out.Word(ThingId(thing));
++        out.Word(players);
++      });
++    },
++    [](const SavedGame& game, NoteReader* in) {
++      std::map<uint32_t, uint32_t> seen;
++      while (in && in->More()) {
++        const uint32_t id = in->Word();
++        seen[id] = in->Word();
++      }
++      if (seen.empty()) return;
++      game.EachThing(kDwelling, [&](uint32_t thing) {
++        const auto found = seen.find(ThingId(thing));
++        if (found == seen.end()) return;
++        for (uint32_t i = 0; i < kMostPlayers; ++i)
++          if (found->second >> i & 1) Wr8(game.Call(kFlagOf, thing + kSeenBy, {i}), 1);
++      });
++    });
++}  // namespace
+diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
+index 276334f61997bb36ad8dfbdd9213ac3d3dd49b3e..b56b7ddf85b407461197e29e32ab6cb98d568eb6 100644
+--- a/web/CMakeLists.txt
++++ b/web/CMakeLists.txt
+@@ -99,6 +99,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/saved_notes.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/army_sleeps.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/event_under_army.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/score_so_far.cpp)
++target_sources(h4 PRIVATE ${H4_SRC}/seen_dwellings.cpp)
+ include(${H4_ROOT}/h4/cmake/ui_text.cmake)  # the app's words (h4/src/ui_text.h)
+ h4_ui_text(h4)
+ include(${H4_ROOT}/h4/cmake/ui_fonts.cmake)  # the settings' own fonts (h4/src/app_ui/text.h)

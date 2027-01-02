@@ -1,0 +1,113 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Fri, 1 Jan 2027 22:04:06 -0500
+Subject: [PATCH] Say when Stables and lodges help again
+
+Stables, a Rally Flag and the lodges said that they have no benefit
+while anything was left of the last visit. From the next day on they
+do: a visit gives its movement and starts the whole time again.
+
+They asked only if the bonus was there, and not how many days of it
+are left. The dialog of the visit itself counts the full time.
+
+The cause was found by sushi-shi's decompilation of the game,
+https://github.com/sushi-shi/homm4-decomp (CC0-1.0). The code is ours.
+
+diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
+index 7953632c0a3ba19e64ae3e692ca0103d4ebdd6d9..c700166e588f4676d343aa3064c9f5944b09889b 100644
+--- a/h4/CMakeLists.txt
++++ b/h4/CMakeLists.txt
+@@ -156,6 +156,7 @@ if(TARGET h4_lifted)
+   list(APPEND _h4_sources src/quick_swiftness.cpp)
+   list(APPEND _h4_sources src/catapult_range.cpp)
+   list(APPEND _h4_sources src/lodge_movement.cpp)
++  list(APPEND _h4_sources src/visit_again.cpp)
+   if(ANDROID OR IOS OR H4_DESKTOP_APP OR H4_WINDOWS_APP OR H4_SWITCH_APP)
+     # The in-app installer (src/install/installer.h): GOG download or the offline installer,
+     # unpacked by innoextract (platforms/deps.sh builds it into the prefix).
+diff --git a/h4/lifter.manifest b/h4/lifter.manifest
+index 02c18c48987562b98d883cce60cc27aab45b5c78..101266d1bf25a8e3e522d291cbb8d6f8bb6feafa 100644
+--- a/h4/lifter.manifest
++++ b/h4/lifter.manifest
+@@ -350,6 +350,9 @@ replace 00650DC0 get_range_effect
+ # The movement that lodges show (src/lodge_movement.cpp).
+ replace 00448EA0 visit_lodge
+ 
++# Stables and lodges before the week is over (src/visit_again.cpp).
++replace 004489E0 get_booster_help
++
+ # === The end of the restorations ===
+ 
+ # Dev instrumentation (src/debug_hooks.cpp; uncomment together with
+diff --git a/h4/src/visit_again.cpp b/h4/src/visit_again.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..5ea03ad26a4818d8aff6f60556bc3cdefd261bb9
+--- /dev/null
++++ b/h4/src/visit_again.cpp
+@@ -0,0 +1,54 @@
++// Stables, a Rally Flag and the lodges said "(no benefit)" for as long as anything was left of the last
++// visit. But on a later day a visit begins the whole time anew, and the dialog says so. They only say
++// it now when nothing can be added.
++//
++// The cause was found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
++
++#include <cstdint>
++#include <string>
++
++#include "army_stacks.h"
++#include "game_text.h"
++#include "runtime/runtime.h"
++
++namespace recomp::gen {
++
++void f_004489E0_lifted(::recomp::Ctx& c);
++
++// t_adv_move_booster::get_balloon_help(), thiscall: a new string, whose place comes first.
++void f_004489E0(::recomp::Ctx& c) {
++  constexpr uint32_t kFrameOf = 0x0C, kSelectedArmy = 0x4B5E90;
++  constexpr uint32_t kName = 0x04, kBonus = 0xB4;  // methods of the place
++  constexpr uint32_t kGetType = 0x875CA0, kTimeLeft = 0x642050;
++  const uint32_t place = c.ecx, result = Rd32(c.esp + 4);
++  f_004489E0_lifted(c);
++  const Registers registers(c);
++
++  c.ecx = place + 0x40 + Rd32(Rd32(place + 0x40) + 8);
++  c.ecx = CallGuest(c, Rd32(Rd32(c.ecx) + kFrameOf), {});
++  const uint32_t army = CallGuest(c, kSelectedArmy, {});
++  if (!army) return;
++  const uint32_t creatures = army + armies::kCreatures;
++
++  c.ecx = place;
++  const uint32_t type = CallGuest(c, kGetType, {});
++  c.ecx = creatures;
++  const int32_t left = int32_t(CallGuest(c, kTimeLeft, {type}));
++
++  c.esp -= 8;
++  const uint32_t amount = c.esp, days = c.esp + 4;
++  c.ecx = place;
++  CallGuest(c, Rd32(Rd32(place) + kBonus), {creatures, amount, days});
++  if (left <= 0 || left >= int32_t(Rd32(days))) return;
++
++  c.esp -= 16;
++  const uint32_t name = c.esp;
++  c.ecx = place;
++  CallGuest(c, Rd32(Rd32(place) + kName), {name});
++  WriteString(c, result, ReadString(name));
++  constexpr uint32_t kDestroy = 0x401CE0;  // string::_Tidy(built)
++  c.ecx = name;
++  CallGuest(c, kDestroy, {1});
++}
++
++}  // namespace recomp::gen
+diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
+index 5fe5b8f9f3ddae8548797f1b1e267e6e685fe574..c0e010250fb108a6018eeef74b0272aa20b49932 100644
+--- a/web/CMakeLists.txt
++++ b/web/CMakeLists.txt
+@@ -179,6 +179,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/resurrection_text.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/quick_swiftness.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/catapult_range.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/lodge_movement.cpp)
++target_sources(h4 PRIVATE ${H4_SRC}/visit_again.cpp)
+ include(${H4_ROOT}/h4/cmake/ui_text.cmake)  # the app's words (h4/src/ui_text.h)
+ h4_ui_text(h4)
+ include(${H4_ROOT}/h4/cmake/ui_fonts.cmake)  # the settings' own fonts (h4/src/app_ui/text.h)

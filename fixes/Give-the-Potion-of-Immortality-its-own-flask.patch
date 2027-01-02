@@ -1,0 +1,80 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Fri, 1 Jan 2027 21:49:05 -0500
+Subject: [PATCH] Give the Potion of Immortality its own flask
+
+Who drank one in a fight held the blue flask of a Potion of Acid. This
+potion isn't on the list of flasks, and then the first one is taken.
+The game has a grey flask that nothing else uses, under Precognition.
+That was the name of this potion before.
+
+The cause was found by sushi-shi's decompilation of the game,
+https://github.com/sushi-shi/homm4-decomp (CC0-1.0). The code is ours.
+
+diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
+index b630eadf62ec66c3df0bc5f17784d2cb4c724e22..3528c7a3185db814e1eb47bd3d94f0256334b126 100644
+--- a/h4/CMakeLists.txt
++++ b/h4/CMakeLists.txt
+@@ -137,6 +137,7 @@ if(TARGET h4_lifted)
+   list(APPEND _h4_sources src/mine_sounds.cpp)
+   list(APPEND _h4_sources src/sound_names.cpp)
+   list(APPEND _h4_sources src/turn_music.cpp)
++  list(APPEND _h4_sources src/immortality_flask.cpp)
+   list(APPEND _h4_sources src/shown_income.cpp)
+   list(APPEND _h4_sources src/overview_hero.cpp)
+   if(ANDROID OR IOS OR H4_DESKTOP_APP OR H4_WINDOWS_APP OR H4_SWITCH_APP)
+diff --git a/h4/lifter.manifest b/h4/lifter.manifest
+index acdd1b467bd603db5a85b50ac832b5882b66b0a0..abe5c6c01844679acd924bcfc7ef7d5f217ea53d 100644
+--- a/h4/lifter.manifest
++++ b/h4/lifter.manifest
+@@ -286,6 +286,9 @@ replace 00502620 get_major_keyword
+ # The music after the end of a turn (src/turn_music.cpp).
+ replace 007A4390 play_music
+ 
++# The flask of the Potion of Immortality (src/immortality_flask.cpp).
++replace 00550ED0 get_potion_effect
++
+ # The income that the thieves' guild and the kingdom overview show (src/shown_income.cpp).
+ replace 007E10F0 get_income
+ replace 0089A2B0 get_gold_production
+diff --git a/h4/src/immortality_flask.cpp b/h4/src/immortality_flask.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..7dc5142e2416acf69800111f15c55c401c614a38
+--- /dev/null
++++ b/h4/src/immortality_flask.cpp
+@@ -0,0 +1,23 @@
++// The flask of a Potion of Immortality. Who drank one in a fight held the blue flask of the first
++// potion on the list, Acid, because this one isn't on it. The game has a grey flask that nobody else
++// uses. It's under the name that the potion had before, Precognition.
++//
++// The cause was found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
++
++#include <cstdint>
++
++#include "runtime/runtime.h"
++
++namespace recomp::gen {
++
++void f_00550ED0_lifted(::recomp::Ctx& c);
++
++// get_potion_effect(artifact), cdecl: the spell whose flask is shown
++void f_00550ED0(::recomp::Ctx& c) {
++  constexpr uint32_t kPotionOfImmortality = 0x89, kPrecognitionFlask = 0xD3;
++  const bool is_immortality = Rd32(c.esp + 4) == kPotionOfImmortality;
++  f_00550ED0_lifted(c);
++  if (is_immortality) c.eax = kPrecognitionFlask;
++}
++
++}  // namespace recomp::gen
+diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
+index 92255aacdba397fd721555bddfc14d828fec1e6b..7818a1f1b18dcd4feb19df636c81a25d18a790d5 100644
+--- a/web/CMakeLists.txt
++++ b/web/CMakeLists.txt
+@@ -160,6 +160,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/dialog_sounds.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/mine_sounds.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/sound_names.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/turn_music.cpp)
++target_sources(h4 PRIVATE ${H4_SRC}/immortality_flask.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/shown_income.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/overview_hero.cpp)
+ include(${H4_ROOT}/h4/cmake/ui_text.cmake)  # the app's words (h4/src/ui_text.h)

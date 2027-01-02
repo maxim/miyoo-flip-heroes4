@@ -16,10 +16,10 @@ The cause was found by sushi-shi's decompilation of the game,
 https://github.com/sushi-shi/homm4-decomp (CC0-1.0). The code is ours.
 
 diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
-index 0f6644380fc7d3b89503f2e601db717776be3a8a..ea0c67e034bdad118cf4fea66c8a9ede1586df12 100644
+index 5ee7cad74f502095697cccd9a71a578a95ccf3c6..ec82ccd0702f9aab1b6900ad5c8b1c7c82e834a2 100644
 --- a/h4/CMakeLists.txt
 +++ b/h4/CMakeLists.txt
-@@ -83,6 +83,7 @@ if(TARGET h4_lifted)
+@@ -95,6 +95,7 @@ if(TARGET h4_lifted)
    list(APPEND _h4_sources src/fire_shield_ward.cpp)
    list(APPEND _h4_sources src/quick_boosts.cpp)
    list(APPEND _h4_sources src/quick_mass_damage.cpp)
@@ -28,10 +28,10 @@ index 0f6644380fc7d3b89503f2e601db717776be3a8a..ea0c67e034bdad118cf4fea66c8a9ede
    list(APPEND _h4_sources src/artifact_skills.cpp)
    list(APPEND _h4_sources src/angels_blade.cpp)
 diff --git a/h4/lifter.manifest b/h4/lifter.manifest
-index e05f12b88ba889567ffe3675fefcea3604789a44..6168e5a5eba7d2cab4e4ed46701dfbaa1adc6d7c 100644
+index 5ee4d428b1281746d73e26612358ffc45d2cb813..5c73c50aec3c544884118c2f672cb56571b9db7a 100644
 --- a/h4/lifter.manifest
 +++ b/h4/lifter.manifest
-@@ -119,6 +119,9 @@ replace 008489F0 finalize_quick_combat
+@@ -144,6 +144,9 @@ replace 008489F0 finalize_quick_combat
  # Spells that hurt everybody, in quick combat (src/quick_mass_damage.cpp).
  replace 00846F30 quick_cast_spell
  
@@ -91,10 +91,10 @@ index 0000000000000000000000000000000000000000..4944e9c2e7f5011190192167089f8d00
 +
 +}  // namespace recomp::gen
 diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
-index 4c48ae11b646d50c0e9f6216db3b45bbd02d6937..e939979b5a0be494e882e77c79624cf8fefa4fef 100644
+index f3b3e4146b207f9c33bd5c024b1c6f38abf8645a..47a081352b34a796666f676e238f14d8354787e0 100644
 --- a/web/CMakeLists.txt
 +++ b/web/CMakeLists.txt
-@@ -106,6 +106,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/quick_defense.cpp)
+@@ -118,6 +118,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/quick_defense.cpp)
  target_sources(h4 PRIVATE ${H4_SRC}/fire_shield_ward.cpp)
  target_sources(h4 PRIVATE ${H4_SRC}/quick_boosts.cpp)
  target_sources(h4 PRIVATE ${H4_SRC}/quick_mass_damage.cpp)

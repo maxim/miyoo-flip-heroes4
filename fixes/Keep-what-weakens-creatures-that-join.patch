@@ -1,0 +1,113 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Fri, 1 Jan 2027 22:04:07 -0500
+Subject: [PATCH] Keep what weakens creatures that join
+
+Two groups of the same creatures become one. What weakens the group
+that stays was kept, and what weakened the one put onto it was
+forgotten. So a week of bad morale was over by joining the groups the
+right way around.
+
+The game takes a bonus from the group that stays if the other lacks
+it, and leaves it a malus. Nobody did the same for the one that joins.
+
+The cause was found by sushi-shi's decompilation of the game,
+https://github.com/sushi-shi/homm4-decomp (CC0-1.0). The code is ours.
+
+diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
+index ebd52f617ef5ef0b919066169bdacaf615838b10..94812437ebc5b747d9cff867d3fe9dd071f5b074 100644
+--- a/h4/CMakeLists.txt
++++ b/h4/CMakeLists.txt
+@@ -161,6 +161,7 @@ if(TARGET h4_lifted)
+   list(APPEND _h4_sources src/dead_students.cpp)
+   list(APPEND _h4_sources src/dead_at_wells.cpp)
+   list(APPEND _h4_sources src/healing_the_dead.cpp)
++  list(APPEND _h4_sources src/joined_malus.cpp)
+   if(ANDROID OR IOS OR H4_DESKTOP_APP OR H4_WINDOWS_APP OR H4_SWITCH_APP)
+     # The in-app installer (src/install/installer.h): GOG download or the offline installer,
+     # unpacked by innoextract (platforms/deps.sh builds it into the prefix).
+diff --git a/h4/lifter.manifest b/h4/lifter.manifest
+index a8f0f6b855b556eb63622d490f6353347a492b92..04e8335bf22ccd35a1cf865f95c16bae976a2fc6 100644
+--- a/h4/lifter.manifest
++++ b/h4/lifter.manifest
+@@ -366,6 +366,9 @@ replace 00779A00 mana_source_benefits
+ # Mass Healing for a dead hero (src/healing_the_dead.cpp).
+ replace 00507440 cast_mass_healing
+ 
++# What weakens one of two groups that join (src/joined_malus.cpp).
++replace 0063D300 join_creatures
++
+ # === The end of the restorations ===
+ 
+ # Dev instrumentation (src/debug_hooks.cpp; uncomment together with
+diff --git a/h4/src/joined_malus.cpp b/h4/src/joined_malus.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..8c453a30ad88d95956bdfc56a28376ca9bcf49a5
+--- /dev/null
++++ b/h4/src/joined_malus.cpp
+@@ -0,0 +1,53 @@
++// Two groups of the same creatures become one. What weakens the group that stays is kept, but what
++// weakened the other was forgotten: bad morale for a week, say, was gone if its group was put on the
++// healthy one, and lasted if it was the other way around. It lasts either way now. What strengthens
++// only one of the groups is still lost, as it was made.
++//
++// The cause was found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
++
++#include <cstdint>
++
++#include "runtime/runtime.h"
++
++namespace recomp::gen {
++
++void f_0063D300_lifted(::recomp::Ctx& c);
++
++namespace {
++
++constexpr uint32_t kUntilBattle = 0x54, kForDays = 0x64;  // lists in a stack
++constexpr uint32_t kEnd = 4;
++constexpr uint32_t kStat = 0, kAmount = 4, kSource = 8, kDays = 20;  // of a bonus
++
++bool Has(uint32_t list, uint32_t size, uint32_t bonus) {
++  for (uint32_t at = Rd32(list); at != Rd32(list + kEnd); at += size) {
++    bool same = true;
++    for (uint32_t word = 0; word < 20; word += 4) same = same && Rd32(at + word) == Rd32(bonus + word);
++    if (same) return true;
++  }
++  return false;
++}
++
++}  // namespace
++
++// t_creature::add(other), thiscall.
++void f_0063D300(::recomp::Ctx& c) {
++  constexpr uint32_t kAddBonus = 0x6518F0, kAddTimedBonus = 0x651E90;
++  const uint32_t to = c.ecx, from = Rd32(c.esp + 4);
++  f_0063D300_lifted(c);
++  const uint32_t eax = c.eax;
++  for (uint32_t at = Rd32(from + kUntilBattle); at != Rd32(from + kUntilBattle + kEnd); at += 20) {
++    if (int32_t(Rd32(at + kAmount)) >= 0 || Has(to + kUntilBattle, 20, at)) continue;
++    c.ecx = to;
++    CallGuest(c, kAddBonus, {Rd32(at + kStat), Rd32(at + kAmount), at + kSource});
++  }
++  // This one looks for the same itself, and keeps the longer time.
++  for (uint32_t at = Rd32(from + kForDays); at != Rd32(from + kForDays + kEnd); at += 24) {
++    if (int32_t(Rd32(at + kAmount)) >= 0) continue;
++    c.ecx = to;
++    CallGuest(c, kAddTimedBonus, {Rd32(at + kStat), Rd32(at + kAmount), at + kSource, Rd32(at + kDays)});
++  }
++  c.eax = eax;
++}
++
++}  // namespace recomp::gen
+diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
+index 4be4a82c43507646ad0a3cacd645f9aa9b7df572..4300420578748792847ee2e48d2d7d0cf335e2f8 100644
+--- a/web/CMakeLists.txt
++++ b/web/CMakeLists.txt
+@@ -184,6 +184,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/tavern_week.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/dead_students.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/dead_at_wells.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/healing_the_dead.cpp)
++target_sources(h4 PRIVATE ${H4_SRC}/joined_malus.cpp)
+ include(${H4_ROOT}/h4/cmake/ui_text.cmake)  # the app's words (h4/src/ui_text.h)
+ h4_ui_text(h4)
+ include(${H4_ROOT}/h4/cmake/ui_fonts.cmake)  # the settings' own fonts (h4/src/app_ui/text.h)

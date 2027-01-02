@@ -1,0 +1,84 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Fri, 1 Jan 2027 21:49:03 -0500
+Subject: [PATCH] Name a missing route's towns in order
+
+For a caravan that can't get through, the game said that there's no
+route from the town it goes to, back to the one it leaves. One looked
+for the obstacle from the wrong end. The texts for an open route, and
+those for hired creatures, have the two towns the right way round.
+
+The cause was found by sushi-shi's decompilation of the game,
+https://github.com/sushi-shi/homm4-decomp (CC0-1.0). The code is ours.
+
+diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
+index f83d8e86ce512177dfe709ef849a8d2bc8230584..0d8277fa735b094e4df2eae3d7441985afcb7d43 100644
+--- a/h4/CMakeLists.txt
++++ b/h4/CMakeLists.txt
+@@ -126,6 +126,7 @@ if(TARGET h4_lifted)
+   list(APPEND _h4_sources src/blacksmith_weapon.cpp)
+   list(APPEND _h4_sources src/new_levels.cpp)
+   list(APPEND _h4_sources src/skill_texts.cpp)
++  list(APPEND _h4_sources src/route_text.cpp)
+   list(APPEND _h4_sources src/cartographer_text.cpp)
+   list(APPEND _h4_sources src/trading_post_text.cpp)
+   list(APPEND _h4_sources src/creature_movement.cpp)
+diff --git a/h4/lifter.manifest b/h4/lifter.manifest
+index ee385cd414dfcde20a99488442209b045eaf4380..a455de80c9b41f9ccd5e05a0590218db8387b385 100644
+--- a/h4/lifter.manifest
++++ b/h4/lifter.manifest
+@@ -252,6 +252,9 @@ replace 00853B60 get_primary_skill
+ # What the skills say that they're needed for (src/skill_texts.cpp).
+ replace 00855600 get_skill_help
+ 
++# What a caravan without a route says (src/route_text.cpp).
++replace 0068F1F0 update_caravan_text
++
+ # The Cartographer's own text (src/cartographer_text.cpp).
+ replace 008425E0 cartographer_dialog
+ 
+diff --git a/h4/src/route_text.cpp b/h4/src/route_text.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..dbc9300e3d7648e6ffa3851224b7e5a6500c4088
+--- /dev/null
++++ b/h4/src/route_text.cpp
+@@ -0,0 +1,27 @@
++// "You know of no route from there to here": for a caravan that can't get through, the English text
++// has the two towns in each other's place. The three that say the same about hired creatures, and
++// those for an open route, have them right.
++//
++// The cause was found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
++
++#include <cstdint>
++#include <string>
++
++#include "game_text.h"
++#include "runtime/runtime.h"
++
++namespace recomp::gen {
++
++void f_0068F1F0_lifted(::recomp::Ctx& c);
++
++// t_dialog_caravan_creation::update_text_and_creators(), thiscall
++void f_0068F1F0(::recomp::Ctx& c) {
++  constexpr uint32_t kNoRoute = 0xAB8708;  // a text that is loaded late
++  const std::string text = LoadedText(c, kNoRoute);
++  std::string mended = text;
++  Replace(mended, "from %destination to %origin", "from %origin to %destination");
++  if (mended != text) WriteString(c, kNoRoute, mended);
++  f_0068F1F0_lifted(c);
++}
++
++}  // namespace recomp::gen
+diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
+index 96bdf07436a2859cd9533a7507247e10aaf1ba3e..7b6fae756bebb403e50dcba1367d6e71a77e8430 100644
+--- a/web/CMakeLists.txt
++++ b/web/CMakeLists.txt
+@@ -149,6 +149,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/hero_namesakes.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/blacksmith_weapon.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/new_levels.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/skill_texts.cpp)
++target_sources(h4 PRIVATE ${H4_SRC}/route_text.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/cartographer_text.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/trading_post_text.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/creature_movement.cpp)

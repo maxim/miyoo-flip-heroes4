@@ -1,0 +1,78 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Fri, 1 Jan 2027 21:43:58 -0500
+Subject: [PATCH] Count the whole score after loading
+
+The score at the end of a map counts battles won and quests completed.
+A save has neither, so only those after the last loading counted. It
+also forgets that the player has cheated, which makes the score 0.
+Note them all.
+
+The cause was found by sushi-shi's decompilation of the game,
+https://github.com/sushi-shi/homm4-decomp (CC0-1.0). The code is ours.
+
+diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
+index ae628f9e94be87863aab6858cc3d0c8f1dd9c781..0278082edb7d8061d601a20f35f77d246333b4fc 100644
+--- a/h4/CMakeLists.txt
++++ b/h4/CMakeLists.txt
+@@ -75,6 +75,7 @@ if(TARGET h4_lifted)
+   list(APPEND _h4_sources src/saved_notes.cpp)
+   list(APPEND _h4_sources src/army_sleeps.cpp)
+   list(APPEND _h4_sources src/event_under_army.cpp)
++  list(APPEND _h4_sources src/score_so_far.cpp)
+   if(ANDROID OR IOS OR H4_DESKTOP_APP OR H4_WINDOWS_APP OR H4_SWITCH_APP)
+     # The in-app installer (src/install/installer.h): GOG download or the offline installer,
+     # unpacked by innoextract (platforms/deps.sh builds it into the prefix).
+diff --git a/h4/src/score_so_far.cpp b/h4/src/score_so_far.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..90f3e86b2ee7c45df7e52c1286a79898ce8120cc
+--- /dev/null
++++ b/h4/src/score_so_far.cpp
+@@ -0,0 +1,35 @@
++// The score at the end of a map counts battles and quests, and a saved game had neither. So only what came
++// after the last loading counted: up to 72 and 96 points were lost. That the player has cheated, which
++// makes the score 0, was forgotten too.
++//
++// The cause was found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
++
++#include "saved_notes.h"
++
++namespace {
++using namespace h4;
++using recomp::Rd32, recomp::Rd8, recomp::Wr32, recomp::Wr8;
++constexpr uint32_t kCheated = 0xE0, kPlayers = 0x640, kPlayersEnd = 0x644;  // on the map
++constexpr uint32_t kPlayerBefore = 4;   // the list points into the players
++constexpr uint32_t kCounts[] = {0x6C, 0x70, 0x150};  // points for battles, battles won, quests
++
++template <class Each>
++void EachCount(const SavedGame& game, Each each) {
++  for (uint32_t at = Rd32(game.map + kPlayers); at < Rd32(game.map + kPlayersEnd); at += 4)
++    for (uint32_t count : kCounts) each(Rd32(at) - kPlayerBefore + count);
++}
++
++const SavedNote note("SCOR",
++    [](const SavedGame& game, NoteWriter& out) {
++      uint32_t any = Rd8(game.map + kCheated);
++      EachCount(game, [&](uint32_t at) { any |= Rd32(at); });
++      if (!any) return;
++      out.Word(Rd8(game.map + kCheated));
++      EachCount(game, [&](uint32_t at) { out.Word(Rd32(at)); });
++    },
++    [](const SavedGame& game, NoteReader* in) {
++      if (!in) return;
++      Wr8(game.map + kCheated, in->Word() != 0);
++      EachCount(game, [&](uint32_t at) { Wr32(at, in->Word()); });
++    });
++}  // namespace
+diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
+index 2e8ded8c92d67079be5338c95da5a1ddeaa4754f..276334f61997bb36ad8dfbdd9213ac3d3dd49b3e 100644
+--- a/web/CMakeLists.txt
++++ b/web/CMakeLists.txt
+@@ -98,6 +98,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/silent_prologue.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/saved_notes.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/army_sleeps.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/event_under_army.cpp)
++target_sources(h4 PRIVATE ${H4_SRC}/score_so_far.cpp)
+ include(${H4_ROOT}/h4/cmake/ui_text.cmake)  # the app's words (h4/src/ui_text.h)
+ h4_ui_text(h4)
+ include(${H4_ROOT}/h4/cmake/ui_fonts.cmake)  # the settings' own fonts (h4/src/app_ui/text.h)

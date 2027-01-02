@@ -1,0 +1,83 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Fri, 1 Jan 2027 22:04:07 -0500
+Subject: [PATCH] Stay when a One-Way Portal is closed
+
+A One-Way Portal shows three exits at a time. Who scrolled down and
+then closed the dialog was sent through all the same, and there's no
+way back. It went to the exit above the first one shown.
+
+The game adds the place in the list to the number of the choice, and
+did so for "nothing" too, which is -1. Without scrolling that stayed
+-1, and the army stayed as well.
+
+The cause was found by sushi-shi's decompilation of the game,
+https://github.com/sushi-shi/homm4-decomp (CC0-1.0). The code is ours.
+
+diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
+index e49879d0ae2b1153e78d9bf6d102898f8c815955..908702f2261df03bd4a8a888e76da2ae76c8ff82 100644
+--- a/h4/CMakeLists.txt
++++ b/h4/CMakeLists.txt
+@@ -163,6 +163,7 @@ if(TARGET h4_lifted)
+   list(APPEND _h4_sources src/healing_the_dead.cpp)
+   list(APPEND _h4_sources src/joined_malus.cpp)
+   list(APPEND _h4_sources src/bank_artifacts.cpp)
++  list(APPEND _h4_sources src/portal_cancel.cpp)
+   if(ANDROID OR IOS OR H4_DESKTOP_APP OR H4_WINDOWS_APP OR H4_SWITCH_APP)
+     # The in-app installer (src/install/installer.h): GOG download or the offline installer,
+     # unpacked by innoextract (platforms/deps.sh builds it into the prefix).
+diff --git a/h4/lifter.manifest b/h4/lifter.manifest
+index 5415119fef22575bf491710a144e377754370af6..70078323b29a4a8f66bf29bc3b99c648a505630c 100644
+--- a/h4/lifter.manifest
++++ b/h4/lifter.manifest
+@@ -372,6 +372,9 @@ replace 0063D300 join_creatures
+ # Artifacts of treasure banks (src/bank_artifacts.cpp).
+ replace 00649F20 create_bank_artifacts
+ 
++# Closing the dialog of a One-Way Portal (src/portal_cancel.cpp).
++replace 006FA300 get_selected_exit
++
+ # === The end of the restorations ===
+ 
+ # Dev instrumentation (src/debug_hooks.cpp; uncomment together with
+diff --git a/h4/src/portal_cancel.cpp b/h4/src/portal_cancel.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..f53abc654bde4261ed4914b61d06505fa34ed9ed
+--- /dev/null
++++ b/h4/src/portal_cancel.cpp
+@@ -0,0 +1,23 @@
++// A One-Way Portal asks for an exit, three at a time. Who scrolled down and then closed the dialog was sent
++// through all the same, to the exit before the first one shown: it adds the place of the list to
++// "nothing chosen", and that looked like a choice. Without scrolling it's none, and the army stays.
++//
++// The cause was found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
++
++#include <cstdint>
++
++#include "runtime/runtime.h"
++
++namespace recomp::gen {
++
++void f_006FA300_lifted(::recomp::Ctx& c);
++
++// t_dialog_teleporter_entrance::get_selected_exit(), thiscall. -1 is none.
++void f_006FA300(::recomp::Ctx& c) {
++  constexpr uint32_t kSelected = 0x16C;  // among those shown, -1 if the dialog was closed
++  const bool closed = int32_t(Rd32(c.ecx + kSelected)) < 0;
++  f_006FA300_lifted(c);
++  if (closed) c.eax = ~0u;
++}
++
++}  // namespace recomp::gen
+diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
+index 0b417b10590338a28ddba29fabb592b56ac7544f..59c9300c85bb1f92f9c19a1ece20967cd94d3d68 100644
+--- a/web/CMakeLists.txt
++++ b/web/CMakeLists.txt
+@@ -186,6 +186,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/dead_at_wells.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/healing_the_dead.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/joined_malus.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/bank_artifacts.cpp)
++target_sources(h4 PRIVATE ${H4_SRC}/portal_cancel.cpp)
+ include(${H4_ROOT}/h4/cmake/ui_text.cmake)  # the app's words (h4/src/ui_text.h)
+ h4_ui_text(h4)
+ include(${H4_ROOT}/h4/cmake/ui_fonts.cmake)  # the settings' own fonts (h4/src/app_ui/text.h)

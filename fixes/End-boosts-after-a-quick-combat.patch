@@ -11,10 +11,10 @@ The cause was found by sushi-shi's decompilation of the game,
 https://github.com/sushi-shi/homm4-decomp (CC0-1.0). The code is ours.
 
 diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
-index 2dd306804b28a5331312a9379213cddd07f0014f..29ab81d40828336679341e307628e26a251dccda 100644
+index 6acbce77b31b44eae20aa214d2dbed7722604e51..e0c150ac9b6d9ce1b94a02ef5bf4be6076237894 100644
 --- a/h4/CMakeLists.txt
 +++ b/h4/CMakeLists.txt
-@@ -80,6 +80,7 @@ if(TARGET h4_lifted)
+@@ -92,6 +92,7 @@ if(TARGET h4_lifted)
    list(APPEND _h4_sources src/own_mirror.cpp)
    list(APPEND _h4_sources src/quick_defense.cpp)
    list(APPEND _h4_sources src/fire_shield_ward.cpp)
@@ -23,10 +23,10 @@ index 2dd306804b28a5331312a9379213cddd07f0014f..29ab81d40828336679341e307628e26a
      # The in-app installer (src/install/installer.h): GOG download or the offline installer,
      # unpacked by innoextract (platforms/deps.sh builds it into the prefix).
 diff --git a/h4/lifter.manifest b/h4/lifter.manifest
-index 5a1045aff74c1940656bf82e6363bf62fe708495..6205b46dc02fce78b78977c28140f7b6e80dd244 100644
+index a8e008cf8d87fecd073ec173b9618ea4be9aa367..0306e89c73da789414004e94f850b5f497e5c466 100644
 --- a/h4/lifter.manifest
 +++ b/h4/lifter.manifest
-@@ -109,6 +109,9 @@ replace 00845D90 quick_damage
+@@ -134,6 +134,9 @@ replace 00845D90 quick_damage
  # Fire Shield against Chaos Ward (src/fire_shield_ward.cpp).
  replace 00554450 delayed_effect
  
@@ -84,10 +84,10 @@ index 0000000000000000000000000000000000000000..81d2ca44cded7a047471978cbe1a7a6b
 +
 +}  // namespace recomp::gen
 diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
-index 170358086e34fb91546bd46572310793ebf655c0..f7a2b867b93744d268fd5a09b73b3aaaaf67f48c 100644
+index 32f14a072109fa76e005c7d5da33b159bb5ef60d..faab4da151e672167a080f3a1dc3b22ef441cd20 100644
 --- a/web/CMakeLists.txt
 +++ b/web/CMakeLists.txt
-@@ -103,6 +103,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/second_strike.cpp)
+@@ -115,6 +115,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/second_strike.cpp)
  target_sources(h4 PRIVATE ${H4_SRC}/own_mirror.cpp)
  target_sources(h4 PRIVATE ${H4_SRC}/quick_defense.cpp)
  target_sources(h4 PRIVATE ${H4_SRC}/fire_shield_ward.cpp)

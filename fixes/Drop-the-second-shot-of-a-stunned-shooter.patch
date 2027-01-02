@@ -1,0 +1,86 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Fri, 1 Jan 2027 21:44:24 -0500
+Subject: [PATCH] Drop the second shot of a stunned shooter
+
+Some shooters have two shots in one attack. If the enemy's answer to
+the first one stunned them, the second one came all the same.
+
+Stun says that its target is unable to act. After each strike in
+melee, the game asks whether the attacker is still awake, and only
+with shots it didn't.
+
+The cause was found by sushi-shi's decompilation of the game,
+https://github.com/sushi-shi/homm4-decomp (CC0-1.0). The code is ours.
+
+diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
+index df9eb41acdf077243f93d4b76a99de397457c02d..d43e618e90f07ceb99df22151a16982fb8ca5090 100644
+--- a/h4/CMakeLists.txt
++++ b/h4/CMakeLists.txt
+@@ -144,6 +144,7 @@ if(TARGET h4_lifted)
+   list(APPEND _h4_sources src/overview_hero.cpp)
+   list(APPEND _h4_sources src/smoke_room.cpp)
+   list(APPEND _h4_sources src/berserk_ends.cpp)
++  list(APPEND _h4_sources src/stunned_shooter.cpp)
+   if(ANDROID OR IOS OR H4_DESKTOP_APP OR H4_WINDOWS_APP OR H4_SWITCH_APP)
+     # The in-app installer (src/install/installer.h): GOG download or the offline installer,
+     # unpacked by innoextract (platforms/deps.sh builds it into the prefix).
+diff --git a/h4/lifter.manifest b/h4/lifter.manifest
+index cfa0d27cf8a0aaa9ab078ce80afe95d91e33b742..c653ee8d4820bc0911efa6f62f36cadfc42ded9a 100644
+--- a/h4/lifter.manifest
++++ b/h4/lifter.manifest
+@@ -310,6 +310,9 @@ replace 0087B120 smoke_has_room
+ # Berserk after a deadly shot (src/berserk_ends.cpp).
+ replace 00569E80 await_shot_back
+ 
++# The second shot of somebody who was stunned (src/stunned_shooter.cpp).
++replace 00569B10 end_shot
++
+ # === The end of the restorations ===
+ 
+ # Dev instrumentation (src/debug_hooks.cpp; uncomment together with
+diff --git a/h4/src/stunned_shooter.cpp b/h4/src/stunned_shooter.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..7c9fe84331281d2b6e871863646d8d8527287774
+--- /dev/null
++++ b/h4/src/stunned_shooter.cpp
+@@ -0,0 +1,27 @@
++// A shooter with more than one shot who is stunned, frozen or blinded by the answer to the first. The
++// second one came all the same. In hand-to-hand combat the game always asked whether the attacker is
++// still awake, and the texts say that such a creature can't act. Now that's asked here as well.
++//
++// The cause was found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
++
++#include <cstdint>
++
++#include "runtime/runtime.h"
++
++namespace recomp::gen {
++
++void f_00569B10_lifted(::recomp::Ctx& c);
++
++// t_battlefield::end_ranged_attack(shots left), thiscall.
++void f_00569B10(::recomp::Ctx& c) {
++  constexpr uint32_t kActor = 0x28, kAttackable = 0x9B4, kIsAwake = 0x5560F0;
++  const uint32_t field = c.ecx, left = c.esp + 4;
++  if (int32_t(Rd32(left)) > 0) {
++    c.ecx = Rd32(field + kActor) + kAttackable;
++    if (!(CallGuest(c, kIsAwake, {}) & 0xFF)) Wr32(left, 0);
++  }
++  c.ecx = field;
++  f_00569B10_lifted(c);
++}
++
++}  // namespace recomp::gen
+diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
+index 63778366c92b6b0cc2cb3782922452f7e916138d..e62b6debaedf425728cd7a9a8ef2dd6a293b527e 100644
+--- a/web/CMakeLists.txt
++++ b/web/CMakeLists.txt
+@@ -167,6 +167,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/shown_income.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/overview_hero.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/smoke_room.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/berserk_ends.cpp)
++target_sources(h4 PRIVATE ${H4_SRC}/stunned_shooter.cpp)
+ include(${H4_ROOT}/h4/cmake/ui_text.cmake)  # the app's words (h4/src/ui_text.h)
+ h4_ui_text(h4)
+ include(${H4_ROOT}/h4/cmake/ui_fonts.cmake)  # the settings' own fonts (h4/src/app_ui/text.h)

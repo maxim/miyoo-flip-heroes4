@@ -1,0 +1,149 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Fri, 1 Jan 2027 21:49:04 -0500
+Subject: [PATCH] Show all of a kingdom's income
+
+The kingdom overview left out the heroes who govern a town, and the
+bonus of a Treasury. So a governor with Estates brought hundreds of
+gold pieces a day that were nowhere to be seen. The gold did come.
+
+In the thieves' guild, the bars for income divided the materials by
+their worth in gold instead of multiplying, and so they counted for
+nothing. The scale of the bars was counted the right way.
+
+The computer's players plan with the same sum, and for them it stays
+as it was.
+
+The cause was found by sushi-shi's decompilation of the game,
+https://github.com/sushi-shi/homm4-decomp (CC0-1.0). The code is ours.
+
+diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
+index 0c3350dcada2b45a792dfad2ac1a81551914b009..f71f56fe5ab7ea5d8469931ec99ed18d98d6434d 100644
+--- a/h4/CMakeLists.txt
++++ b/h4/CMakeLists.txt
+@@ -136,6 +136,7 @@ if(TARGET h4_lifted)
+   list(APPEND _h4_sources src/dialog_sounds.cpp)
+   list(APPEND _h4_sources src/mine_sounds.cpp)
+   list(APPEND _h4_sources src/sound_names.cpp)
++  list(APPEND _h4_sources src/shown_income.cpp)
+   if(ANDROID OR IOS OR H4_DESKTOP_APP OR H4_WINDOWS_APP OR H4_SWITCH_APP)
+     # The in-app installer (src/install/installer.h): GOG download or the offline installer,
+     # unpacked by innoextract (platforms/deps.sh builds it into the prefix).
+diff --git a/h4/lifter.manifest b/h4/lifter.manifest
+index 95deb5465aca476c140293f7b966c5a2c164d5b6..fe12ac18829b179465bfb093299a80a6aec61d55 100644
+--- a/h4/lifter.manifest
++++ b/h4/lifter.manifest
+@@ -283,6 +283,10 @@ replace 00502470 get_major_sound
+ # Sounds under a misspelled name (src/sound_names.cpp).
+ replace 00502620 get_major_keyword
+ 
++# The income that the thieves' guild and the kingdom overview show (src/shown_income.cpp).
++replace 007E10F0 get_income
++replace 0089A2B0 get_gold_production
++
+ # === The end of the restorations ===
+ 
+ # Dev instrumentation (src/debug_hooks.cpp; uncomment together with
+diff --git a/h4/src/shown_income.cpp b/h4/src/shown_income.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..5a1756994ede519c36d0cdc25c4ec050e80e0e5a
+--- /dev/null
++++ b/h4/src/shown_income.cpp
+@@ -0,0 +1,85 @@
++// The income as it's shown to the player.
++//
++// In the thieves' guild the bars for the income of each kingdom count wood at a 125th of a gold piece
++// and crystal at a 250th. They're worth 125 and 250 in gold, and the most that a bar can show is
++// counted like that. So the materials were as good as nothing.
++//
++// The kingdom overview left out everybody who is in a town, and the Treasury. A governor with Estates
++// brings up to 500 pieces of gold a day, and more with each level, and the gold does come. The
++// computer's players plan with the same sum, and the difficulty changes it, so there it stays as it was.
++//
++// The causes were found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
++
++#include <cstdint>
++
++#include "game_text.h"
++#include "runtime/runtime.h"
++
++namespace recomp::gen {
++
++void f_007E10F0_lifted(::recomp::Ctx& c);
++void f_0089A2B0_lifted(::recomp::Ctx& c);
++
++namespace {
++
++constexpr uint32_t kMaterials = 7, kGold = 0;
++
++// What the garrison of a town and its Treasury bring in a day is added to the sums at `income`.
++void AddTown(::recomp::Ctx& c, uint32_t town, uint32_t day, uint32_t income) {
++  constexpr uint32_t kGarrison = 0x64, kStacks = 7;
++  constexpr uint32_t kBuildings = 0xA4, kTreasury = 31, kTreasuryBonus = 0x128;
++  constexpr uint32_t kCreatures = 8, kGetNumber = 0x40, kGetIncome = 0x60;  // of a stack
++  const Registers registers(c);
++  for (uint32_t i = 0; i < kStacks; ++i) {
++    const uint32_t stack = Rd32(town + kGarrison + 4 * i);
++    c.ecx = stack + kCreatures;
++    if (CallGuest(c, Rd32(Rd32(c.ecx) + kGetNumber), {}) == 0) continue;
++    c.ecx = stack;
++    CallGuest(c, Rd32(Rd32(stack) + kGetIncome), {day, income});
++  }
++  if (!(Rd32(town + kBuildings) >> kTreasury & 1)) return;
++  constexpr uint32_t kFraction = 8;  // bits
++  const uint32_t gold = income + 4 * kGold;
++  Wr32(gold, Rd32(gold) + (Rd32(town + kTreasuryBonus) >> kFraction));
++}
++
++}  // namespace
++
++// t_player::get_income(day), thiscall, with the place of the result first
++void f_007E10F0(::recomp::Ctx& c) {
++  constexpr uint32_t kThievesGuild = 0x88A531, kWorth = 0x98C3A0;
++  constexpr uint32_t kIsComputer = 0x88, kTowns = 0x2BC, kFirst = 0x10, kEnd = 0x14;
++  const uint32_t player = c.ecx, caller = Rd32(c.esp), day = Rd32(c.esp + 8);
++  f_007E10F0_lifted(c);
++  if (Rd8(player + kIsComputer) && caller != kThievesGuild) return;
++  const uint32_t income = c.eax, towns = Rd32(player + kTowns);
++  for (uint32_t town = Rd32(towns + kFirst); town != Rd32(towns + kEnd); town += 4) {
++    AddTown(c, Rd32(town), day, income);
++  }
++  if (caller != kThievesGuild) return;
++  // It's going to divide each sum by the worth, so it gets what comes out right.
++  for (uint32_t i = 0; i < kMaterials; ++i) {
++    const uint32_t worth = Rd32(kWorth + 4 * i);
++    Wr32(income + 4 * i, Rd32(income + 4 * i) * worth * worth);
++  }
++}
++
++// t_town::get_gold_production(), thiscall
++void f_0089A2B0(::recomp::Ctx& c) {
++  constexpr uint32_t kIncomeText = 0x7E14F0;  // what the overview says about each material
++  const uint32_t town = c.ecx, caller = Rd32(c.esp);
++  f_0089A2B0_lifted(c);
++  if (caller != kIncomeText) return;
++  const uint32_t production = c.eax;
++  uint32_t gold;
++  {
++    const Registers registers(c);
++    const uint32_t income = c.esp -= 4 * kMaterials;
++    for (uint32_t i = 0; i < kMaterials; ++i) Wr32(income + 4 * i, 0);
++    AddTown(c, town, 0, income);
++    gold = Rd32(income + 4 * kGold);
++  }
++  c.eax = production + gold;
++}
++
++}  // namespace recomp::gen
+diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
+index 5c1c3881dd250eb37e31d01ae775e7e9415f864c..c5eb395b1f0bf6819605da1c89fd22eaae276329 100644
+--- a/web/CMakeLists.txt
++++ b/web/CMakeLists.txt
+@@ -159,6 +159,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/shown_growth.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/dialog_sounds.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/mine_sounds.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/sound_names.cpp)
++target_sources(h4 PRIVATE ${H4_SRC}/shown_income.cpp)
+ include(${H4_ROOT}/h4/cmake/ui_text.cmake)  # the app's words (h4/src/ui_text.h)
+ h4_ui_text(h4)
+ include(${H4_ROOT}/h4/cmake/ui_fonts.cmake)  # the settings' own fonts (h4/src/app_ui/text.h)

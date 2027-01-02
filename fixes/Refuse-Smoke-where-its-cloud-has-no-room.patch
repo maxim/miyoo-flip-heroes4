@@ -1,0 +1,92 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Fri, 1 Jan 2027 21:44:24 -0500
+Subject: [PATCH] Refuse Smoke where its cloud has no room
+
+Near three edges of the battlefield, the game let you cast Smoke or
+throw a Vial of Blinding Smoke, took the spell points or the vial, and
+then showed nothing. That's 189 places.
+
+The cloud is 7 squares wide, and without room for it the game gives up
+when it lands. But beforehand it asked only for 4 squares, and began
+at another one than the cloud does. Now it asks for the same room.
+
+The cause was found by sushi-shi's decompilation of the game,
+https://github.com/sushi-shi/homm4-decomp (CC0-1.0). The code is ours.
+
+diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
+index f1146e0ffc7a7591aab8c685018dae0e1a194e12..800c13fbc724b16d6674fb2d9f3b2645133ba3b2 100644
+--- a/h4/CMakeLists.txt
++++ b/h4/CMakeLists.txt
+@@ -142,6 +142,7 @@ if(TARGET h4_lifted)
+   list(APPEND _h4_sources src/creature_mood.cpp)
+   list(APPEND _h4_sources src/shown_income.cpp)
+   list(APPEND _h4_sources src/overview_hero.cpp)
++  list(APPEND _h4_sources src/smoke_room.cpp)
+   if(ANDROID OR IOS OR H4_DESKTOP_APP OR H4_WINDOWS_APP OR H4_SWITCH_APP)
+     # The in-app installer (src/install/installer.h): GOG download or the offline installer,
+     # unpacked by innoextract (platforms/deps.sh builds it into the prefix).
+diff --git a/h4/lifter.manifest b/h4/lifter.manifest
+index c9260158c753a06680da8a77f006e933563138bb..107de96180fcad23c0b7ef5d8d782a0afff44b2b 100644
+--- a/h4/lifter.manifest
++++ b/h4/lifter.manifest
+@@ -304,6 +304,9 @@ replace 0072A040 get_damage_low
+ replace 0072A0E0 get_damage_high
+ replace 00758310 display_hero_stats
+ 
++# Smoke near the edge of the battlefield (src/smoke_room.cpp).
++replace 0087B120 smoke_has_room
++
+ # === The end of the restorations ===
+ 
+ # Dev instrumentation (src/debug_hooks.cpp; uncomment together with
+diff --git a/h4/src/smoke_room.cpp b/h4/src/smoke_room.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..a80f85a78b579f7cb4a8d5bc96bfd7b155d9df8d
+--- /dev/null
++++ b/h4/src/smoke_room.cpp
+@@ -0,0 +1,32 @@
++// Where Smoke can be cast. The cloud that spreads is 7 squares wide, but the game asked for 4, and began
++// at another square than the cloud does. So near three edges of the battlefield it took the spell
++// points or the flask, and no smoke came. Now it asks for the room that the cloud takes, and the
++// pointer says beforehand where there's none.
++//
++// The cause was found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
++
++#include <cstdint>
++
++#include "runtime/runtime.h"
++
++namespace recomp::gen {
++
++// bool t_summon_smoke::can_cast_here(cell, reason), thiscall.
++void f_0087B120(::recomp::Ctx& c) {
++  constexpr uint32_t kBattlefield = 0x24;
++  constexpr uint32_t kOffMap = 0x5652B0;    // (size, the corner at the back)
++  constexpr uint32_t kCloud = 7, kBack = 1;  // from the square one points at to that corner
++  struct Cell {
++    uint32_t place;
++    int32_t row, column;
++    ~Cell() { Put(row, column); }
++    void Put(int32_t a, int32_t b) const { Wr32(place, a), Wr32(place + 4, b); }
++  } cell{Rd32(c.esp + 4), int32_t(Rd32(Rd32(c.esp + 4))), int32_t(Rd32(Rd32(c.esp + 4) + 4))};
++  cell.Put(cell.row - kBack, cell.column - kBack);
++  c.ecx = Rd32(c.ecx + kBattlefield);
++  const bool off = CallGuest(c, kOffMap, {kCloud, cell.place}) & 0xFF;
++  c.eax = !off;
++  c.esp += 4 + 4 * 2;
++}
++
++}  // namespace recomp::gen
+diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
+index caafd0377c2674a3127f19d63729f3c2833509fa..5e1ac2b473d7022e46423a55b9fae24d52002ee6 100644
+--- a/web/CMakeLists.txt
++++ b/web/CMakeLists.txt
+@@ -165,6 +165,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/obstacle_names.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/creature_mood.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/shown_income.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/overview_hero.cpp)
++target_sources(h4 PRIVATE ${H4_SRC}/smoke_room.cpp)
+ include(${H4_ROOT}/h4/cmake/ui_text.cmake)  # the app's words (h4/src/ui_text.h)
+ h4_ui_text(h4)
+ include(${H4_ROOT}/h4/cmake/ui_fonts.cmake)  # the settings' own fonts (h4/src/app_ui/text.h)

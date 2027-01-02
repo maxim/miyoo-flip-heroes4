@@ -12,10 +12,10 @@ The cause was found by sushi-shi's decompilation of the game,
 https://github.com/sushi-shi/homm4-decomp (CC0-1.0). The code is ours.
 
 diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
-index 892f078cec8c47121885e26c4cecab36326e8cc6..258d2538c64240fb3b3a902b4f61068cbe910786 100644
+index 1538169089abd429eb6061140d9924f78708e73e..4d1404a4bfe2a622d1daa9cdd1a6ff892d14afeb 100644
 --- a/h4/CMakeLists.txt
 +++ b/h4/CMakeLists.txt
-@@ -86,6 +86,7 @@ if(TARGET h4_lifted)
+@@ -98,6 +98,7 @@ if(TARGET h4_lifted)
    list(APPEND _h4_sources src/artifact_skills.cpp)
    list(APPEND _h4_sources src/angels_blade.cpp)
    list(APPEND _h4_sources src/giantslayer_text.cpp)
@@ -24,10 +24,10 @@ index 892f078cec8c47121885e26c4cecab36326e8cc6..258d2538c64240fb3b3a902b4f61068c
      # The in-app installer (src/install/installer.h): GOG download or the offline installer,
      # unpacked by innoextract (platforms/deps.sh builds it into the prefix).
 diff --git a/h4/lifter.manifest b/h4/lifter.manifest
-index 05a16e63c91d34713627ce9871759aacf3f2ba18..028a0dfa809a23b088508c1bc0f27ee84d449a9a 100644
+index 7118a0318ea061a87f86ad692d87870c49f57ea8..1f445eceefd766e275989a0e39b82bdceb305bad 100644
 --- a/h4/lifter.manifest
 +++ b/h4/lifter.manifest
-@@ -131,6 +131,11 @@ replace 005EE380 attack_damage
+@@ -156,6 +156,11 @@ replace 005EE380 attack_damage
  replace 0063EC70 ability_table
  replace 006564C0 creature_properties
  
@@ -86,10 +86,10 @@ index 0000000000000000000000000000000000000000..227c91562a771a0378b70bdf8c486d1b
 +
 +}  // namespace recomp::gen
 diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
-index 3b6ce58550ac26aaa4e5f5e355ebb2d6d4eec3a3..ae8f476a742d9a1354be9b6970b7c19bbd6f4d8c 100644
+index c6535f5ee4063dac1ba3437c767cbc903dc37ab4..42aaa3bf744d2762efbd8734172582333cc5c478 100644
 --- a/web/CMakeLists.txt
 +++ b/web/CMakeLists.txt
-@@ -109,6 +109,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/artifact_mending.cpp)
+@@ -121,6 +121,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/artifact_mending.cpp)
  target_sources(h4 PRIVATE ${H4_SRC}/artifact_skills.cpp)
  target_sources(h4 PRIVATE ${H4_SRC}/angels_blade.cpp)
  target_sources(h4 PRIVATE ${H4_SRC}/giantslayer_text.cpp)

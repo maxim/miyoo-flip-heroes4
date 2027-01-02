@@ -1,0 +1,57 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Fri, 1 Jan 2027 22:04:08 -0500
+Subject: [PATCH] Put back who is in the hand first
+
+Creatures in the hand return to their slot when they're let go. If a
+key moved the whole army meanwhile, somebody else could stand there,
+and the ones in the hand were gone for good. They return before the
+army moves now.
+
+The cause was found by sushi-shi's decompilation of the game,
+https://github.com/sushi-shi/homm4-decomp (CC0-1.0). The code is ours.
+
+diff --git a/h4/src/army_arrows.cpp b/h4/src/army_arrows.cpp
+index 58212bb6789dc7b6a825209d6952ead195921a71..7c3aeb6948cb90330a778ed8d68d567e7dfcebdb 100644
+--- a/h4/src/army_arrows.cpp
++++ b/h4/src/army_arrows.cpp
+@@ -3,6 +3,9 @@
+ // A dead hero who had no movement left stayed behind, and had to be carried over by hand. That
+ // takes none from them, and the buttons don't either now.
+ //
++// Creatures in the hand go back to their slot when they're let go. If the whole army moved meanwhile, by
++// a key, somebody else could stand there, and they were gone. Now they go back before it moves.
++//
+ // The cause was found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
+ 
+ #include <array>
+@@ -21,6 +24,14 @@ namespace {
+ constexpr uint32_t kArmy = 0xD0;                    // of a window with seven slots
+ constexpr uint32_t kCharge = 0x154, kSlotSize = 60;  // what a slot's creatures paid to come there
+ 
++void PutBack(::recomp::Ctx& c) {
++  constexpr uint32_t kInHand = 0xABACF8, kCreatures = 0x9880FC;  // what it is, and its methods
++  constexpr uint32_t kCancelDrag = 0x721620;
++  const uint32_t window = c.ecx, hand = Rd32(kInHand);
++  if (hand && Rd32(hand) == kCreatures) CallGuest(c, kCancelDrag, {});
++  c.ecx = window;
++}
++
+ // While it lives, the dead heroes of two armies have movement enough to go anywhere.
+ class CarriedDead {
+  public:
+@@ -62,12 +73,14 @@ class CarriedDead {
+ 
+ // t_creature_array_window::merge(other, creatures, heroes, dead_heroes), thiscall: they come from there.
+ void f_00647280(::recomp::Ctx& c) {
++  PutBack(c);
+   const CarriedDead dead(c.ecx, Rd32(c.esp + 4));
+   f_00647280_lifted(c);
+ }
+ 
+ // t_creature_array_window::swap(other), thiscall.
+ void f_00647660(::recomp::Ctx& c) {
++  PutBack(c);
+   const CarriedDead dead(c.ecx, Rd32(c.esp + 4));
+   f_00647660_lifted(c);
+ }

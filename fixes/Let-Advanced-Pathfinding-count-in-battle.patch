@@ -1,0 +1,108 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Fri, 1 Jan 2027 21:44:25 -0500
+Subject: [PATCH] Let Advanced Pathfinding count in battle
+
+Basic Pathfinding takes 0.25 off what hard ground costs, and Advanced
+0.5. On the map that's so. But in battle a hero with Advanced got only
+what Basic gives.
+
+The game asked first whether the skill is Basic or better, and only
+otherwise whether it's Advanced. So it never came to the second
+question.
+
+The cause was found by sushi-shi's decompilation of the game,
+https://github.com/sushi-shi/homm4-decomp (CC0-1.0). The code is ours.
+
+diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
+index 008a2efd87783bcd552f24b45323cc9e1ca8d082..09b6c1115501815147fa53e6e0e2d4dbaea50bf1 100644
+--- a/h4/CMakeLists.txt
++++ b/h4/CMakeLists.txt
+@@ -150,6 +150,7 @@ if(TARGET h4_lifted)
+   list(APPEND _h4_sources src/last_hit_point.cpp)
+   list(APPEND _h4_sources src/escaped_wands.cpp)
+   list(APPEND _h4_sources src/ready_spells.cpp)
++  list(APPEND _h4_sources src/advanced_pathfinding.cpp)
+   if(ANDROID OR IOS OR H4_DESKTOP_APP OR H4_WINDOWS_APP OR H4_SWITCH_APP)
+     # The in-app installer (src/install/installer.h): GOG download or the offline installer,
+     # unpacked by innoextract (platforms/deps.sh builds it into the prefix).
+diff --git a/h4/lifter.manifest b/h4/lifter.manifest
+index f40c1b5412d0630168933a2a609abd88a5d0b617..5b12478e73d184e84b4119d9433ae0812883003b 100644
+--- a/h4/lifter.manifest
++++ b/h4/lifter.manifest
+@@ -330,6 +330,9 @@ replace 00572F90 end_combat
+ replace 00574970 cast_at_cell
+ replace 00574C60 cast_at_creature
+ 
++# Advanced Pathfinding in battle (src/advanced_pathfinding.cpp).
++replace 006257A0 ground_costs
++
+ # === The end of the restorations ===
+ 
+ # Dev instrumentation (src/debug_hooks.cpp; uncomment together with
+diff --git a/h4/src/advanced_pathfinding.cpp b/h4/src/advanced_pathfinding.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..a9246f7fbc94f27014a4f216db7d2e1637c4e78b
+--- /dev/null
++++ b/h4/src/advanced_pathfinding.cpp
+@@ -0,0 +1,48 @@
++// Pathfinding in battle. Basic takes 0.25 off what hard ground costs, and Advanced 0.5, as on the map.
++// But in battle the game asked for "Basic or better" first and never came to Advanced, which did no
++// more than Basic. Now it takes off the other quarter as well.
++//
++// The cause was found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
++
++#include <cstdint>
++
++#include "runtime/runtime.h"
++
++namespace recomp::gen {
++
++void f_006257A0_lifted(::recomp::Ctx& c);
++
++// t_terrain_bit_cost_array::compute(creature), thiscall. What a step costs on each kind of ground, in
++// ascending order, without those that cost no more than good ground.
++void f_006257A0(::recomp::Ctx& c) {
++  constexpr uint32_t kFirst = 4, kEnd = 8, kSize = 8, kCost = 4;
++  constexpr uint32_t kCreature = 0x98, kGetHero = 0x14, kSkills = 8, kGetSkill = 0x50;
++  constexpr uint32_t kPathfinding = 0xF, kAdvanced = 1;
++  constexpr uint32_t kQuicksand = 0x600;  // a part of the turn, whatever the skill
++  constexpr int32_t kGoodGround = 100, kQuarter = 25;
++  const uint32_t costs = c.ecx, creature = Rd32(c.esp + 4) + kCreature;
++  f_006257A0_lifted(c);
++  c.ecx = creature;
++  const uint32_t hero = uint32_t(CallGuest(c, Rd32(Rd32(creature) + kGetHero), {}));
++  if (hero) {
++    c.ecx = hero + kSkills;
++    if (uint32_t(CallGuest(c, Rd32(Rd32(c.ecx) + kGetSkill), {kPathfinding})) == kAdvanced) {
++      const uint32_t first = Rd32(costs + kFirst), end = Rd32(costs + kEnd);
++      uint32_t to = first;
++      for (uint32_t from = first; from != end; from += kSize) {
++        const uint32_t ground = Rd32(from);
++        int32_t cost = int32_t(Rd32(from + kCost));
++        if (!(ground & kQuicksand) && (cost -= kQuarter) <= kGoodGround) continue;
++        // Keep the order.
++        uint32_t at = to;
++        for (; at != first && int32_t(Rd32(at - kSize + kCost)) > cost; at -= kSize) Wr64(at, Rd64(at - kSize));
++        Wr32(at, ground);
++        Wr32(at + kCost, uint32_t(cost));
++        to += kSize;
++      }
++      Wr32(costs + kEnd, to);
++    }
++  }
++}
++
++}  // namespace recomp::gen
+diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
+index 64ab71d803f31de285956df6a7ad3ff591e88892..888f4fd70c860714ce300ff6ffb2ff5de515c722 100644
+--- a/web/CMakeLists.txt
++++ b/web/CMakeLists.txt
+@@ -173,6 +173,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/lasting_mirth.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/last_hit_point.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/escaped_wands.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/ready_spells.cpp)
++target_sources(h4 PRIVATE ${H4_SRC}/advanced_pathfinding.cpp)
+ include(${H4_ROOT}/h4/cmake/ui_text.cmake)  # the app's words (h4/src/ui_text.h)
+ h4_ui_text(h4)
+ include(${H4_ROOT}/h4/cmake/ui_fonts.cmake)  # the settings' own fonts (h4/src/app_ui/text.h)

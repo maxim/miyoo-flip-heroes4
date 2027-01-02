@@ -1,9 +1,9 @@
 From: Max Chernyak <hello@max.engineer>
-Date: 2026-12-31
+Date: 2027-01-01
 Subject: Changes for the Miyoo Flip
 
 diff --git a/h4/src/main.cpp b/h4/src/main.cpp
-index 99e867907a8bb08d65e0301b5b05691073c3f1cf..524d1eb8f5e2e0ca93cb3490c60e9e968bfc612f 100644
+index f587b08dbfc6a7f61d1235ba27e3696515b2a241..6b5e275034b666097c8060dab676007a73653c70 100644
 --- a/h4/src/main.cpp
 +++ b/h4/src/main.cpp
 @@ -494,6 +494,9 @@ std::string MobileSetup(bool safe_mode_requested) {
@@ -27,7 +27,7 @@ index 99e867907a8bb08d65e0301b5b05691073c3f1cf..524d1eb8f5e2e0ca93cb3490c60e9e96
      const bool backup_ok = h4::SnapshotSavesBeforeStart(data, H4_VERSION_STRING, &backup_status);
  #endif
      if (IsDir(backup_folder)) h4::SetSaveBackupFolder(backup_folder);
-@@ -634,6 +641,10 @@ void KeepStartArgs(int argc, char** argv);
+@@ -636,6 +643,10 @@ void KeepStartArgs(int argc, char** argv);
  #endif
  
  #include "runtime/hle/user32_window.h"
@@ -38,7 +38,7 @@ index 99e867907a8bb08d65e0301b5b05691073c3f1cf..524d1eb8f5e2e0ca93cb3490c60e9e96
  
  namespace recomp::gen {
  void RefreshRandomMapOverlay(Ctx&);
-@@ -664,6 +675,10 @@ int main(int argc, char** argv) {
+@@ -666,6 +677,10 @@ int main(int argc, char** argv) {
      recomp::hle::PumpDirectPlay(c);
  #endif
      recomp::gen::RefreshRandomMapOverlay(c);

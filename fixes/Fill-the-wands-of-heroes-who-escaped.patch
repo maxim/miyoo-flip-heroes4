@@ -1,0 +1,88 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Fri, 1 Jan 2027 21:44:25 -0500
+Subject: [PATCH] Fill the wands of heroes who escaped
+
+Every wand says how many spell points it begins each combat with. The
+game fills them when a combat ends, but only for those who are still
+there. Whoever had left with Town Gate went into the next battle with
+what the wand had left, even if that was nothing.
+
+Now it fills theirs as well.
+
+The cause was found by sushi-shi's decompilation of the game,
+https://github.com/sushi-shi/homm4-decomp (CC0-1.0). The code is ours.
+
+diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
+index 240a843eafac5cd069146a2753e8e9b2aa5d5821..ef6fba4267e383234d0e0b0822081e2aef74da55 100644
+--- a/h4/CMakeLists.txt
++++ b/h4/CMakeLists.txt
+@@ -148,6 +148,7 @@ if(TARGET h4_lifted)
+   list(APPEND _h4_sources src/steal_what_goes.cpp)
+   list(APPEND _h4_sources src/lasting_mirth.cpp)
+   list(APPEND _h4_sources src/last_hit_point.cpp)
++  list(APPEND _h4_sources src/escaped_wands.cpp)
+   if(ANDROID OR IOS OR H4_DESKTOP_APP OR H4_WINDOWS_APP OR H4_SWITCH_APP)
+     # The in-app installer (src/install/installer.h): GOG download or the offline installer,
+     # unpacked by innoextract (platforms/deps.sh builds it into the prefix).
+diff --git a/h4/lifter.manifest b/h4/lifter.manifest
+index 4f18778423ccd46a0798f1aa6e750b66e1240e14..ee633c08d5f532bb9cf1df69e5a307eca2b68342 100644
+--- a/h4/lifter.manifest
++++ b/h4/lifter.manifest
+@@ -323,6 +323,9 @@ replace 005F0020 get_morale
+ # A new level with the last hit point (src/last_hit_point.cpp).
+ replace 0072BCA0 check_level
+ 
++# Wands after Town Gate (src/escaped_wands.cpp).
++replace 00572F90 end_combat
++
+ # === The end of the restorations ===
+ 
+ # Dev instrumentation (src/debug_hooks.cpp; uncomment together with
+diff --git a/h4/src/escaped_wands.cpp b/h4/src/escaped_wands.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..578f51f72256fe277da1a1eeb304ad113be0055f
+--- /dev/null
++++ b/h4/src/escaped_wands.cpp
+@@ -0,0 +1,29 @@
++// Wands of heroes who left a battle with Town Gate. A wand "begins each combat with" its spell points,
++// and the game fills it when a combat ends. But it only did so for those who are still there. Who had
++// escaped went into the next battle with what was left, even with nothing. Now they're filled as well.
++//
++// The cause was found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
++
++#include <cstdint>
++
++#include "runtime/runtime.h"
++
++namespace recomp::gen {
++
++void f_00572F90_lifted(::recomp::Ctx& c);
++
++// t_battlefield::end_combat(result), thiscall.
++void f_00572F90(::recomp::Ctx& c) {
++  constexpr uint32_t kEscaped = 0x330;  // the head of a list
++  constexpr uint32_t kPlace = 0xB4;     // in the army. Whoever was summoned has none.
++  constexpr uint32_t kResetWands = 0x573580;
++  const uint32_t field = c.ecx, head = Rd32(field + kEscaped);
++  for (uint32_t node = Rd32(head); node != head; node = Rd32(node)) {
++    const uint32_t creature = Rd32(node + 8);
++    if (int32_t(Rd32(creature + kPlace)) >= 0) CallGuest(c, kResetWands, {creature});
++  }
++  c.ecx = field;
++  f_00572F90_lifted(c);
++}
++
++}  // namespace recomp::gen
+diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
+index 03f875796697994bfb6012f66a737c24123f0ec3..7217604b59ac0dab2f31df9003aba1ee6905b3d5 100644
+--- a/web/CMakeLists.txt
++++ b/web/CMakeLists.txt
+@@ -171,6 +171,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/stunned_shooter.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/steal_what_goes.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/lasting_mirth.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/last_hit_point.cpp)
++target_sources(h4 PRIVATE ${H4_SRC}/escaped_wands.cpp)
+ include(${H4_ROOT}/h4/cmake/ui_text.cmake)  # the app's words (h4/src/ui_text.h)
+ h4_ui_text(h4)
+ include(${H4_ROOT}/h4/cmake/ui_fonts.cmake)  # the settings' own fonts (h4/src/app_ui/text.h)

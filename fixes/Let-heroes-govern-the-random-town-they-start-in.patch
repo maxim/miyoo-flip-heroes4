@@ -1,0 +1,92 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Fri, 1 Jan 2027 21:42:24 -0500
+Subject: [PATCH] Let heroes govern the random town they start in
+
+A random town becomes one of the six kinds when a map starts. Its
+heroes move over, and visit the new town so that the best of them
+looks after it. But they still looked after the old one, which was
+about to go, so the new town got nobody. Their Nobility did nothing
+there until they came in again.
+
+Let them leave the old one first.
+
+The cause was found by sushi-shi's decompilation of the game,
+https://github.com/sushi-shi/homm4-decomp (CC0-1.0). The code is ours.
+
+diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
+index 61fdb22eb5e782321a3d04593e870724e6ad7d85..e28ff3bd5f077de7d2216987b26cf8b31a50c4b6 100644
+--- a/h4/CMakeLists.txt
++++ b/h4/CMakeLists.txt
+@@ -120,6 +120,7 @@ if(TARGET h4_lifted)
+   list(APPEND _h4_sources src/random_hero_guards.cpp)
+   list(APPEND _h4_sources src/quest_gate_done.cpp)
+   list(APPEND _h4_sources src/hero_event_once.cpp)
++  list(APPEND _h4_sources src/random_town_hero.cpp)
+   if(ANDROID OR IOS OR H4_DESKTOP_APP OR H4_WINDOWS_APP OR H4_SWITCH_APP)
+     # The in-app installer (src/install/installer.h): GOG download or the offline installer,
+     # unpacked by innoextract (platforms/deps.sh builds it into the prefix).
+diff --git a/h4/lifter.manifest b/h4/lifter.manifest
+index 49c85eddf1362afaf9301c9d0074b036a8d00c80..f6b535e85cba94fa9cca81782ef1fc234fba890f 100644
+--- a/h4/lifter.manifest
++++ b/h4/lifter.manifest
+@@ -232,6 +232,9 @@ replace 007EE2A0 quest_activate_trigger
+ replace 00410CE0 clear_removal
+ replace 00732280 hero_execute_script
+ 
++# A hero who starts a map in a random town (src/random_town_hero.cpp).
++replace 00415630 abstract_town_from_other
++
+ # === The end of the restorations ===
+ 
+ # Dev instrumentation (src/debug_hooks.cpp; uncomment together with
+diff --git a/h4/src/random_town_hero.cpp b/h4/src/random_town_hero.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..50d190af6ef791ade9d7a0ac12451583646ee8b1
+--- /dev/null
++++ b/h4/src/random_town_hero.cpp
+@@ -0,0 +1,32 @@
++// A hero who starts a map in a random town. The town becomes one of the six kinds, and the heroes move
++// over into it. But they still counted as the ones who look after the random town, which is gone, so
++// the new one got nobody: with Nobility, the town had none of the hero's help until they visited it
++// again.
++//
++// The cause was found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
++
++#include <cstdint>
++
++#include "runtime/runtime.h"
++
++namespace recomp::gen {
++
++void f_00415630_lifted(::recomp::Ctx& c);
++
++// t_abstract_town(other), thiscall. Only a random town is made into another one.
++void f_00415630(::recomp::Ctx& c) {
++  constexpr uint32_t kStacks = 0x64, kCount = 7;               // the creatures in a town
++  constexpr uint32_t kIsHero = 0x989298, kTown = 0x6C0;        // in a stack, and in a hero
++  constexpr uint32_t kLeaveTown = 0x732D20;                    // a method of a hero
++  const uint32_t town = c.ecx, random = Rd32(c.esp + 4);
++  for (uint32_t i = 0; random && i < kCount; ++i) {
++    const uint32_t stack = Rd32(random + kStacks + 4 * i);
++    if (!stack || Rd32(stack + 8) != kIsHero || Rd32(stack + kTown) != random) continue;
++    c.ecx = stack;
++    CallGuest(c, kLeaveTown, {});
++  }
++  c.ecx = town;
++  f_00415630_lifted(c);
++}
++
++}  // namespace recomp::gen
+diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
+index 6f4a5ea2412ea10f5e5998b13244488c06a54568..b19c1a52aec51e94764a3a140e796114b9d6c404 100644
+--- a/web/CMakeLists.txt
++++ b/web/CMakeLists.txt
+@@ -143,6 +143,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/enemy_income.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/random_hero_guards.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/quest_gate_done.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/hero_event_once.cpp)
++target_sources(h4 PRIVATE ${H4_SRC}/random_town_hero.cpp)
+ include(${H4_ROOT}/h4/cmake/ui_text.cmake)  # the app's words (h4/src/ui_text.h)
+ h4_ui_text(h4)
+ include(${H4_ROOT}/h4/cmake/ui_fonts.cmake)  # the settings' own fonts (h4/src/app_ui/text.h)

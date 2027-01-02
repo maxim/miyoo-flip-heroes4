@@ -1,0 +1,83 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Fri, 1 Jan 2027 22:04:06 -0500
+Subject: [PATCH] Count a tavern's week from the hiring
+
+Who hires the hero of a tavern on the map is told that another comes
+in seven days. Often there was one on the next morning.
+
+The tavern counts its days since the last hero arrived, and the hiring
+didn't start the count again. In a town it does.
+
+The cause was found by sushi-shi's decompilation of the game,
+https://github.com/sushi-shi/homm4-decomp (CC0-1.0). The code is ours.
+
+diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
+index c700166e588f4676d343aa3064c9f5944b09889b..aee046653f0060489748a8252923652a3dacda41 100644
+--- a/h4/CMakeLists.txt
++++ b/h4/CMakeLists.txt
+@@ -157,6 +157,7 @@ if(TARGET h4_lifted)
+   list(APPEND _h4_sources src/catapult_range.cpp)
+   list(APPEND _h4_sources src/lodge_movement.cpp)
+   list(APPEND _h4_sources src/visit_again.cpp)
++  list(APPEND _h4_sources src/tavern_week.cpp)
+   if(ANDROID OR IOS OR H4_DESKTOP_APP OR H4_WINDOWS_APP OR H4_SWITCH_APP)
+     # The in-app installer (src/install/installer.h): GOG download or the offline installer,
+     # unpacked by innoextract (platforms/deps.sh builds it into the prefix).
+diff --git a/h4/lifter.manifest b/h4/lifter.manifest
+index 101266d1bf25a8e3e522d291cbb8d6f8bb6feafa..ea2a4153d4e5e8267409647676e9e85a85e3a890 100644
+--- a/h4/lifter.manifest
++++ b/h4/lifter.manifest
+@@ -353,6 +353,9 @@ replace 00448EA0 visit_lodge
+ # Stables and lodges before the week is over (src/visit_again.cpp).
+ replace 004489E0 get_booster_help
+ 
++# The week of a tavern on the map (src/tavern_week.cpp).
++replace 004705E0 visit_tavern
++
+ # === The end of the restorations ===
+ 
+ # Dev instrumentation (src/debug_hooks.cpp; uncomment together with
+diff --git a/h4/src/tavern_week.cpp b/h4/src/tavern_week.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..f438674c7ad94bb0a8daeb5a66d8c6a923ec299b
+--- /dev/null
++++ b/h4/src/tavern_week.cpp
+@@ -0,0 +1,25 @@
++// Who hires the hero of a tavern on the map is told that the next one comes in another seven days.
++// Often somebody was there on the next morning: the days since the last arrival counted too. They
++// begin with the hiring now, and the next one is there on the seventh day after it, as in a town.
++//
++// The cause was found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
++
++#include <cstdint>
++
++#include "runtime/runtime.h"
++
++namespace recomp::gen {
++
++void f_004705E0_lifted(::recomp::Ctx& c);
++
++// t_adv_tavern::activate_trigger(army, point, direction, frame), thiscall.
++void f_004705E0(::recomp::Ctx& c) {
++  constexpr uint32_t kIsEmpty = 0x48, kDays = 0x4C;
++  const uint32_t tavern = c.ecx;
++  const bool empty = Rd8(tavern + kIsEmpty);
++  f_004705E0_lifted(c);
++  // On each new day the tavern looks whether 7 are over, and counts after that. So it begins with 1.
++  if (!empty && Rd8(tavern + kIsEmpty)) Wr32(tavern + kDays, 1);
++}
++
++}  // namespace recomp::gen
+diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
+index c0e010250fb108a6018eeef74b0272aa20b49932..f3d39d74e9c6338a40d339b447e75b861b576601 100644
+--- a/web/CMakeLists.txt
++++ b/web/CMakeLists.txt
+@@ -180,6 +180,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/quick_swiftness.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/catapult_range.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/lodge_movement.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/visit_again.cpp)
++target_sources(h4 PRIVATE ${H4_SRC}/tavern_week.cpp)
+ include(${H4_ROOT}/h4/cmake/ui_text.cmake)  # the app's words (h4/src/ui_text.h)
+ h4_ui_text(h4)
+ include(${H4_ROOT}/h4/cmake/ui_fonts.cmake)  # the settings' own fonts (h4/src/app_ui/text.h)

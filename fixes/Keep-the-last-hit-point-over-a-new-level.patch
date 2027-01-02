@@ -1,0 +1,90 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Fri, 1 Jan 2027 21:44:25 -0500
+Subject: [PATCH] Keep the last hit point over a new level
+
+A hero who gains a level keeps the same share of hit points. But the
+game counts that share in whole percent. Somebody who had just won a
+battle with one of 250 hit points left had 0 percent of them, and so
+none after the new level. The winner was out of action, as if beaten.
+
+Now one hit point stays if there was any before.
+
+The cause was found by sushi-shi's decompilation of the game,
+https://github.com/sushi-shi/homm4-decomp (CC0-1.0). The code is ours.
+
+diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
+index 6e0dd9c430c16c478be4d1224ceaa09fc08abe23..240a843eafac5cd069146a2753e8e9b2aa5d5821 100644
+--- a/h4/CMakeLists.txt
++++ b/h4/CMakeLists.txt
+@@ -147,6 +147,7 @@ if(TARGET h4_lifted)
+   list(APPEND _h4_sources src/stunned_shooter.cpp)
+   list(APPEND _h4_sources src/steal_what_goes.cpp)
+   list(APPEND _h4_sources src/lasting_mirth.cpp)
++  list(APPEND _h4_sources src/last_hit_point.cpp)
+   if(ANDROID OR IOS OR H4_DESKTOP_APP OR H4_WINDOWS_APP OR H4_SWITCH_APP)
+     # The in-app installer (src/install/installer.h): GOG download or the offline installer,
+     # unpacked by innoextract (platforms/deps.sh builds it into the prefix).
+diff --git a/h4/lifter.manifest b/h4/lifter.manifest
+index eba60363741b39e6166b18127b3ca4c6d67704c4..4f18778423ccd46a0798f1aa6e750b66e1240e14 100644
+--- a/h4/lifter.manifest
++++ b/h4/lifter.manifest
+@@ -320,6 +320,9 @@ replace 005B26C0 can_steal_spell
+ # Sorrow on Crusaders (src/lasting_mirth.cpp).
+ replace 005F0020 get_morale
+ 
++# A new level with the last hit point (src/last_hit_point.cpp).
++replace 0072BCA0 check_level
++
+ # === The end of the restorations ===
+ 
+ # Dev instrumentation (src/debug_hooks.cpp; uncomment together with
+diff --git a/h4/src/last_hit_point.cpp b/h4/src/last_hit_point.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..aecf6ceb99d6053cd9560b3bf33279db8c1a9757
+--- /dev/null
++++ b/h4/src/last_hit_point.cpp
+@@ -0,0 +1,31 @@
++// A hero who gains a level with less than one percent of the hit points. The game keeps the health of a
++// hero over a new level, but in whole percent. So somebody who had just won a fight with a last hit
++// point or two had none afterwards, and was out of action as if beaten. Now one stays.
++//
++// The cause was found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
++
++#include <cstdint>
++
++#include "runtime/runtime.h"
++
++namespace recomp::gen {
++
++void f_0072BCA0_lifted(::recomp::Ctx& c);
++
++// t_hero::check_level(map, window, frame, player), thiscall.
++void f_0072BCA0(::recomp::Ctx& c) {
++  constexpr uint32_t kStack = 8, kGetHitPoints = 0x30, kWounds = 0x7EC;
++  const uint32_t hero = c.ecx;
++  const auto left = [&] {
++    c.ecx = hero + kStack;
++    return int32_t(CallGuest(c, Rd32(Rd32(c.ecx) + kGetHitPoints), {})) - int32_t(Rd32(hero + kWounds));
++  };
++  const bool had_some = left() > 0;
++  c.ecx = hero;
++  f_0072BCA0_lifted(c);
++  if (!had_some) return;
++  const int32_t now = left();
++  if (now <= 0) Wr32(hero + kWounds, Rd32(hero + kWounds) + now - 1);
++}
++
++}  // namespace recomp::gen
+diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
+index 564c0ef63bc438861f8aa9a35aadedabdb3d5d48..03f875796697994bfb6012f66a737c24123f0ec3 100644
+--- a/web/CMakeLists.txt
++++ b/web/CMakeLists.txt
+@@ -170,6 +170,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/berserk_ends.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/stunned_shooter.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/steal_what_goes.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/lasting_mirth.cpp)
++target_sources(h4 PRIVATE ${H4_SRC}/last_hit_point.cpp)
+ include(${H4_ROOT}/h4/cmake/ui_text.cmake)  # the app's words (h4/src/ui_text.h)
+ h4_ui_text(h4)
+ include(${H4_ROOT}/h4/cmake/ui_fonts.cmake)  # the settings' own fonts (h4/src/app_ui/text.h)

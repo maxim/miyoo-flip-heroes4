@@ -1,0 +1,101 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Fri, 1 Jan 2027 22:04:09 -0500
+Subject: [PATCH] Tell only you that your army has no heroes
+
+An army without a living hero can't keep a mine. The game tells the
+player that they have no heroes in their army. At an abandoned mine it
+said so about the computer's armies as well. Ordinary mines and towns
+ask first whose army it is.
+
+The cause was found by sushi-shi's decompilation of the game,
+https://github.com/sushi-shi/homm4-decomp (CC0-1.0). The code is ours.
+
+diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
+index 701589ec0a6cfba3e33ac366a000439b1fc4ad4f..e57f82f5f7398afdfce7e981de70f7e08754e630 100644
+--- a/h4/CMakeLists.txt
++++ b/h4/CMakeLists.txt
+@@ -171,6 +171,7 @@ if(TARGET h4_lifted)
+   list(APPEND _h4_sources src/army_arrows.cpp)
+   list(APPEND _h4_sources src/smith_dismissed.cpp)
+   list(APPEND _h4_sources src/army_window_dead.cpp)
++  list(APPEND _h4_sources src/mine_message.cpp)
+   if(ANDROID OR IOS OR H4_DESKTOP_APP OR H4_WINDOWS_APP OR H4_SWITCH_APP)
+     # The in-app installer (src/install/installer.h): GOG download or the offline installer,
+     # unpacked by innoextract (platforms/deps.sh builds it into the prefix).
+diff --git a/h4/lifter.manifest b/h4/lifter.manifest
+index ef3576bc12892d9b3609742a070dab306ed878fc..bff2b9ca88c1a33cc25d810fdeacda8b49a22a94 100644
+--- a/h4/lifter.manifest
++++ b/h4/lifter.manifest
+@@ -402,6 +402,10 @@ replace 0063DC80 get_speed
+ replace 00651800 get_luck
+ replace 00651860 get_morale
+ 
++# Whose army has no heroes (src/mine_message.cpp).
++replace 00424380 visit_abandoned_mine
++replace 00844CE0 ok_dialog
++
+ # === The end of the restorations ===
+ 
+ # Dev instrumentation (src/debug_hooks.cpp; uncomment together with
+diff --git a/h4/src/mine_message.cpp b/h4/src/mine_message.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..aab17d4ba73f7ca2756eb6bb70b7bea48deea02a
+--- /dev/null
++++ b/h4/src/mine_message.cpp
+@@ -0,0 +1,43 @@
++// An army without a living hero can't keep a mine it takes, and the game says so: you have no heroes
++// in your army. It said that to you about the computer's armies too. Ordinary mines and
++// towns ask first whose army it is.
++//
++// The cause was found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
++
++#include <cstdint>
++
++#include "army_stacks.h"
++#include "at_the_end.h"
++#include "runtime/runtime.h"
++
++namespace recomp::gen {
++
++void f_00424380_lifted(::recomp::Ctx& c);
++void f_00844CE0_lifted(::recomp::Ctx& c);
++
++namespace {
++
++bool others_visit = false;  // while the army of a computer takes a mine
++
++}  // namespace
++
++// t_adv_abandoned_mine::visit(army, frame, losses), thiscall.
++void f_00424380(::recomp::Ctx& c) {
++  const uint32_t mine = c.ecx, owner = armies::OwnerOf(c, Rd32(c.esp + 4));
++  others_visit = owner && armies::IsComputer(owner);
++  const AtTheEnd over{[] { others_visit = false; }};
++  c.ecx = mine;
++  f_00424380_lifted(c);
++}
++
++// ok_dialog(text, in_the_middle, title, sound), cdecl.
++void f_00844CE0(::recomp::Ctx& c) {
++  constexpr uint32_t kMineSaysNoHeroes = 0x4245AE;  // returns into the function above
++  if (others_visit && Rd32(c.esp) == kMineSaysNoHeroes) {
++    c.esp += 4;
++    return;
++  }
++  f_00844CE0_lifted(c);
++}
++
++}  // namespace recomp::gen
+diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
+index 933a3542484427d05ee67a3979cdeefc1cfe2d3c..66be2520674a494d564a47af0204fe801555d76c 100644
+--- a/web/CMakeLists.txt
++++ b/web/CMakeLists.txt
+@@ -194,6 +194,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/transformer_text.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/army_arrows.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/smith_dismissed.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/army_window_dead.cpp)
++target_sources(h4 PRIVATE ${H4_SRC}/mine_message.cpp)
+ include(${H4_ROOT}/h4/cmake/ui_text.cmake)  # the app's words (h4/src/ui_text.h)
+ h4_ui_text(h4)
+ include(${H4_ROOT}/h4/cmake/ui_fonts.cmake)  # the settings' own fonts (h4/src/app_ui/text.h)

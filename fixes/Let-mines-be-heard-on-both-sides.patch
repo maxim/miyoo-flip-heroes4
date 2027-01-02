@@ -1,0 +1,88 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Fri, 1 Jan 2027 21:49:03 -0500
+Subject: [PATCH] Let mines be heard on both sides
+
+Mines that look to the same side as the first one that was heard of
+their kind fell silent after that, until the game was started anew.
+The sound for the kind was looked up and kept, but not handed on that
+first time, and then that side counted as silent.
+
+The cause was found by sushi-shi's decompilation of the game,
+https://github.com/sushi-shi/homm4-decomp (CC0-1.0). The code is ours.
+
+diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
+index 6e247142ae0404e3fb33936940237334700898bf..eeabbc2e7485ef89ce50ca9162871e8a08206af5 100644
+--- a/h4/CMakeLists.txt
++++ b/h4/CMakeLists.txt
+@@ -127,6 +127,7 @@ if(TARGET h4_lifted)
+   list(APPEND _h4_sources src/new_levels.cpp)
+   list(APPEND _h4_sources src/skill_texts.cpp)
+   list(APPEND _h4_sources src/dialog_sounds.cpp)
++  list(APPEND _h4_sources src/mine_sounds.cpp)
+   if(ANDROID OR IOS OR H4_DESKTOP_APP OR H4_WINDOWS_APP OR H4_SWITCH_APP)
+     # The in-app installer (src/install/installer.h): GOG download or the offline installer,
+     # unpacked by innoextract (platforms/deps.sh builds it into the prefix).
+diff --git a/h4/lifter.manifest b/h4/lifter.manifest
+index 1ac22163bb001aa8597674832bfc217eeecafba9..ca7f114d9539d53ebbc5d746919474047cfc6da4 100644
+--- a/h4/lifter.manifest
++++ b/h4/lifter.manifest
+@@ -255,6 +255,9 @@ replace 00855600 get_skill_help
+ # The sounds of signs, shipyards and shrines (src/dialog_sounds.cpp).
+ replace 005022A0 get_dialog_sound
+ 
++# Mines that fell silent (src/mine_sounds.cpp).
++replace 00502470 get_major_sound
++
+ # === The end of the restorations ===
+ 
+ # Dev instrumentation (src/debug_hooks.cpp; uncomment together with
+diff --git a/h4/src/mine_sounds.cpp b/h4/src/mine_sounds.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..aa5b673be26fd84bfa6c7a4bf77015a635e8a881
+--- /dev/null
++++ b/h4/src/mine_sounds.cpp
+@@ -0,0 +1,31 @@
++// The sound of the mines near an army. A mine can have a sound of its own for the side to which it
++// looks, and else there's the one for its kind. That one is looked up once and kept. But the first
++// time it wasn't handed on, and then the side counted as silent. So of each kind, the mines that look
++// to one side were heard once, and not again until the game was started anew.
++//
++// The cause was found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
++
++#include <cstdint>
++
++#include "runtime/runtime.h"
++
++namespace recomp::gen {
++
++void f_00502470_lifted(::recomp::Ctx& c);
++
++// t_major_type_sounds::get_major_sound(type, minor sound, default), thiscall, with the place of the
++// result first. It gives the kind's sound, and puts it in the place of the side's.
++void f_00502470(::recomp::Ctx& c) {
++  constexpr uint32_t kSound = 4;             // of the kind, and in a place for a sound
++  constexpr uint32_t kCopySound = 0x415970;  // thiscall(sound)
++  const uint32_t sounds = c.ecx, minor = Rd32(c.esp + 12);
++  const bool is_known = Rd32(sounds + kSound) != 0;
++  f_00502470_lifted(c);
++  if (is_known) return;
++  const uint32_t result = c.eax;
++  c.ecx = minor + kSound;
++  CallGuest(c, kCopySound, {sounds + kSound});
++  c.eax = result;
++}
++
++}  // namespace recomp::gen
+diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
+index 440ba30c2167f899470e6846efc79e259c00f206..4cacd75228e061d5406b08aebd54e72484ba26da 100644
+--- a/web/CMakeLists.txt
++++ b/web/CMakeLists.txt
+@@ -150,6 +150,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/blacksmith_weapon.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/new_levels.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/skill_texts.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/dialog_sounds.cpp)
++target_sources(h4 PRIVATE ${H4_SRC}/mine_sounds.cpp)
+ include(${H4_ROOT}/h4/cmake/ui_text.cmake)  # the app's words (h4/src/ui_text.h)
+ h4_ui_text(h4)
+ include(${H4_ROOT}/h4/cmake/ui_fonts.cmake)  # the settings' own fonts (h4/src/app_ui/text.h)

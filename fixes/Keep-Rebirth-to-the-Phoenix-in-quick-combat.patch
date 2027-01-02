@@ -11,10 +11,10 @@ The cause was found by sushi-shi's decompilation of the game,
 https://github.com/sushi-shi/homm4-decomp (CC0-1.0). The code is ours.
 
 diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
-index 5c48b5866b088d165eb1ed47e18bdcaac4d0f7bf..acc4f52a247c8214dbfa965e1f49d4aa1ca3c261 100644
+index d6253a0f1121e5709939882defd8dd623024fe78..041e4aa9b9914839843a7b9737d800705dd407cf 100644
 --- a/h4/CMakeLists.txt
 +++ b/h4/CMakeLists.txt
-@@ -85,6 +85,7 @@ if(TARGET h4_lifted)
+@@ -97,6 +97,7 @@ if(TARGET h4_lifted)
    list(APPEND _h4_sources src/quick_mass_damage.cpp)
    list(APPEND _h4_sources src/quick_mass_spells.cpp)
    list(APPEND _h4_sources src/quick_lasting_harm.cpp)
@@ -23,10 +23,10 @@ index 5c48b5866b088d165eb1ed47e18bdcaac4d0f7bf..acc4f52a247c8214dbfa965e1f49d4aa
    list(APPEND _h4_sources src/artifact_skills.cpp)
    list(APPEND _h4_sources src/angels_blade.cpp)
 diff --git a/h4/lifter.manifest b/h4/lifter.manifest
-index bb2b45e2d15ce180f1ffd53ff6919f940d9b1b79..8d6a96707d1f8ba09cba4570ab110e396335dbbb 100644
+index bc235ce7fdf4b276d4b71c9a4434e2b585fba78c..7a8820e82e2f08f0fd2d7c7618585e85c7bccf0e 100644
 --- a/h4/lifter.manifest
 +++ b/h4/lifter.manifest
-@@ -126,6 +126,9 @@ replace 00847F00 quick_mass_spell_value
+@@ -151,6 +151,9 @@ replace 00847F00 quick_mass_spell_value
  replace 008477C0 quick_damage_target
  replace 00846CF0 quick_cast_damage
  
@@ -75,10 +75,10 @@ index 0000000000000000000000000000000000000000..762402084bd2b0813a298951677dcebe
 +
 +}  // namespace recomp::gen
 diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
-index 165cf5d2191e7fcc19901a477eafeecb056a674f..18ac2b2b7b1a608f2dedb7161613932cfd6e9817 100644
+index d7fcfd6db9c0a84a14fd3c6099f344b0ee210d57..61abb06d21f8bafa3311ee6cdfef4e13a01dbb7f 100644
 --- a/web/CMakeLists.txt
 +++ b/web/CMakeLists.txt
-@@ -108,6 +108,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/quick_boosts.cpp)
+@@ -120,6 +120,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/quick_boosts.cpp)
  target_sources(h4 PRIVATE ${H4_SRC}/quick_mass_damage.cpp)
  target_sources(h4 PRIVATE ${H4_SRC}/quick_mass_spells.cpp)
  target_sources(h4 PRIVATE ${H4_SRC}/quick_lasting_harm.cpp)

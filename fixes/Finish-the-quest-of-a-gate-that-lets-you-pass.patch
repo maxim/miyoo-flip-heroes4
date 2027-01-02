@@ -1,0 +1,135 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Fri, 1 Jan 2027 21:42:23 -0500
+Subject: [PATCH] Finish the quest of a gate that lets you pass
+
+A Quest Gate that refuses somebody puts its quest into their log. Who
+brings what it asks for just walks through, and the game only marks a
+quest as done at a place that stops you. It stayed in the log for
+ever and didn't count for the score.
+
+Mark it when an army passes, the way other quests are marked. The
+gate has a text for that, which could never show. It goes on looking
+at each army, and tells the ones that it refuses why.
+
+The cause was found by sushi-shi's decompilation of the game,
+https://github.com/sushi-shi/homm4-decomp (CC0-1.0). The code is ours.
+
+diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
+index cb21d889f87e36cbe79b0e528ef9f3fbbbcae13f..530cb5c933d6cc3d0e129056ee4cd5e531455b3b 100644
+--- a/h4/CMakeLists.txt
++++ b/h4/CMakeLists.txt
+@@ -118,6 +118,7 @@ if(TARGET h4_lifted)
+   list(APPEND _h4_sources src/fight_rewards.cpp)
+   list(APPEND _h4_sources src/enemy_income.cpp)
+   list(APPEND _h4_sources src/random_hero_guards.cpp)
++  list(APPEND _h4_sources src/quest_gate_done.cpp)
+   if(ANDROID OR IOS OR H4_DESKTOP_APP OR H4_WINDOWS_APP OR H4_SWITCH_APP)
+     # The in-app installer (src/install/installer.h): GOG download or the offline installer,
+     # unpacked by innoextract (platforms/deps.sh builds it into the prefix).
+diff --git a/h4/lifter.manifest b/h4/lifter.manifest
+index 21d254134ccd78dacc9c55807fd54979a961942b..fecdb4afc5ae23a506f6a14d7ebcb2ee897ab8d9 100644
+--- a/h4/lifter.manifest
++++ b/h4/lifter.manifest
+@@ -224,6 +224,10 @@ replace 004D8910 process_new_day
+ # Creatures beside a random hero (src/random_hero_guards.cpp).
+ replace 0063E240 creature_preplacement
+ 
++# A Quest Gate that lets you pass (src/quest_gate_done.cpp).
++replace 007EEEE0 gate_trigger_event
++replace 007EE2A0 quest_activate_trigger
++
+ # === The end of the restorations ===
+ 
+ # Dev instrumentation (src/debug_hooks.cpp; uncomment together with
+diff --git a/h4/src/quest_gate_done.cpp b/h4/src/quest_gate_done.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..51bd3efa4bf82b39d15307c3a61b10e9a4e7418a
+--- /dev/null
++++ b/h4/src/quest_gate_done.cpp
+@@ -0,0 +1,73 @@
++// A Quest Gate that lets you pass. It asks for something, and the quest goes into the log. Whoever
++// brings it just walks through: the game never noted that the quest was done. It stayed in the log
++// for ever, didn't count for the score, and the gate never said that you can pass, though the game has
++// a text for it.
++//
++// The gate still looks at each army. One that lacks what the gate asks for is told so, as ever.
++//
++// The cause was found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
++
++#include <cstdint>
++
++#include "at_the_end.h"
++#include "runtime/runtime.h"
++
++namespace recomp::gen {
++
++void f_007EEEE0_lifted(::recomp::Ctx& c);
++void f_007EE2A0_lifted(::recomp::Ctx& c);
++
++namespace {
++
++constexpr uint32_t kGate = 0x98F464;                     // the methods of a Quest Gate
++constexpr uint32_t kCompleted = 0x80, kVisited = 0x94;   // a bit for each player
++constexpr uint32_t kColor = 0x84, kColors = 6;           // in a player
++constexpr uint32_t kCreatures = 0x74;                    // in an army
++
++uint32_t BitOf(::recomp::Ctx& c, uint32_t army) {
++  constexpr uint32_t kGetOwner = 0x44C930;
++  c.ecx = army + 4 + Rd32(Rd32(army + 4) + 8);
++  const uint32_t owner = CallGuest(c, kGetOwner, {});
++  return owner && Rd32(owner + kColor) < kColors ? 1u << Rd32(owner + kColor) : 0;
++}
++
++void Set(uint32_t at, uint32_t bit, bool on) { Wr32(at, on ? Rd32(at) | bit : Rd32(at) & ~bit); }
++
++}  // namespace
++
++// bool t_quest_gate::trigger_event(army), thiscall: an army stands in the gate.
++void f_007EEEE0(::recomp::Ctx& c) {
++  constexpr uint32_t kRefuses = 0x7EEE00, kOnComplete = 0x7EE930;
++  const uint32_t gate = c.ecx, army = Rd32(c.esp + 4), bit = BitOf(c, army);
++  if (bit && !(Rd32(gate + kCompleted) & bit)) {
++    c.ecx = gate;
++    if (!(CallGuest(c, kRefuses, {army + kCreatures}) & 0xFF)) {
++      Set(gate + kVisited, bit, true);
++      c.ecx = gate;
++      CallGuest(c, kOnComplete, {army, 0, 0, 0, 0, 0});  // it only looks at the army
++    }
++  }
++  c.ecx = gate;
++  f_007EEEE0_lifted(c);
++}
++
++// t_quest_origin_site::activate_trigger(army, point, direction, frame), thiscall. An army only gets
++// here if the gate refuses it. A quest that counts as done would have nothing to say.
++void f_007EE2A0(::recomp::Ctx& c) {
++  const uint32_t gate = c.ecx, bit = Rd32(gate) == kGate ? BitOf(c, Rd32(c.esp + 4)) : 0;
++  if (!(Rd32(gate + kCompleted) & bit)) {
++    c.ecx = gate;
++    return f_007EE2A0_lifted(c);
++  }
++  Wr32(gate + 4, Rd32(gate + 4) + 1);  // the gate stays for as long as it's used here
++  {
++    Set(gate + kCompleted, bit, false);
++    const AtTheEnd done_again{[&] { Set(gate + kCompleted, bit, true); }};
++    c.ecx = gate;
++    f_007EE2A0_lifted(c);
++  }
++  c.ecx = gate;
++  CallGuest(c, 0x4043D0, {});  // remove_reference
++}
++
++}  // namespace recomp::gen
+diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
+index 61d10485cd68c78cde814a6ce8dd40681813f1ff..7828306165442da02d94c2e428a2945a9c35a875 100644
+--- a/web/CMakeLists.txt
++++ b/web/CMakeLists.txt
+@@ -141,6 +141,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/angels_count.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/fight_rewards.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/enemy_income.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/random_hero_guards.cpp)
++target_sources(h4 PRIVATE ${H4_SRC}/quest_gate_done.cpp)
+ include(${H4_ROOT}/h4/cmake/ui_text.cmake)  # the app's words (h4/src/ui_text.h)
+ h4_ui_text(h4)
+ include(${H4_ROOT}/h4/cmake/ui_fonts.cmake)  # the settings' own fonts (h4/src/app_ui/text.h)

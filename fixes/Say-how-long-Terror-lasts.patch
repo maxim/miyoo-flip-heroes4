@@ -1,0 +1,164 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Fri, 1 Jan 2027 21:49:04 -0500
+Subject: [PATCH] Say how long Terror lasts
+
+Nightmares and others who cast Terror by themselves were said to take
+one turn from their enemy. It's two, as the spell Terror says, which
+is what they cast.
+
+The file about Giantslayer now has all abilities.
+
+The cause was found by sushi-shi's decompilation of the game,
+https://github.com/sushi-shi/homm4-decomp (CC0-1.0). The code is ours.
+
+diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
+index 01dade389fade10b4ba1e5836c150d7467591516..2263ebcfd90183503e53cfe6adee994f3f2f65ab 100644
+--- a/h4/CMakeLists.txt
++++ b/h4/CMakeLists.txt
+@@ -103,7 +103,7 @@ if(TARGET h4_lifted)
+   list(APPEND _h4_sources src/artifact_mending.cpp)
+   list(APPEND _h4_sources src/artifact_skills.cpp)
+   list(APPEND _h4_sources src/angels_blade.cpp)
+-  list(APPEND _h4_sources src/giantslayer_text.cpp)
++  list(APPEND _h4_sources src/ability_texts.cpp)
+   list(APPEND _h4_sources src/fountain_numbers.cpp)
+   list(APPEND _h4_sources src/hut_class.cpp)
+   list(APPEND _h4_sources src/visions_once.cpp)
+diff --git a/h4/lifter.manifest b/h4/lifter.manifest
+index 0f8529ab1d1897716ba72d789dfd96bd246b36ee..36ff598096415a5afdcf2aa1312da8a06c89b716 100644
+--- a/h4/lifter.manifest
++++ b/h4/lifter.manifest
+@@ -172,7 +172,7 @@ replace 00732140 skill_power
+ # Angel's Blade against Death creatures (src/angels_blade.cpp).
+ replace 005EE380 attack_damage
+ 
+-# What the texts say about Giantslayer (src/giantslayer_text.cpp).
++# What the texts say about Giantslayer (src/ability_texts.cpp).
+ replace 0063EC70 ability_table
+ replace 006564C0 creature_properties
+ 
+diff --git a/h4/src/ability_texts.cpp b/h4/src/ability_texts.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..d3c81b72ac4adc0e4b14a644d60b59cf7876ae81
+--- /dev/null
++++ b/h4/src/ability_texts.cpp
+@@ -0,0 +1,54 @@
++// What some abilities do, in the two places that describe them: the ability itself, and the creatures
++// who have it. Only the English words change.
++//
++// Giantslayer: "extra damage" to the fourth level, and it's double. The sword Giant Slayer gives a
++// hero the same ability, and says so. The spells Slayer and Mass Slayer are something else: they add
++// 50%, and nothing on top of this.
++//
++// Terror: "one turn", and it's two, as the spell Terror says, which is what these creatures cast.
++//
++// The cause of this one was found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
++
++#include <cstdint>
++#include <string>
++
++#include "game_text.h"
++#include "runtime/runtime.h"
++
++namespace recomp::gen {
++
++void f_0063EC70_lifted(::recomp::Ctx& c);
++void f_006564C0_lifted(::recomp::Ctx& c);
++
++namespace {
++
++void Mend(::recomp::Ctx& c, uint32_t string) {
++  const std::string text = ReadString(string);
++  std::string mended = text;
++  Replace(mended, "extra damage", "double damage");
++  Replace(mended, "actions for one turn", "actions for two turns");
++  Replace(mended, "to lose their turn", "to lose two turns");
++  if (mended != text) WriteString(c, string, mended);
++}
++
++}  // namespace
++
++// The table of abilities, thiscall. It's made once.
++void f_0063EC70(::recomp::Ctx& c) {
++  constexpr uint32_t kGiantslayer = 28, kTerror = 75, kSize = 0x20, kDescription = 0x10;
++  f_0063EC70_lifted(c);
++  for (const uint32_t ability : {kGiantslayer, kTerror}) Mend(c, c.eax + ability * kSize + kDescription);
++}
++
++// properties::operator=(properties), thiscall: how the table of creatures gets each of its rows.
++void f_006564C0(::recomp::Ctx& c) {
++  constexpr uint32_t kTable = 0xAB1F30, kSize = 0xE0, kDescription = 0xA4;
++  constexpr uint32_t kHalfling = 29, kNightmare = 43;
++  const uint32_t properties = c.ecx;
++  f_006564C0_lifted(c);
++  for (const uint32_t creature : {kHalfling, kNightmare}) {
++    if (properties == kTable + creature * kSize) Mend(c, properties + kDescription);
++  }
++}
++
++}  // namespace recomp::gen
+diff --git a/h4/src/giantslayer_text.cpp b/h4/src/giantslayer_text.cpp
+deleted file mode 100644
+index 7f4eb321db4cac7d581aa94f7414ab3e06b04d4f..0000000000000000000000000000000000000000
+--- a/h4/src/giantslayer_text.cpp
++++ /dev/null
+@@ -1,45 +0,0 @@
+-// What Giantslayer does, in the two places that describe it: the ability itself, and the halflings
+-// who have it. "Extra damage" to the fourth level, they say, and it's double. The sword Giant Slayer
+-// gives a hero the same ability, and says so. The spells Slayer and Mass Slayer are something else:
+-// they add 50%, and nothing on top of this.
+-//
+-// Only the English words change.
+-
+-#include <cstdint>
+-#include <string>
+-
+-#include "game_text.h"
+-#include "runtime/runtime.h"
+-
+-namespace recomp::gen {
+-
+-void f_0063EC70_lifted(::recomp::Ctx& c);
+-void f_006564C0_lifted(::recomp::Ctx& c);
+-
+-namespace {
+-
+-void SayDouble(::recomp::Ctx& c, uint32_t string) {
+-  const std::string text = ReadString(string);
+-  std::string mended = text;
+-  Replace(mended, "extra damage", "double damage");
+-  if (mended != text) WriteString(c, string, mended);
+-}
+-
+-}  // namespace
+-
+-// The table of abilities, thiscall. It's made once.
+-void f_0063EC70(::recomp::Ctx& c) {
+-  constexpr uint32_t kGiantslayer = 28, kSize = 0x20, kDescription = 0x10;
+-  f_0063EC70_lifted(c);
+-  SayDouble(c, c.eax + kGiantslayer * kSize + kDescription);
+-}
+-
+-// properties::operator=(properties), thiscall: how the table of creatures gets each of its rows.
+-void f_006564C0(::recomp::Ctx& c) {
+-  constexpr uint32_t kTable = 0xAB1F30, kHalfling = 29, kSize = 0xE0, kDescription = 0xA4;
+-  const uint32_t properties = c.ecx;
+-  f_006564C0_lifted(c);
+-  if (properties == kTable + kHalfling * kSize) SayDouble(c, properties + kDescription);
+-}
+-
+-}  // namespace recomp::gen
+diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
+index 0562a5ca3b62ed0fea566b4f9ee0a11de9ce40b4..6c74e7fee1266aa229b99b3637f3048b014c64fe 100644
+--- a/web/CMakeLists.txt
++++ b/web/CMakeLists.txt
+@@ -126,7 +126,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/quick_turn_order.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/artifact_mending.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/artifact_skills.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/angels_blade.cpp)
+-target_sources(h4 PRIVATE ${H4_SRC}/giantslayer_text.cpp)
++target_sources(h4 PRIVATE ${H4_SRC}/ability_texts.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/fountain_numbers.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/hut_class.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/visions_once.cpp)

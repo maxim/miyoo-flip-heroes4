@@ -1,0 +1,109 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Fri, 1 Jan 2027 21:49:05 -0500
+Subject: [PATCH] Show a hero's true numbers in the overview
+
+For every hero, the kingdom overview showed the damage of the first
+level. Whether the hero shoots was taken for the level. As experience
+it showed what the hero is worth to an enemy, such as 900 for one with
+11,742. Both now agree with the window of an army.
+
+The cause was found by sushi-shi's decompilation of the game,
+https://github.com/sushi-shi/homm4-decomp (CC0-1.0). The code is ours.
+
+diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
+index f71f56fe5ab7ea5d8469931ec99ed18d98d6434d..770ef90f38496115c1eda65e96ef69d884148f01 100644
+--- a/h4/CMakeLists.txt
++++ b/h4/CMakeLists.txt
+@@ -137,6 +137,7 @@ if(TARGET h4_lifted)
+   list(APPEND _h4_sources src/mine_sounds.cpp)
+   list(APPEND _h4_sources src/sound_names.cpp)
+   list(APPEND _h4_sources src/shown_income.cpp)
++  list(APPEND _h4_sources src/overview_hero.cpp)
+   if(ANDROID OR IOS OR H4_DESKTOP_APP OR H4_WINDOWS_APP OR H4_SWITCH_APP)
+     # The in-app installer (src/install/installer.h): GOG download or the offline installer,
+     # unpacked by innoextract (platforms/deps.sh builds it into the prefix).
+diff --git a/h4/lifter.manifest b/h4/lifter.manifest
+index fe12ac18829b179465bfb093299a80a6aec61d55..33939b792647ed0b4e98b2091c112d6918298a8d 100644
+--- a/h4/lifter.manifest
++++ b/h4/lifter.manifest
+@@ -287,6 +287,11 @@ replace 00502620 get_major_keyword
+ replace 007E10F0 get_income
+ replace 0089A2B0 get_gold_production
+ 
++# A hero in the kingdom overview (src/overview_hero.cpp).
++replace 0072A040 get_damage_low
++replace 0072A0E0 get_damage_high
++replace 00758310 display_hero_stats
++
+ # === The end of the restorations ===
+ 
+ # Dev instrumentation (src/debug_hooks.cpp; uncomment together with
+diff --git a/h4/src/overview_hero.cpp b/h4/src/overview_hero.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..292b5c45fcf5d8645fef84bf1b6d015cf42292dd
+--- /dev/null
++++ b/h4/src/overview_hero.cpp
+@@ -0,0 +1,50 @@
++// The numbers of a hero in the kingdom overview. Its damage was that of a hero of the first level,
++// because whether the hero shoots was taken for the level. And the experience was what the hero is
++// worth to an enemy, 100 for each level. Now both are as in the window of an army.
++//
++// The causes were found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
++
++#include <cstdint>
++#include <string>
++
++#include "game_text.h"
++#include "runtime/runtime.h"
++
++namespace recomp::gen {
++
++void f_0072A040_lifted(::recomp::Ctx& c);
++void f_0072A0E0_lifted(::recomp::Ctx& c);
++void f_00758310_lifted(::recomp::Ctx& c);
++
++namespace {
++
++constexpr uint32_t kExperience = 0x630, kLevel = 0x6A0;  // of a hero
++
++}  // namespace
++
++// t_hero::get_damage_low(level), thiscall
++void f_0072A040(::recomp::Ctx& c) {
++  constexpr uint32_t kOverview = 0x758389;
++  if (Rd32(c.esp) == kOverview) Wr32(c.esp + 4, Rd32(c.ecx + kLevel));
++  f_0072A040_lifted(c);
++}
++
++// t_hero::get_damage_high(level), thiscall
++void f_0072A0E0(::recomp::Ctx& c) {
++  constexpr uint32_t kOverview = 0x758399;
++  if (Rd32(c.esp) == kOverview) Wr32(c.esp + 4, Rd32(c.ecx + kLevel));
++  f_0072A0E0_lifted(c);
++}
++
++// t_kingdom_overview_window::display_hero_stats(hero, army), thiscall
++void f_00758310(::recomp::Ctx& c) {
++  constexpr uint32_t kExperienceText = 0x1EC, kSetText = 0x886830;  // a t_text_window, and its set_text(text)
++  const uint32_t window = c.ecx, hero = Rd32(c.esp + 4);
++  f_00758310_lifted(c);
++  const Registers registers(c);
++  const GuestString experience(c, std::to_string(int32_t(Rd32(hero + kExperience))));
++  c.ecx = Rd32(window + kExperienceText);
++  CallGuest(c, kSetText, {experience.at()});
++}
++
++}  // namespace recomp::gen
+diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
+index c5eb395b1f0bf6819605da1c89fd22eaae276329..78543f9bc722827772f717a519912f0dec6b268f 100644
+--- a/web/CMakeLists.txt
++++ b/web/CMakeLists.txt
+@@ -160,6 +160,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/dialog_sounds.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/mine_sounds.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/sound_names.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/shown_income.cpp)
++target_sources(h4 PRIVATE ${H4_SRC}/overview_hero.cpp)
+ include(${H4_ROOT}/h4/cmake/ui_text.cmake)  # the app's words (h4/src/ui_text.h)
+ h4_ui_text(h4)
+ include(${H4_ROOT}/h4/cmake/ui_fonts.cmake)  # the settings' own fonts (h4/src/app_ui/text.h)

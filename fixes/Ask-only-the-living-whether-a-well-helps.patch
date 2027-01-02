@@ -1,0 +1,80 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Fri, 1 Jan 2027 22:04:07 -0500
+Subject: [PATCH] Ask only the living whether a well helps
+
+A Magic Well, a garden or a spring says when it has nothing for an
+army. It didn't if a dead hero there lacked spell points, and the
+visit then gave nobody any. The visit skips the dead, and the text
+asked them too.
+
+The cause was found by sushi-shi's decompilation of the game,
+https://github.com/sushi-shi/homm4-decomp (CC0-1.0). The code is ours.
+
+diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
+index 40799380d6cafedf97bb26b65a84c75ee998150b..55838b65b326a470f28454fa5f2d538ebc0359a6 100644
+--- a/h4/CMakeLists.txt
++++ b/h4/CMakeLists.txt
+@@ -159,6 +159,7 @@ if(TARGET h4_lifted)
+   list(APPEND _h4_sources src/visit_again.cpp)
+   list(APPEND _h4_sources src/tavern_week.cpp)
+   list(APPEND _h4_sources src/dead_students.cpp)
++  list(APPEND _h4_sources src/dead_at_wells.cpp)
+   if(ANDROID OR IOS OR H4_DESKTOP_APP OR H4_WINDOWS_APP OR H4_SWITCH_APP)
+     # The in-app installer (src/install/installer.h): GOG download or the offline installer,
+     # unpacked by innoextract (platforms/deps.sh builds it into the prefix).
+diff --git a/h4/lifter.manifest b/h4/lifter.manifest
+index 9c9ea61b2e80a76b3c7cd2f482494aa78a290af0..a4133dde155b9291fea9292ff9d6ad7e1ee63c5b 100644
+--- a/h4/lifter.manifest
++++ b/h4/lifter.manifest
+@@ -360,6 +360,9 @@ replace 004705E0 visit_tavern
+ replace 0083D7F0 open_seminary
+ replace 007660A0 visit_university
+ 
++# Dead heroes at wells (src/dead_at_wells.cpp).
++replace 00779A00 mana_source_benefits
++
+ # === The end of the restorations ===
+ 
+ # Dev instrumentation (src/debug_hooks.cpp; uncomment together with
+diff --git a/h4/src/dead_at_wells.cpp b/h4/src/dead_at_wells.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..698365eaa0a75282e69d56072a1ffe9ef1f57365
+--- /dev/null
++++ b/h4/src/dead_at_wells.cpp
+@@ -0,0 +1,23 @@
++// A Magic Well, a garden or a spring that had nothing for an army said so, except when a dead hero of
++// it had room for spell points. Those places give the dead none.
++//
++// The cause was found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
++
++#include <cstdint>
++
++#include "army_stacks.h"
++#include "runtime/runtime.h"
++
++namespace recomp::gen {
++
++void f_00779A00_lifted(::recomp::Ctx& c);
++
++// t_mana_source::benefits(army), thiscall. The army can be 0.
++void f_00779A00(::recomp::Ctx& c) {
++  const uint32_t place = c.ecx, army = Rd32(c.esp + 4);
++  const armies::WithoutDead living(c, army ? army + armies::kCreatures : 0);
++  c.ecx = place;
++  f_00779A00_lifted(c);
++}
++
++}  // namespace recomp::gen
+diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
+index cfcb63781be66cbafd4706910e30c76277170033..0863af0f5caf6fdefdd3bf30cf18d522856c6e0f 100644
+--- a/web/CMakeLists.txt
++++ b/web/CMakeLists.txt
+@@ -182,6 +182,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/lodge_movement.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/visit_again.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/tavern_week.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/dead_students.cpp)
++target_sources(h4 PRIVATE ${H4_SRC}/dead_at_wells.cpp)
+ include(${H4_ROOT}/h4/cmake/ui_text.cmake)  # the app's words (h4/src/ui_text.h)
+ h4_ui_text(h4)
+ include(${H4_ROOT}/h4/cmake/ui_fonts.cmake)  # the settings' own fonts (h4/src/app_ui/text.h)

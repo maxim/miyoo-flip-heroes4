@@ -1,0 +1,136 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Fri, 1 Jan 2027 22:06:11 -0500
+Subject: [PATCH] Say what Displacement and Quicksand really do
+
+Displacement says 2 yards and goes up to 8 feet. Quicksand says that
+its size follows the caster's level, and it's always 20 square feet,
+or more with Meditation. Nothing shows which was meant for the first,
+so the rules stay and the texts change.
+
+They now stand beside the spell Strength, so that file is called
+spell_texts.cpp.
+
+Found by sushi-shi, https://github.com/sushi-shi/homm4-decomp
+(CC0-1.0). The code is ours.
+
+diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
+index 0ab3106362f883f25d7e43076d49748e3b519076..f8dcb02990718ef7b0c0bbf9112912f3a1f432c8 100644
+--- a/h4/CMakeLists.txt
++++ b/h4/CMakeLists.txt
+@@ -109,7 +109,7 @@ if(TARGET h4_lifted)
+   list(APPEND _h4_sources src/visions_once.cpp)
+   list(APPEND _h4_sources src/divided_spells.cpp)
+   list(APPEND _h4_sources src/place_texts.cpp)
+-  list(APPEND _h4_sources src/strength_text.cpp)
++  list(APPEND _h4_sources src/spell_texts.cpp)
+   list(APPEND _h4_sources src/gone_cover.cpp)
+   list(APPEND _h4_sources src/dry_bridge.cpp)
+   list(APPEND _h4_sources src/unharmed_intervention.cpp)
+diff --git a/h4/lifter.manifest b/h4/lifter.manifest
+index 4e84c7f6bbe16acde480814d8e5c06d7582a8e87..f45595f763ba4bc530f2df564b36e42216511364 100644
+--- a/h4/lifter.manifest
++++ b/h4/lifter.manifest
+@@ -193,7 +193,7 @@ replace 00652660 copy_bonuses
+ # What places on the map say (src/place_texts.cpp).
+ replace 00450420 add_place_text
+ 
+-# What the spell Strength says (src/strength_text.cpp).
++# What three spells say (src/spell_texts.cpp).
+ replace 00864C70 get_spell_help
+ 
+ # Cover where nothing stands any more (src/gone_cover.cpp).
+diff --git a/h4/src/spell_texts.cpp b/h4/src/spell_texts.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..6d3790481e987e6bf42f90f545d71062c59a78cc
+--- /dev/null
++++ b/h4/src/spell_texts.cpp
+@@ -0,0 +1,40 @@
++// What three spells say of themselves. Nothing shows which was meant, so the effects stay. Only the
++// English words change.
++//
++// Strength says melee damage, and raises all damage of its target, from afar too. Giant Strength, Dragon
++// Strength and the Fountain of Strength do the same, and say damage.
++//
++// Displacement says 2 yards, and goes up to 8 feet.
++//
++// Quicksand says that its size follows the level of the caster. It's 20 square feet at any level, and more
++// only with Meditation, which strengthens all spells of Nature Magic.
++//
++// The causes were found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
++
++#include <cstdint>
++#include <string>
++
++#include "game_text.h"
++#include "runtime/runtime.h"
++
++namespace recomp::gen {
++
++void f_00864C70_lifted(::recomp::Ctx& c);
++
++// get_spell_help(spell), cdecl: a new string, whose place comes first.
++void f_00864C70(::recomp::Ctx& c) {
++  constexpr uint32_t kDisplacement = 28, kQuicksand = 123, kStrength = 153;
++  const uint32_t spell = Rd32(c.esp + 8);
++  f_00864C70_lifted(c);
++  const std::string text = ReadString(c.eax);
++  std::string mended = text;
++  if (spell == kStrength) Replace(mended, "melee damage", "damage");
++  if (spell == kDisplacement) Replace(mended, "move 2 yards", "move up to 8 feet");
++  if (spell == kQuicksand) {
++    Replace(mended, "a patch of quicksand, the size of which is based on the caster's level.",
++            "20 square feet of quicksand, and more for a caster with Meditation.");
++  }
++  if (mended != text) WriteString(c, c.eax, mended);
++}
++
++}  // namespace recomp::gen
+diff --git a/h4/src/strength_text.cpp b/h4/src/strength_text.cpp
+deleted file mode 100644
+index c771698fd49dc7bdaacdfd93443697c522b788b6..0000000000000000000000000000000000000000
+--- a/h4/src/strength_text.cpp
++++ /dev/null
+@@ -1,29 +0,0 @@
+-// The spell Strength says melee damage, and raises all damage of its target, from afar too. Giant
+-// Strength, Dragon Strength and the Fountain of Strength do the same, and say damage. Nothing shows
+-// which was meant, so the effect stays. Only the English words change.
+-//
+-// The cause was found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
+-
+-#include <cstdint>
+-#include <string>
+-
+-#include "game_text.h"
+-#include "runtime/runtime.h"
+-
+-namespace recomp::gen {
+-
+-void f_00864C70_lifted(::recomp::Ctx& c);
+-
+-// get_spell_help(spell), cdecl: a new string, whose place comes first.
+-void f_00864C70(::recomp::Ctx& c) {
+-  constexpr uint32_t kStrength = 153;
+-  const uint32_t spell = Rd32(c.esp + 8);
+-  f_00864C70_lifted(c);
+-  if (spell != kStrength) return;
+-  const std::string text = ReadString(c.eax);
+-  std::string mended = text;
+-  Replace(mended, "melee damage", "damage");
+-  if (mended != text) WriteString(c, c.eax, mended);
+-}
+-
+-}  // namespace recomp::gen
+diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
+index 66dbe4a266286777d279c32dd5ae8891b5149b93..8b06454299e28faa7137710cd9f96bc52aa85f3f 100644
+--- a/web/CMakeLists.txt
++++ b/web/CMakeLists.txt
+@@ -132,7 +132,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/hut_class.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/visions_once.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/divided_spells.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/place_texts.cpp)
+-target_sources(h4 PRIVATE ${H4_SRC}/strength_text.cpp)
++target_sources(h4 PRIVATE ${H4_SRC}/spell_texts.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/gone_cover.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/dry_bridge.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/unharmed_intervention.cpp)

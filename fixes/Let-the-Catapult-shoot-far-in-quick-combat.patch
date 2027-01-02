@@ -1,0 +1,89 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Fri, 1 Jan 2027 22:02:31 -0500
+Subject: [PATCH] Let the Catapult shoot far in quick combat
+
+The Catapult did half the damage to an enemy 40 rows away or more. In
+quick combat, armies begin 43 rows apart, so its first shots were
+always weak.
+
+Its ability takes away every penalty for shots. In a combat that's
+played, that includes the one for distance, but quick combat asked
+only for the ability No Range Penalty, which the Catapult doesn't have
+by that name.
+
+The cause was found by sushi-shi's decompilation of the game,
+https://github.com/sushi-shi/homm4-decomp (CC0-1.0). The code is ours.
+
+diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
+index 87128b86d48545ab1fbef8e63fc2155d101c832d..0ab3106362f883f25d7e43076d49748e3b519076 100644
+--- a/h4/CMakeLists.txt
++++ b/h4/CMakeLists.txt
+@@ -154,6 +154,7 @@ if(TARGET h4_lifted)
+   list(APPEND _h4_sources src/surrender_text.cpp)
+   list(APPEND _h4_sources src/resurrection_text.cpp)
+   list(APPEND _h4_sources src/quick_swiftness.cpp)
++  list(APPEND _h4_sources src/catapult_range.cpp)
+   if(ANDROID OR IOS OR H4_DESKTOP_APP OR H4_WINDOWS_APP OR H4_SWITCH_APP)
+     # The in-app installer (src/install/installer.h): GOG download or the offline installer,
+     # unpacked by innoextract (platforms/deps.sh builds it into the prefix).
+diff --git a/h4/lifter.manifest b/h4/lifter.manifest
+index 6e688d3ea82fef12ff66b91466701de9a513abab..4e84c7f6bbe16acde480814d8e5c06d7582a8e87 100644
+--- a/h4/lifter.manifest
++++ b/h4/lifter.manifest
+@@ -344,6 +344,9 @@ replace 008045F0 get_name_text
+ # The Sword of Swiftness in quick combat (src/quick_swiftness.cpp).
+ replace 00845C00 quick_attack
+ 
++# The range of the Catapult in quick combat (src/catapult_range.cpp).
++replace 00650DC0 get_range_effect
++
+ # === The end of the restorations ===
+ 
+ # Dev instrumentation (src/debug_hooks.cpp; uncomment together with
+diff --git a/h4/src/catapult_range.cpp b/h4/src/catapult_range.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..d43a786f26c3c93ff7e252c0386068b1ef00e608
+--- /dev/null
++++ b/h4/src/catapult_range.cpp
+@@ -0,0 +1,28 @@
++// The Catapult in quick combat, and in the fights that the computer only imagines. Its ability Siege
++// Capable leaves out every penalty for its shots, the one for distance as well. In a combat that is
++// played, creatures with it count as having No Range Penalty, too. Quick combat asked only for that one, so
++// the Catapult shot at half its strength from 40 rows on, and armies begin 43 apart.
++//
++// The cause was found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
++
++#include <cstdint>
++
++#include "runtime/runtime.h"
++
++namespace recomp::gen {
++
++void f_00650DC0_lifted(::recomp::Ctx& c);
++
++// int t_abstract_creature::get_range_effect(distance, obstacles), thiscall: what the damage is divided by.
++void f_00650DC0(::recomp::Ctx& c) {
++  constexpr uint32_t kHasAbility = 0x68, kSiegeCapable = 0x55;
++  const uint32_t creature = c.ecx;
++  const bool obstacles = Rd8(c.esp + 8);
++  f_00650DC0_lifted(c);
++  const uint32_t effect = c.eax;
++  if (effect == 1 || obstacles) return;
++  c.ecx = creature;
++  c.eax = CallGuest(c, Rd32(Rd32(creature) + kHasAbility), {kSiegeCapable}) & 0xFF ? 1 : effect;
++}
++
++}  // namespace recomp::gen
+diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
+index b1ee88fa88234debbea1bd4ddb2ac7b28758d901..66dbe4a266286777d279c32dd5ae8891b5149b93 100644
+--- a/web/CMakeLists.txt
++++ b/web/CMakeLists.txt
+@@ -177,6 +177,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/advanced_pathfinding.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/surrender_text.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/resurrection_text.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/quick_swiftness.cpp)
++target_sources(h4 PRIVATE ${H4_SRC}/catapult_range.cpp)
+ include(${H4_ROOT}/h4/cmake/ui_text.cmake)  # the app's words (h4/src/ui_text.h)
+ h4_ui_text(h4)
+ include(${H4_ROOT}/h4/cmake/ui_fonts.cmake)  # the settings' own fonts (h4/src/app_ui/text.h)

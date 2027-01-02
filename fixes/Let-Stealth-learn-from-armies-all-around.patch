@@ -1,0 +1,107 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Fri, 1 Jan 2027 22:04:09 -0500
+Subject: [PATCH] Let Stealth learn from armies all around
+
+A hero with Advanced Stealth gains experience from the armies that
+they pass unseen, up to two squares away. Armies two squares to the
+south or to the east gave none. The game went through a square from
+two before the hero to two after, and left out the last row and
+column.
+
+The cause was found by sushi-shi's decompilation of the game,
+https://github.com/sushi-shi/homm4-decomp (CC0-1.0). The code is ours.
+
+diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
+index e57f82f5f7398afdfce7e981de70f7e08754e630..16f6bba7607776cdda084d44a8dab3c7b77dffb5 100644
+--- a/h4/CMakeLists.txt
++++ b/h4/CMakeLists.txt
+@@ -172,6 +172,7 @@ if(TARGET h4_lifted)
+   list(APPEND _h4_sources src/smith_dismissed.cpp)
+   list(APPEND _h4_sources src/army_window_dead.cpp)
+   list(APPEND _h4_sources src/mine_message.cpp)
++  list(APPEND _h4_sources src/stealth_square.cpp)
+   if(ANDROID OR IOS OR H4_DESKTOP_APP OR H4_WINDOWS_APP OR H4_SWITCH_APP)
+     # The in-app installer (src/install/installer.h): GOG download or the offline installer,
+     # unpacked by innoextract (platforms/deps.sh builds it into the prefix).
+diff --git a/h4/lifter.manifest b/h4/lifter.manifest
+index bff2b9ca88c1a33cc25d810fdeacda8b49a22a94..040cda312903aed427a57ba306fe6241d375e5f0 100644
+--- a/h4/lifter.manifest
++++ b/h4/lifter.manifest
+@@ -406,6 +406,9 @@ replace 00651860 get_morale
+ replace 00424380 visit_abandoned_mine
+ replace 00844CE0 ok_dialog
+ 
++# Armies that Stealth passes (src/stealth_square.cpp).
++replace 00546300 mark_eluded_armies
++
+ # === The end of the restorations ===
+ 
+ # Dev instrumentation (src/debug_hooks.cpp; uncomment together with
+diff --git a/h4/src/stealth_square.cpp b/h4/src/stealth_square.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..9be681623e546c73b6a3b165a0ab77751b217bdb
+--- /dev/null
++++ b/h4/src/stealth_square.cpp
+@@ -0,0 +1,49 @@
++// A hero with Advanced Stealth learns from each army that they pass unseen, up to two squares away. The
++// last row and the last column were left out, so armies two squares to the south or to the east taught
++// nothing.
++//
++// The cause was found by https://github.com/sushi-shi/homm4-decomp (CC0-1.0).
++
++#include <cstdint>
++
++#include "army_stacks.h"
++#include "at_the_end.h"
++#include "runtime/runtime.h"
++
++namespace recomp::gen {
++
++void f_00546300_lifted(::recomp::Ctx& c);
++
++// t_army_mover::mark_eluded_armies(), thiscall, at each step. Nobody teaches the same hero twice.
++void f_00546300(::recomp::Ctx& c) {
++  constexpr uint32_t kArmy = 0x34, kPartOfArmy = 0x0C;
++  // Before the part of an army that knows its map, which the word before it may move: a row and a column.
++  constexpr uint32_t kMoved = 4, kPosition = 0x144;
++  constexpr uint32_t kStealth = 0x6428A0, kAdvanced = 1;
++  const uint32_t mover = c.ecx, back = Rd32(c.esp), army = Rd32(mover + kArmy) - kPartOfArmy;
++  f_00546300_lifted(c);
++  c.ecx = army + armies::kCreatures;
++  if (int32_t(CallGuest(c, kStealth, {})) < int32_t(kAdvanced)) return;
++
++  // The same square again, moved over what's missing.
++  const uint32_t map_part = army + 4 + Rd32(Rd32(army + 4) + 8);
++  const uint32_t row = map_part - Rd32(map_part - kMoved) - kPosition, column = row + 4;
++  const uint32_t here_row = Rd32(row), here_column = Rd32(column);
++  const AtTheEnd back_again{[&] {
++    Wr32(row, here_row);
++    Wr32(column, here_column);
++  }};
++  const auto look = [&](uint32_t south, uint32_t east) {
++    Wr32(row, here_row + south);
++    Wr32(column, here_column + east);
++    c.ecx = mover;
++    c.esp -= 4;
++    Wr32(c.esp, back);
++    f_00546300_lifted(c);
++  };
++  look(0, 1);
++  look(1, 0);
++  look(1, 1);
++}
++
++}  // namespace recomp::gen
+diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
+index 66be2520674a494d564a47af0204fe801555d76c..d793d147a2d084aceb1addd60714040df58d5e26 100644
+--- a/web/CMakeLists.txt
++++ b/web/CMakeLists.txt
+@@ -195,6 +195,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/army_arrows.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/smith_dismissed.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/army_window_dead.cpp)
+ target_sources(h4 PRIVATE ${H4_SRC}/mine_message.cpp)
++target_sources(h4 PRIVATE ${H4_SRC}/stealth_square.cpp)
+ include(${H4_ROOT}/h4/cmake/ui_text.cmake)  # the app's words (h4/src/ui_text.h)
+ h4_ui_text(h4)
+ include(${H4_ROOT}/h4/cmake/ui_fonts.cmake)  # the settings' own fonts (h4/src/app_ui/text.h)

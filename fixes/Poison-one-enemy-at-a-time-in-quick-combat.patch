@@ -15,10 +15,10 @@ The cause was found by sushi-shi's decompilation of the game,
 https://github.com/sushi-shi/homm4-decomp (CC0-1.0). The code is ours.
 
 diff --git a/h4/CMakeLists.txt b/h4/CMakeLists.txt
-index ea0c67e034bdad118cf4fea66c8a9ede1586df12..5c48b5866b088d165eb1ed47e18bdcaac4d0f7bf 100644
+index ec82ccd0702f9aab1b6900ad5c8b1c7c82e834a2..d6253a0f1121e5709939882defd8dd623024fe78 100644
 --- a/h4/CMakeLists.txt
 +++ b/h4/CMakeLists.txt
-@@ -84,6 +84,7 @@ if(TARGET h4_lifted)
+@@ -96,6 +96,7 @@ if(TARGET h4_lifted)
    list(APPEND _h4_sources src/quick_boosts.cpp)
    list(APPEND _h4_sources src/quick_mass_damage.cpp)
    list(APPEND _h4_sources src/quick_mass_spells.cpp)
@@ -27,10 +27,10 @@ index ea0c67e034bdad118cf4fea66c8a9ede1586df12..5c48b5866b088d165eb1ed47e18bdcaa
    list(APPEND _h4_sources src/artifact_skills.cpp)
    list(APPEND _h4_sources src/angels_blade.cpp)
 diff --git a/h4/lifter.manifest b/h4/lifter.manifest
-index 6168e5a5eba7d2cab4e4ed46701dfbaa1adc6d7c..bb2b45e2d15ce180f1ffd53ff6919f940d9b1b79 100644
+index 5c73c50aec3c544884118c2f672cb56571b9db7a..bc235ce7fdf4b276d4b71c9a4434e2b585fba78c 100644
 --- a/h4/lifter.manifest
 +++ b/h4/lifter.manifest
-@@ -122,6 +122,10 @@ replace 00846F30 quick_cast_spell
+@@ -147,6 +147,10 @@ replace 00846F30 quick_cast_spell
  # Spells for all of one side, in quick combat (src/quick_mass_spells.cpp).
  replace 00847F00 quick_mass_spell_value
  
@@ -114,10 +114,10 @@ index 0000000000000000000000000000000000000000..e0d9edba617c182a1b45f9135368cd61
 +
 +}  // namespace recomp::gen
 diff --git a/web/CMakeLists.txt b/web/CMakeLists.txt
-index e939979b5a0be494e882e77c79624cf8fefa4fef..165cf5d2191e7fcc19901a477eafeecb056a674f 100644
+index 47a081352b34a796666f676e238f14d8354787e0..d7fcfd6db9c0a84a14fd3c6099f344b0ee210d57 100644
 --- a/web/CMakeLists.txt
 +++ b/web/CMakeLists.txt
-@@ -107,6 +107,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/fire_shield_ward.cpp)
+@@ -119,6 +119,7 @@ target_sources(h4 PRIVATE ${H4_SRC}/fire_shield_ward.cpp)
  target_sources(h4 PRIVATE ${H4_SRC}/quick_boosts.cpp)
  target_sources(h4 PRIVATE ${H4_SRC}/quick_mass_damage.cpp)
  target_sources(h4 PRIVATE ${H4_SRC}/quick_mass_spells.cpp)
